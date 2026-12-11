@@ -95,6 +95,8 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   val fl = new Array[Int](cap * cols)
   val ul = new Array[Int](cap * cols)
   val link = new Array[Int](cap * cols)
+  /** sixel 画像のタイル(0 = なし。上位 11 ビットが画像 id、次の 10 ビットが列、下位 10 ビットが行。M8)。 */
+  val img = new Array[Int](cap * cols)
   /** その行が次の行へ折り返されている(自動折り返しで継続している)。 */
   val wrapped = new Array[Boolean](cap)
 
@@ -129,6 +131,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       fl(b + x) = 0
       ul(b + x) = 0
       link(b + x) = 0
+      img(b + x) = 0
       x += 1
 
   def clearRow(y: Int, bgColor: Int): Unit =
@@ -144,6 +147,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     System.arraycopy(fl, s, fl, d, cols)
     System.arraycopy(ul, s, ul, d, cols)
     System.arraycopy(link, s, link, d, cols)
+    System.arraycopy(img, s, img, d, cols)
     wrapped(lineIdx(dstY)) = wrapped(lineIdx(srcY))
 
   /** 画面全体を消去(履歴は残す)。 */

@@ -140,12 +140,26 @@ final class InputHandler(
 
   // ------------------------------------------------------------------ キー
 
-  /** GLFW のキーイベント。処理したら true。 */
+  /** kitty keyboard protocol(M8)でのエンコード。通常モード(検索・ヒント・vi 以外)で、Grid のフラグが立っている時だけ。 */
+  private def kitty(name: String, event: Int): Option[Array[Byte]] =
+    if grid.kbdMode == 0 || search.active || hints.active || vi.active then None
+    else KittyKeys.encode(name, mods, grid.kbdMode, event, grid.appCursor, grid.appKeypad)
+
+  /** GLFW のキーイベント(action: 0 = 離す、1 = 押す、2 = 繰り返し)。処理したら true。 */
   def keyEvent(key: Int, action: Int, modsIn: Int): Boolean =
     mods = modsIn & Mods.Mask
     if action == 0 then
       suppressChar = false
-      false
+      // kitty: イベントの種類を報告するモードでは離したことも送る(割り当てのあるキーは送らない)
+      KeyBindings.keyName(key).flatMap { name =>
+        bindings.lookup(name, mods, modeBits) match
+          case Some(a) if a != Action.ReceiveChar => None
+          case _ => kitty(name, KittyKeys.Release)
+      } match
+        case Some(bytes) =>
+          write(bytes)
+          true
+        case None => false
     else
       KeyBindings.keyName(key) match
         case None => false
@@ -175,7 +189,9 @@ final class InputHandler(
                 suppressChar = h
                 h
               else
-                KeyEncoder.encode(name, mods, grid.appCursor, grid.appKeypad) match
+                val enc = kitty(name, if action == 2 then KittyKeys.Repeat else KittyKeys.Press)
+                  .orElse(KeyEncoder.encode(name, mods, grid.appCursor, grid.appKeypad))
+                enc match
                   case Some(bytes) =>
                     selection.clear()
                     toPty(bytes)

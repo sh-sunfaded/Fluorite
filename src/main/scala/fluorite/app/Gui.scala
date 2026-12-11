@@ -1,7 +1,7 @@
 package fluorite.app
 
 import fluorite.c.GlfwC
-import fluorite.core.{Clipboard, Config, KeyBindings, Mods, Pty}
+import fluorite.core.{Clipboard, Config, KeyBindings, KittyKeys, Mods, Pty}
 
 /**
  * ウィンドウ(GLFW)+ GL 3.3 core 描画 + PTY の単スレッドイベントループ(M4)。
@@ -35,6 +35,8 @@ object Gui:
     val (fbW, fbH) = GlfwC.framebufferSize(win)
     val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
     val grid = Apply.newGrid(cfg, cols, rows)
+    grid.cellPxW = font.cellWidth
+    grid.cellPxH = font.cellHeight
     val renderer = Apply.newRenderer(cfg, font, fbW, fbH)
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
@@ -87,6 +89,7 @@ object Gui:
     var done = false
     var smokeResizes = 0
     var smokeClipboard = ""
+    var smokeFrames = 0
     val smokeM7 = scala.collection.mutable.ArrayBuffer.empty[String]
     try
       while !done && !GlfwC.shouldClose(win) do
@@ -112,9 +115,8 @@ object Gui:
             session.input.geometry = geometryFor(nw)
         }
         val (w, h) = GlfwC.framebufferSize(win)
-        val dirty = renderer.render(grid)
-        if dirty > 0 || w != lastW || h != lastH then
-          renderer.present(w, h)
+        // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
+        if renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH) then
           GlfwC.swapBuffers(win)
           lastW = w
           lastH = h
@@ -160,6 +162,23 @@ object Gui:
               in.charEvent('1')
             case 50 =>
               smokeM7 += s"hint copy -> system clipboard='${GlfwC.clipboard(win)}'"
+            case 52 =>
+              // M8: sixel(赤い 40x24 の画像)を実ウィンドウの Grid に通す
+              session.feed(s"\u001b[2J\u001b[H\u001bP0;1q#1;2;100;0;0" + ("!40~-" * 3) + "!40~\u001b\\")
+              smokeM7 += s"sixel placed=${grid.imagesPlaced} images=${grid.imageCount} error=${grid.lastSixelError} cell=${grid.cellPxW}x${grid.cellPxH}"
+            case 54 =>
+              smokeM7 += s"sixel texture uploaded=${renderer.imageTextures}"
+              smokeFrames = frames
+              session.feed("\u001b[?2026h\u001b[2J\u001b[Hheld output")
+            case 57 =>
+              smokeM7 += s"BSU: held=${grid.syncUpdate} presented frames during the hold=${frames - smokeFrames} held frames=${renderer.presentsHeld}"
+              session.feed("\u001b[?2026l")
+            case 60 =>
+              smokeM7 += s"ESU: held=${grid.syncUpdate} presented frames after release=${frames - smokeFrames}"
+              session.feed("\u001b[>11u")
+              smokeM7 += s"kitty push 11 -> mode=${grid.kbdMode} ctrl+a=${KittyKeys.encode("a", Mods.Control, grid.kbdMode, 1, false, false).map(b => new String(b, "UTF-8").replace("\u001b", "\\e"))}"
+              session.feed("\u001b[<u")
+              smokeM7 += s"kitty pop -> mode=${grid.kbdMode}"
             case _ => ()
           if iterations >= maxFrames then done = true
         if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
@@ -172,7 +191,7 @@ object Gui:
       GlfwC.terminate()
     if maxFrames > 0 then
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
-      smokeM7.foreach(l => println(s"gui smoke M7: $l"))
+      smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))
       if sys.env.contains("FLUORITE_SMOKE_DUMP") then session.grid.screenText.foreach(l => println(s"| $l"))
     0
 

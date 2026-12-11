@@ -13,6 +13,7 @@ final class Damage(val cols: Int, val rows: Int):
   private val pBg = new Array[Int](n)
   private val pFl = new Array[Int](n)
   private val pUl = new Array[Int](n)
+  private val pImg = new Array[Int](n)
   private var valid = false
 
   // 前回のカーソル(表示, x, y, 形)とパレット署名
@@ -40,8 +41,10 @@ final class Damage(val cols: Int, val rows: Int):
       while x < cols do
         val c = grid.viewCellAt(x, y)
         val i = y * cols + x
-        if c.cp != pCp(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) then
+        val im = grid.viewImageAt(x, y)
+        if c.cp != pCp(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) || im != pImg(i) then
           d = true
+          pImg(i) = im
           pCp(i) = c.cp
           pFg(i) = c.fg
           pBg(i) = c.bg

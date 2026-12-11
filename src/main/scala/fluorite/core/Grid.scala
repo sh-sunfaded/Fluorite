@@ -56,7 +56,12 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   var alternateScroll = false // 1007
   var urgencyHints = false // 1042
   var bracketedPaste = false // 2004
-  var syncUpdate = false // 2026(M8 で実際の同期処理を入れる。ここでは状態の記録のみ)
+  /** 2026(同期出力)。BSU(h)で深さを 1 増やし、ESU(l)で 1 減らす。深さが 0 より大きい間は「保留中」(M8)。 */
+  var syncDepth = 0
+  def syncUpdate: Boolean = syncDepth > 0
+
+  /** 保留を強制的に解く(ESU が来ないまま長引いた時のタイムアウト用)。 */
+  def endSync(): Unit = syncDepth = 0
   var appKeypad = false // ESC = / ESC >
 
   // OSC / 記録系
@@ -240,6 +245,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         System.arraycopy(a.fl, a.base(y), ns.fl, ns.base(y), n)
         System.arraycopy(a.ul, a.base(y), ns.ul, ns.base(y), n)
         System.arraycopy(a.link, a.base(y), ns.link, ns.base(y), n)
+        System.arraycopy(a.img, a.base(y), ns.img, ns.base(y), n)
         ns.wrapped(ns.lineIdx(y)) = a.wrapped(a.lineIdx(y)) && newCols == oldCols
         y += 1
       ns.cursor.copyFrom(a.cursor)
@@ -334,6 +340,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.fl(i) = cur.flags | extra
     scr.ul(i) = cur.ul
     scr.link(i) = cur.link
+    scr.img(i) = 0
 
   private def mapCharset(cp: Int): Int =
     if cur.charsets(cur.activeCharset) == 1 then Grid.decGraphics(cp) else cp
@@ -379,6 +386,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.fl(dst) = scr.fl(src)
     scr.ul(dst) = scr.ul(src)
     scr.link(dst) = scr.link(src)
+    scr.img(dst) = scr.img(src)
 
   private def blankCell(i: Int): Unit =
     scr.cp(i) = 0
@@ -387,6 +395,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.fl(i) = 0
     scr.ul(i) = 0
     scr.link(i) = 0
+    scr.img(i) = 0
 
   // ------------------------------------------------------------------ TermHandler
 
@@ -527,7 +536,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     alternateScroll = false
     urgencyHints = false
     bracketedPaste = false
-    syncUpdate = false
+    syncDepth = 0
+    images.clear()
+    imageVersion += 1
     appKeypad = false
     cursorShape = defaultCursorShape
     cursorStyleDefault = true
@@ -612,13 +623,14 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
             case 22 => pushTitle()
             case 23 => popTitle()
             case _ => () // alacritty が拒否する値(1-13, 15, 19-21, 24 など)は無視
-        case ('u', "?") => reply(s"\u001b[?${kbdStack.lastOption.getOrElse(0)}u")
+        case ('u', "?") => reply(s"\u001b[?${kbdMode}u")
         case ('u', "=") =>
           val mode = arg(0, 0) & 0x1f
           kbdMode = arg(1, 1) match
             case 3 => kbdMode & ~mode
             case 2 => kbdMode | mode
             case _ => mode
+          if kbdStack.nonEmpty then kbdStack(kbdStack.size - 1) = kbdMode
         case ('u', ">") =>
           if kbdStack.size >= 16 then kbdStack.remove(0)
           kbdStack += (arg(0, 0) & 0x1f)
@@ -762,7 +774,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 1007 => alternateScroll = on
       case 1042 => urgencyHints = on
       case 2004 => bracketedPaste = on
-      case 2026 => syncUpdate = on
+      case 2026 => syncDepth = if on then math.min(syncDepth + 1, 64) else math.max(syncDepth - 1, 0)
       case _ => () // 未知のモードは無視(alacritty と同じ)
 
   private def enterAlt(saveCursor: Boolean): Unit =
@@ -1014,19 +1026,137 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     val b = rgb & 0xff
     reply(f"\u001b]$prefix;rgb:$r%02x$r%02x/$g%02x$g%02x/$b%02x$b%02x$terminator")
 
-  // ---- DCS(= s など): hook/unhook は記録のみ
+  // ---- DCS: 記録 + sixel(DCS q)
 
   var dcsHookCount = 0
   var dcsUnhookCount = 0
   var lastDcs: Option[(String, Char)] = None
 
+  private var sixel: SixelDecoder = null
+
   override def hook(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
     dcsHookCount += 1
     lastDcs = Some((new String(intermediates, StandardCharsets.ISO_8859_1), action))
+    sixel = null
+    if action == 'q' && intermediates.isEmpty && !ignore then
+      // P2: 1 と 2 は背景を塗らない(透過)。0 や省略は、描かれなかった画素を端末の背景色で塗る
+      val p2 = params.toVector.lift(1).flatMap(_.headOption).getOrElse(0)
+      sixel = new SixelDecoder(sixelMaxWidth, sixelMaxHeight, dynamicColor(1), transparentBg = p2 == 1 || p2 == 2)
 
-  override def unhook(): Unit = dcsUnhookCount += 1
+  override def put(b: Int): Unit =
+    if sixel != null then sixel.put(b)
+
+  override def unhook(): Unit =
+    dcsUnhookCount += 1
+    if sixel != null then
+      val d = sixel
+      sixel = null
+      d.finish() match
+        case Right(img) => placeImage(img)
+        case Left(e) => lastSixelError = Some(e)
+
+  // ---- sixel 画像(M8): セルごとのタイル参照(Screen.img)で持つので、スクロール・消去・上書きはセルと同じに動く
+
+  /** 画像 1 枚あたりの最大の大きさ(ピクセル)。超えた画像は捨てる。 */
+  var sixelMaxWidth = Grid.SixelMaxWidth
+  var sixelMaxHeight = Grid.SixelMaxHeight
+
+  /** 1 セルのピクセル寸法(画像をセルへ割り当てる基準)。描画側が設定する。 */
+  var cellPxW = 10
+  var cellPxH = 20
+
+  /** 直近の sixel のエラー(なければ None)。 */
+  var lastSixelError: Option[String] = None
+  var imagesPlaced = 0
+
+  private val images = scala.collection.mutable.HashMap.empty[Int, PlacedImage]
+  private var nextImageId = 1
+
+  /** 画像の追加・破棄のたびに増える(描画側のテクスチャ管理用)。 */
+  var imageVersion = 0L
+
+  def imageCount: Int = images.size
+  def image(id: Int): Option[PlacedImage] = images.get(id)
+  def imageIds: Iterable[Int] = images.keys
+
+  /** セル(表示座標)のタイル参照。0 = 画像なし。 */
+  def viewImageAt(x: Int, yView: Int): Int = imageAt(x, yView - displayOffset)
+
+  def imageAt(x: Int, y: Int): Int =
+    if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.img(scr.idx(x, y))
+
+  private def usedImageIds(): java.util.BitSet =
+    val used = new java.util.BitSet(Grid.MaxImages + 1)
+    for s <- Seq(primary, altScreen) do
+      var i = 0
+      val a = s.img
+      while i < a.length do
+        if a(i) != 0 then used.set(Grid.tileId(a(i)))
+        i += 1
+    used
+
+  /** 参照されなくなった画像を捨てる。 */
+  private def collectImages(): Unit =
+    val used = usedImageIds()
+    val dead = images.keys.filter(k => !used.get(k)).toVector
+    dead.foreach(images.remove)
+    if dead.nonEmpty then imageVersion += 1
+
+  private def allocImageId(): Int =
+    if images.size >= Grid.ImageGcThreshold then collectImages()
+    if images.size >= Grid.MaxImages then 0
+    else
+      while images.contains(nextImageId) do nextImageId = nextImageId % Grid.MaxImages + 1
+      val id = nextImageId
+      nextImageId = nextImageId % Grid.MaxImages + 1
+      id
+
+  /** カーソル位置から画像を置く。置いた後、カーソルは画像の下の行の左端へ。 */
+  private def placeImage(img: SixelImage): Unit =
+    val tw = (img.width + cellPxW - 1) / cellPxW
+    val th = (img.height + cellPxH - 1) / cellPxH
+    if tw > Grid.MaxTiles || th > Grid.MaxTiles then lastSixelError = Some(s"image needs ${tw}x$th cells (limit ${Grid.MaxTiles})")
+    else
+      val id = allocImageId()
+      if id == 0 then lastSixelError = Some("too many images")
+      else
+        lastSixelError = None
+        images(id) = PlacedImage(img, cellPxW, cellPxH)
+        imageVersion += 1
+        imagesPlaced += 1
+        val x0 = cur.x
+        var ty = 0
+        while ty < th do
+          val x1 = math.min(cols, x0 + tw)
+          erase(cur.y, x0, x1)
+          var tx = 0
+          while x0 + tx < x1 do
+            scr.img(scr.idx(x0 + tx, cur.y)) = Grid.tile(id, tx, ty)
+            tx += 1
+          // 画像の最終行の右端のセルより右は、折り返しの印を付けない
+          linefeed()
+          ty += 1
+        cur.x = 0
+        cur.wrapPending = false
+
+/** 置いた画像(元の画像と、置いた時のセル寸法)。 */
+final case class PlacedImage(image: SixelImage, cellW: Int, cellH: Int)
 
 object Grid:
+  /** sixel の最大サイズ(ピクセル)の既定。 */
+  final val SixelMaxWidth = 4096
+  final val SixelMaxHeight = 4096
+
+  /** 画像 id は 1..MaxImages(11 ビット)。タイルは 列・行とも 0..1023。 */
+  final val MaxImages = 2047
+  final val MaxTiles = 1024
+  final val ImageGcThreshold = 64
+
+  def tile(id: Int, tx: Int, ty: Int): Int = (id << 20) | (tx << 10) | ty
+  def tileId(v: Int): Int = v >>> 20
+  def tileX(v: Int): Int = (v >> 10) & 0x3ff
+  def tileY(v: Int): Int = v & 0x3ff
+
   /** スクロールバックの既定上限(行)。 */
   final val DefaultScrollback = 10000
 
