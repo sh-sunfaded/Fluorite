@@ -19,7 +19,9 @@ lazy val root = (project in file("."))
     nativeConfig ~= { c =>
       // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
       // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
+      // M4: GLFW / EGL / GL / FreeType / fontconfig。lib の場所は devShell の LIBRARY_PATH で通る
       c.withGC(GC.boehm)
        .withBaseName("fluorite-out")
+       .withLinkingOptions(c.linkingOptions ++ Seq("-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig"))
     },
   )
