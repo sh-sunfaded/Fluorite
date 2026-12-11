@@ -52,6 +52,22 @@ final class Renderer(
   private val decoBuf = new Shader.QuadBuffer
 
   private var damage: Damage = null
+
+  // sixel 画像(M8): 画像ごとの RGBA テクスチャ(グリフアトラスとは別)。タイルは 1 セル分のクアッドで描く
+  private final class ImgTex(val placed: fluorite.core.PlacedImage, val tex: Int)
+  private val imgTex = scala.collection.mutable.HashMap.empty[Int, ImgTex]
+  private var seenImageVersion = -1L
+  private val imgQuads = scala.collection.mutable.ArrayBuffer.empty[(Int, Float, Float, Float, Float, Float, Float, Float, Float)]
+  private val imgBuf = new Shader.QuadBuffer
+
+  /** 同期出力(DEC 2026)で保留中なら true。present はウィンドウへ転送しない(FBO への描画は続く)。 */
+  private var holdV = false
+  def hold: Boolean = holdV
+  def setHold(on: Boolean): Unit = holdV = on
+  /** 保留が解けた(または保留なしだった)時に present で実際に転送した回数(テスト用)。 */
+  var presented = 0
+  /** present が呼ばれたが保留で止めた回数(テスト用)。 */
+  var presentsHeld = 0
   private var needFull = true
 
   // 選択範囲(M6)。変わった時に、前後の範囲の行を描き直す
@@ -143,6 +159,9 @@ final class Renderer(
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
     damage.update(grid): Unit
+    if grid.imageVersion != seenImageVersion then
+      syncImageTextures(grid)
+      seenImageVersion = grid.imageVersion
     curSel = if selection == null then None else selection.range(grid)
     val off = grid.displayOffset
     if curSel != prevSel || off != prevOffset then
@@ -174,6 +193,7 @@ final class Renderer(
       Gl.useProgram(program.id)
       Gl.uniform2f(program.uSize, width.toFloat, height.toFloat)
       Gl.uniform1i(program.uTex, 0)
+      Gl.uniform1i(program.uImg, 1)
       Gl.activeTexture(Gl.GL_TEXTURE0)
       Gl.bindTexture(Gl.GL_TEXTURE_2D, atlas.texture)
       Gl.bindVertexArray(vao)
@@ -281,6 +301,9 @@ final class Renderer(
 
       if bg != clearBg then bgBuf.rect(px, py, px + span * cw, py + ch, bg)
 
+      val tileRef = grid.viewImageAt(x, y)
+      if tileRef != 0 && bottom.isEmpty then addImageTile(grid, tileRef, px, py)
+
       if !isSpacer then
         if c.cp > 0x20 && (flags & F.Hidden) == 0 then
           val e = atlas.lookup(c.cp, span)
@@ -326,10 +349,67 @@ final class Renderer(
         i += 1
     if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + t, textColor)
 
-  /** 溜めたクアッドを描く(背景 → グリフ → 装飾の順)。 */
+  /** 画像のタイル 1 個(セル 1 個分)のクアッドを積む。 */
+  private def addImageTile(grid: Grid, ref: Int, px: Int, py: Int): Unit =
+    val id = Grid.tileId(ref)
+    imgTex.get(id).foreach { t =>
+      val im = t.placed.image
+      val tx = Grid.tileX(ref)
+      val ty = Grid.tileY(ref)
+      val sx0 = tx * t.placed.cellW
+      val sy0 = ty * t.placed.cellH
+      val sx1 = math.min(im.width, sx0 + t.placed.cellW)
+      val sy1 = math.min(im.height, sy0 + t.placed.cellH)
+      if sx1 > sx0 && sy1 > sy0 then
+        val dw = (sx1 - sx0).toFloat * cw / t.placed.cellW
+        val dh = (sy1 - sy0).toFloat * ch / t.placed.cellH
+        imgQuads += ((id, px.toFloat, py.toFloat, px + dw, py + dh, sx0.toFloat / im.width, sy0.toFloat / im.height, sx1.toFloat / im.width, sy1.toFloat / im.height))
+    }
+
+  /** Grid の画像一覧に合わせてテクスチャを作る / 捨てる。 */
+  private def syncImageTextures(grid: Grid): Unit =
+    val live = grid.imageIds.toSet
+    for id <- imgTex.keys.toVector do
+      val t = imgTex(id)
+      if !live.contains(id) || !grid.image(id).exists(_ eq t.placed) then
+        Gl.deleteTexture(t.tex)
+        imgTex.remove(id)
+    for id <- live if !imgTex.contains(id) do
+      grid.image(id).foreach { p =>
+        val tex = Gl.genTexture()
+        Gl.activeTexture(Gl.GL_TEXTURE0 + 1)
+        Gl.bindTexture(Gl.GL_TEXTURE_2D, tex)
+        Gl.pixelStore(Gl.GL_UNPACK_ALIGNMENT, 1)
+        Gl.texImage2D(Gl.GL_TEXTURE_2D, Gl.GL_RGBA8, p.image.width, p.image.height, Gl.GL_RGBA, Gl.GL_UNSIGNED_BYTE, p.image.rgba)
+        Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_MIN_FILTER, Gl.GL_NEAREST)
+        Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_MAG_FILTER, Gl.GL_NEAREST)
+        Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_WRAP_S, Gl.GL_CLAMP_TO_EDGE)
+        Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_WRAP_T, Gl.GL_CLAMP_TO_EDGE)
+        Gl.activeTexture(Gl.GL_TEXTURE0)
+        imgTex(id) = new ImgTex(p, tex)
+      }
+    Gl.check("Renderer.syncImageTextures")
+
+  /** 積んだ画像のタイルを、画像ごとにまとめて描く。 */
+  private def drawImages(): Unit =
+    if imgQuads.nonEmpty then
+      val ids = imgQuads.map(_._1).distinct
+      for id <- ids do
+        imgTex.get(id).foreach { t =>
+          Gl.activeTexture(Gl.GL_TEXTURE0 + 1)
+          Gl.bindTexture(Gl.GL_TEXTURE_2D, t.tex)
+          Gl.activeTexture(Gl.GL_TEXTURE0)
+          imgBuf.clear()
+          for q <- imgQuads if q._1 == id do imgBuf.quad(q._2, q._3, q._4, q._5, q._6 + 2f, q._7, q._8 + 2f, q._9, 0xffffff, 1f)
+          drawBuffer(imgBuf)
+        }
+      imgQuads.clear()
+
+  /** 溜めたクアッドを描く(背景 → 画像 → グリフ → 装飾の順)。 */
   private def flush(): Unit =
     flushes += 1
     drawBuffer(bgBuf)
+    drawImages()
     drawBuffer(glyphBuf)
     drawBuffer(decoBuf)
 
@@ -365,6 +445,50 @@ final class Renderer(
 
   /** FBO の内容を既定フレームバッファ(ウィンドウ)へ転送する。 */
   def present(winW: Int, winH: Int): Unit =
+    if holdV then presentsHeld += 1
+    else doPresent(winW, winH)
+
+  /** 同期出力の保留が長引いた時に強制的に解く時間(ms。alacritty と同じ 150ms)。 */
+  var syncTimeoutMs = 150L
+  private var syncSince = -1L
+  private var pendingPresent = false
+  /** タイムアウトで保留を解いた回数(テスト用)。 */
+  var syncTimeouts = 0
+
+  /**
+   * 1 フレーム分の進行(Gui のループが毎回呼ぶ)。Grid が同期出力(BSU)の保留中なら、描画も転送もせずに false を返す
+   * (Damage は前回の状態を保つので、ESU の後の最初のフレームで保留中の変更がすべて 1 度に描かれて転送される)。
+   * 保留が syncTimeoutMs を超えたら Grid の保留を解く。保留でなければ、変更があるか force なら描いて転送し true を返す。
+   */
+  def frame(grid: Grid, winW: Int, winH: Int, nowMs: Long, force: Boolean = false): Boolean =
+    if grid.syncUpdate then
+      if syncSince < 0 then syncSince = nowMs
+      else if nowMs - syncSince >= syncTimeoutMs then
+        grid.endSync()
+        syncSince = -1
+        syncTimeouts += 1
+    else syncSince = -1
+    holdV = grid.syncUpdate
+    if holdV then
+      presentsHeld += 1
+      pendingPresent = pendingPresent || force
+      false
+    else
+      val dirty = render(grid)
+      if dirty > 0 || pendingPresent || force then
+        pendingPresent = false
+        presenter(winW, winH)
+        true
+      else false
+
+  /** frame が実際に転送する時に呼ぶ処理(既定はウィンドウへ blit)。ウィンドウの無いテストが差し替える。 */
+  var presenter: (Int, Int) => Unit = (w, h) => doPresent(w, h)
+
+  /** 画像のテクスチャ数(テスト用)。 */
+  def imageTextures: Int = imgTex.size
+
+  private def doPresent(winW: Int, winH: Int): Unit =
+    presented += 1
     Gl.bindFramebuffer(Gl.GL_READ_FRAMEBUFFER, fbo)
     Gl.bindFramebuffer(Gl.GL_DRAW_FRAMEBUFFER, 0)
     Gl.disable(Gl.GL_SCISSOR_TEST)
@@ -386,5 +510,7 @@ final class Renderer(
     out
 
   def close(): Unit =
+    imgTex.values.foreach(t => Gl.deleteTexture(t.tex))
+    imgTex.clear()
     atlas.close()
     Gl.deleteTexture(fboTex)
