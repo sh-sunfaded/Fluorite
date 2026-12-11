@@ -1,19 +1,467 @@
 package fluorite.core
 
-/** VT パーサの状態。M2 で本実装。 */
+/**
+ * VT パーサ(M2)。alacritty/vte 0.15 の状態機械(Paul Williams の DEC ANSI パーサ)と同じ挙動を純 Scala で実装する。
+ *
+ * vte と同じ点:
+ *  - 7bit 系のみ。Ground の 0x80-0x9F は UTF-8 としてデコードし、孤立バイト/U+0080-U+009F は execute に渡す
+ *    (8bit C1 での CSI/OSC/DCS 開始は行わない)。非 Ground 状態では 0x9C(DCS passthrough の終端)以外の C1 は無視
+ *  - CSI の private marker(`<=>?`)は intermediates に入る(例: `CSI ? 1049 h` → intermediates = "?")
+ *  - SOS/PM/APC は ST か ESC \ まで読み捨てる(ハンドラには何も渡さない)
+ *  - OSC は BEL と ESC \ の両方で終端し、`bellTerminated` で区別する。ESC \ の場合は OSC の dispatch の後に
+ *    ESC \ 自体が escDispatch(byte = '\\')として通知される
+ *
+ * vte と異なる点(意図的):
+ *  - print の引数は Int(コードポイント)。Scala の Char は 16bit で、絵文字などを表せないため
+ *  - execute の引数は Int(0x00-0x9F)。Scala の Byte は符号付きで C1 が負数になるため
+ *  - OSC のバッファ上限は 1 MiB(vte の std 版は無制限)。超過分は捨てる
+ *  - vte に無い SOS/PM/APC 専用の通知は無い(必要になった時点で拡張する)
+ */
 enum ParserState:
-  case Ground, Escape, CsiEntry, CsiParam, CsiIntermediate, Osc, Dcs, Ignore
+  case Ground, Escape, EscapeIntermediate
+  case CsiEntry, CsiParam, CsiIntermediate, CsiIgnore
+  case DcsEntry, DcsParam, DcsIntermediate, DcsPassthrough, DcsIgnore
+  case OscString
+  /** SOS / PM / APC は vte と同様に 1 状態で扱う。 */
+  case SosPmApcString
 
 /**
- * VT パーサ(状態機械)。vte 相当。
- * M2 のゴール: alacritty のサポートエスケープ一覧との全数照合 100%。
- * 現時点は骨格のみで、入力は捨てる。
+ * CSI / DCS のパラメータ列。最大 32 個(サブパラメータも 1 個と数える)。値は 0..65535 に飽和する。
+ * `a;b:c:d;e` は 3 つのパラメータ `[a] [b,c,d] [e]` になる。
  */
-final class VtParser:
-  var state: ParserState = ParserState.Ground
+final class Params:
+  private val vals = new Array[Int](Params.Max)
+  /** 各パラメータの先頭位置に、そのパラメータが持つ値の数(サブパラメータ込み)を入れる。 */
+  private val subs = new Array[Int](Params.Max)
+  private var curSub = 0
+  private var n = 0
 
-  def feed(bytes: Array[Byte]): Unit =
-    // M2: ここで状態機械に振り分ける
-    ()
+  /** パラメータ + サブパラメータの総数。 */
+  def length: Int = n
+  def isEmpty: Boolean = n == 0
+  def isFull: Boolean = n == Params.Max
 
-  def reset(): Unit = state = ParserState.Ground
+  private[core] def clear(): Unit =
+    curSub = 0
+    n = 0
+
+  private[core] def push(item: Int): Unit =
+    subs(n - curSub) = curSub + 1
+    vals(n) = item
+    curSub = 0
+    n += 1
+
+  private[core] def extend(item: Int): Unit =
+    subs(n - curSub) = curSub + 1
+    vals(n) = item
+    curSub += 1
+    n += 1
+
+  /** トップレベルのパラメータごとの値(サブパラメータ込み)。 */
+  def toVector: Vector[Vector[Int]] =
+    val out = Vector.newBuilder[Vector[Int]]
+    var i = 0
+    while i < n do
+      val k = subs(i)
+      out += Vector.tabulate(k)(j => vals(i + j))
+      i += k
+    out.result()
+
+  override def toString: String = toVector.map(_.mkString(":")).mkString("[", ";", "]")
+
+object Params:
+  val Max = 32
+
+/**
+ * パーサからの意味イベント。M3 で Grid がこれを実装する。全メソッドの既定実装は何もしない。
+ * 引数の配列(intermediates, osc params)はパーサが再利用しないので保持してよいが、`Params` は次の dispatch で書き換わる。
+ */
+trait TermHandler:
+  /** 表示可能な文字(コードポイント)。DEL(0x7F)も vte と同様に print で届く。 */
+  def print(codePoint: Int): Unit = ()
+
+  /** C0(0x00-0x1F)、C1(0x80-0x9F)の制御機能。 */
+  def execute(b: Int): Unit = ()
+
+  /** ESC [intermediates] byte。 */
+  def escDispatch(intermediates: Array[Byte], ignore: Boolean, byte: Int): Unit = ()
+
+  /** CSI params [intermediates] action。private marker(`?` 等)は intermediates の先頭に入る。 */
+  def csiDispatch(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit = ()
+
+  /** OSC。params は `;` 区切り(最大 16 個)。 */
+  def oscDispatch(params: Array[Array[Byte]], bellTerminated: Boolean): Unit = ()
+
+  /** DCS の開始(final 文字が来た時点)。以降の本体は put、終端で unhook。 */
+  def hook(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit = ()
+  def put(b: Int): Unit = ()
+  def unhook(): Unit = ()
+
+  /** true を返すと `advanceUntilTerminated` が次のバイトの前で止まる(同期更新などで使う)。 */
+  def terminated: Boolean = false
+
+/** バイト列状態機械。単スレッド前提。 */
+final class VtParser(handler: TermHandler):
+  import ParserState.*
+
+  private val MaxIntermediates = 2
+  private val MaxOscParams = 16
+  private val MaxOscRaw = 1 << 20
+
+  var state: ParserState = Ground
+
+  private val intermediates = new Array[Byte](MaxIntermediates)
+  private var intermediateIdx = 0
+  private val params = new Params
+  private var param = 0
+  private var ignoring = false
+
+  private var oscRaw = new Array[Byte](256)
+  private var oscLen = 0
+  private val oscStart = new Array[Int](MaxOscParams)
+  private val oscEnd = new Array[Int](MaxOscParams)
+  private var oscNum = 0
+
+  // UTF-8 デコーダ(Ground のみ)。utf8Count > 0 なら途中。
+  private var utf8Count = 0
+  private var utf8Need = 0
+  private var utf8Cp = 0
+  private var utf8Lo = 0x80
+  private var utf8Hi = 0xbf
+
+  /** どのシーケンスの途中でもなく、UTF-8 の途中でもない。 */
+  def isIdle: Boolean = state == Ground && utf8Count == 0
+
+  def reset(): Unit =
+    state = Ground
+    utf8Count = 0
+    resetParams()
+    oscLen = 0
+    oscNum = 0
+
+  /** 旧 API 互換。 */
+  def feed(bytes: Array[Byte]): Unit = advance(bytes, 0, bytes.length)
+
+  def advance(bytes: Array[Byte]): Unit = advance(bytes, 0, bytes.length)
+
+  def advance(bytes: Array[Byte], off: Int, len: Int): Unit =
+    var i = off
+    val end = off + len
+    while i < end do
+      step(bytes(i) & 0xff)
+      i += 1
+
+  /** handler.terminated が true になったら止まる。処理したバイト数を返す。 */
+  def advanceUntilTerminated(bytes: Array[Byte], off: Int, len: Int): Int =
+    var i = 0
+    while i < len && !handler.terminated do
+      step(bytes(off + i) & 0xff)
+      i += 1
+    i
+
+  private def step(b: Int): Unit =
+    if state == Ground then ground(b) else nonGround(b)
+
+  // ---------------------------------------------------------------- Ground / UTF-8
+
+  private def ground(b: Int): Unit =
+    var pending = true // b をまだ処理していない
+    if utf8Count > 0 then
+      if b >= utf8Lo && b <= utf8Hi then
+        utf8Cp = (utf8Cp << 6) | (b & 0x3f)
+        utf8Lo = 0x80
+        utf8Hi = 0xbf
+        utf8Need -= 1
+        pending = false
+        if utf8Need == 0 then
+          utf8Count = 0
+          val cp = utf8Cp
+          if cp <= 0x9f then handler.execute(cp) else handler.print(cp)
+      else
+        // 不正な継続: 途中まで読んだ分を U+FFFD 1 個にして、b は改めて処理する
+        utf8Count = 0
+        handler.print(0xfffd)
+    if pending then
+      if b < 0x80 then
+        if b == 0x1b then
+          state = Escape
+          resetParams()
+        else if b < 0x20 then handler.execute(b)
+        else handler.print(b)
+      else if b >= 0xc2 && b <= 0xf4 then
+        utf8Count = 1
+        utf8Lo = 0x80
+        utf8Hi = 0xbf
+        if b <= 0xdf then
+          utf8Need = 1
+          utf8Cp = b & 0x1f
+        else if b <= 0xef then
+          utf8Need = 2
+          utf8Cp = b & 0x0f
+          if b == 0xe0 then utf8Lo = 0xa0
+          else if b == 0xed then utf8Hi = 0x9f
+        else
+          utf8Need = 3
+          utf8Cp = b & 0x07
+          if b == 0xf0 then utf8Lo = 0x90
+          else if b == 0xf4 then utf8Hi = 0x8f
+      else if b <= 0x9f then handler.execute(b) // 孤立した C1 バイト
+      else handler.print(0xfffd) // 孤立した継続バイト / 不正な先頭バイト
+
+  // ---------------------------------------------------------------- 非 Ground
+
+  private def nonGround(b: Int): Unit =
+    state match
+      case CsiEntry => csiEntry(b)
+      case CsiIgnore => csiIgnore(b)
+      case CsiIntermediate => csiIntermediate(b)
+      case CsiParam => csiParam(b)
+      case DcsEntry => dcsEntry(b)
+      case DcsIgnore => anywhere(b)
+      case DcsIntermediate => dcsIntermediate(b)
+      case DcsParam => dcsParam(b)
+      case DcsPassthrough => dcsPassthrough(b)
+      case Escape => esc(b)
+      case EscapeIntermediate => escIntermediate(b)
+      case OscString => oscString(b)
+      case SosPmApcString => anywhere(b)
+      case Ground => ground(b)
+
+  private def isC0Execute(b: Int): Boolean =
+    (b >= 0x00 && b <= 0x17) || b == 0x19 || (b >= 0x1c && b <= 0x1f)
+
+  private def anywhere(b: Int): Unit =
+    if b == 0x18 || b == 0x1a then
+      handler.execute(b)
+      state = Ground
+    else if b == 0x1b then
+      resetParams()
+      state = Escape
+
+  private def csiEntry(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x2f then
+      collect(b)
+      state = CsiIntermediate
+    else if b >= 0x30 && b <= 0x39 then
+      paramNext(b)
+      state = CsiParam
+    else if b == 0x3a then
+      subparam()
+      state = CsiParam
+    else if b == 0x3b then
+      nextParam()
+      state = CsiParam
+    else if b >= 0x3c && b <= 0x3f then
+      collect(b)
+      state = CsiParam
+    else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
+    else anywhere(b)
+
+  private def csiIgnore(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x3f then ()
+    else if b >= 0x40 && b <= 0x7e then state = Ground
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def csiIntermediate(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x2f then collect(b)
+    else if b >= 0x30 && b <= 0x3f then state = CsiIgnore
+    else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
+    else anywhere(b)
+
+  private def csiParam(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x2f then
+      collect(b)
+      state = CsiIntermediate
+    else if b >= 0x30 && b <= 0x39 then paramNext(b)
+    else if b == 0x3a then subparam()
+    else if b == 0x3b then nextParam()
+    else if b >= 0x3c && b <= 0x3f then state = CsiIgnore
+    else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def dcsEntry(b: Int): Unit =
+    if isC0Execute(b) then ()
+    else if b >= 0x20 && b <= 0x2f then
+      collect(b)
+      state = DcsIntermediate
+    else if b >= 0x30 && b <= 0x39 then
+      paramNext(b)
+      state = DcsParam
+    else if b == 0x3a then
+      subparam()
+      state = DcsParam
+    else if b == 0x3b then
+      nextParam()
+      state = DcsParam
+    else if b >= 0x3c && b <= 0x3f then
+      collect(b)
+      state = DcsParam
+    else if b >= 0x40 && b <= 0x7e then hookAction(b)
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def dcsIntermediate(b: Int): Unit =
+    if isC0Execute(b) then ()
+    else if b >= 0x20 && b <= 0x2f then collect(b)
+    else if b >= 0x30 && b <= 0x3f then state = DcsIgnore
+    else if b >= 0x40 && b <= 0x7e then hookAction(b)
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def dcsParam(b: Int): Unit =
+    if isC0Execute(b) then ()
+    else if b >= 0x20 && b <= 0x2f then
+      collect(b)
+      state = DcsIntermediate
+    else if b >= 0x30 && b <= 0x39 then paramNext(b)
+    else if b == 0x3a then subparam()
+    else if b == 0x3b then nextParam()
+    else if b >= 0x3c && b <= 0x3f then state = DcsIgnore
+    else if b >= 0x40 && b <= 0x7e then hookAction(b)
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def dcsPassthrough(b: Int): Unit =
+    if (b >= 0x00 && b <= 0x17) || b == 0x19 || (b >= 0x1c && b <= 0x7e) then handler.put(b)
+    else if b == 0x18 || b == 0x1a then
+      handler.unhook()
+      handler.execute(b)
+      state = Ground
+    else if b == 0x1b then
+      handler.unhook()
+      resetParams()
+      state = Escape
+    else if b == 0x9c then
+      handler.unhook()
+      state = Ground
+    // 0x7f とその他の 0x80 以上は無視
+
+  private def esc(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x2f then
+      collect(b)
+      state = EscapeIntermediate
+    else if b == 0x50 then
+      resetParams()
+      state = DcsEntry
+    else if b == 0x58 || b == 0x5e || b == 0x5f then state = SosPmApcString
+    else if b == 0x5b then
+      resetParams()
+      state = CsiEntry
+    else if b == 0x5d then
+      oscLen = 0
+      oscNum = 0
+      state = OscString
+    else if (b >= 0x30 && b <= 0x7e) then
+      // 0x30-0x4f, 0x51-0x57, 0x59-0x5a, 0x5c, 0x60-0x7e(上で個別処理した 0x50/0x58/0x5b/0x5d/0x5e/0x5f を除く)
+      escDispatch(b)
+    else if b == 0x18 || b == 0x1a then
+      handler.execute(b)
+      state = Ground
+    // 0x1b(Escape のまま)、0x7f、0x80 以上は無視
+
+  private def escIntermediate(b: Int): Unit =
+    if isC0Execute(b) then handler.execute(b)
+    else if b >= 0x20 && b <= 0x2f then collect(b)
+    else if b >= 0x30 && b <= 0x7e then escDispatch(b)
+    else if b == 0x7f then ()
+    else anywhere(b)
+
+  private def oscString(b: Int): Unit =
+    if (b >= 0x00 && b <= 0x06) || (b >= 0x08 && b <= 0x17) || b == 0x19 || (b >= 0x1c && b <= 0x1f) then ()
+    else if b == 0x07 then
+      oscFinish(b)
+      state = Ground
+    else if b == 0x18 || b == 0x1a then
+      oscFinish(b)
+      handler.execute(b)
+      state = Ground
+    else if b == 0x1b then
+      oscFinish(b)
+      resetParams()
+      state = Escape
+    else if b == 0x3b then oscPutParam()
+    else oscPut(b)
+
+  // ---------------------------------------------------------------- アクション
+
+  private def resetParams(): Unit =
+    intermediateIdx = 0
+    ignoring = false
+    param = 0
+    params.clear()
+
+  private def collect(b: Int): Unit =
+    if intermediateIdx == MaxIntermediates then ignoring = true
+    else
+      intermediates(intermediateIdx) = b.toByte
+      intermediateIdx += 1
+
+  private def subparam(): Unit =
+    if params.isFull then ignoring = true
+    else
+      params.extend(param)
+      param = 0
+
+  private def nextParam(): Unit =
+    if params.isFull then ignoring = true
+    else
+      params.push(param)
+      param = 0
+
+  private def paramNext(b: Int): Unit =
+    if params.isFull then ignoring = true
+    else
+      param = math.min(param * 10, 0xffff)
+      param = math.min(param + (b - '0'), 0xffff)
+
+  private def currentIntermediates(): Array[Byte] = java.util.Arrays.copyOf(intermediates, intermediateIdx)
+
+  private def csiDispatch(b: Int): Unit =
+    if params.isFull then ignoring = true else params.push(param)
+    handler.csiDispatch(params, currentIntermediates(), ignoring, b.toChar)
+    state = Ground
+
+  private def hookAction(b: Int): Unit =
+    if params.isFull then ignoring = true else params.push(param)
+    handler.hook(params, currentIntermediates(), ignoring, b.toChar)
+    state = DcsPassthrough
+
+  private def escDispatch(b: Int): Unit =
+    handler.escDispatch(currentIntermediates(), ignoring, b)
+    state = Ground
+
+  private def oscPut(b: Int): Unit =
+    if oscLen < MaxOscRaw then
+      if oscLen == oscRaw.length then oscRaw = java.util.Arrays.copyOf(oscRaw, math.min(oscRaw.length * 2, MaxOscRaw))
+      oscRaw(oscLen) = b.toByte
+      oscLen += 1
+
+  /** `;` は oscRaw に入れず、パラメータの境界だけ記録する(vte と同じ)。 */
+  private def oscPutParam(): Unit =
+    val idx = oscLen
+    if oscNum == 0 then
+      oscStart(0) = 0
+      oscEnd(0) = idx
+      oscNum = 1
+    else if oscNum < MaxOscParams then
+      oscStart(oscNum) = oscEnd(oscNum - 1)
+      oscEnd(oscNum) = idx
+      oscNum += 1
+
+  private def oscFinish(terminator: Int): Unit =
+    oscPutParam()
+    val out = new Array[Array[Byte]](oscNum)
+    var i = 0
+    while i < oscNum do
+      out(i) = java.util.Arrays.copyOfRange(oscRaw, oscStart(i), oscEnd(i))
+      i += 1
+    handler.oscDispatch(out, terminator == 0x07)
+    oscLen = 0
+    oscNum = 0

@@ -37,20 +37,27 @@ M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も de
 ## 動作確認
 
 ```bash
-./target/out/native*/scala-3.9.0/fluorite/fluorite-out --selftest   # PASS なら M1 OK
+./target/out/native*/scala-3.9.0/fluorite/fluorite-out --selftest   # M2(VT パーサ)+ M1(PTY)とも PASS なら exit 0
 ./target/out/native*/scala-3.9.0/fluorite/fluorite-out             # 通常モード: PTY 上のシェルを中継
 nix develop path:. -c node tools/check.mjs                           # 静易チェック: ALL OK
 ```
 
---selftest は PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` のマーカーを読めたら PASS・exit 0 で終わる。
+`--selftest` は次を順に実行し、両方 PASS のときだけ exit 0 で終わる(片方が落ちても残りは実行する)。
+
+- M2: VT パーサのゴールデンテスト。vte 0.15 のテストスイートからの移植、alacritty のエスケープ一覧
+  (https://alacritty.org/misc-alacritty-escapes.html)の全エントリの照合、状態遷移の追加ケース。
+  各ケースを一括 / 1 バイトずつ / あらゆる 2 分割で流し、結果が同一であることも確認する
+- M1: PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` の出力を master から読めること
 
 ## 構成
 
 - `fluorite.c` — @extern の C ブリッジ層(posix/termios、GL、GLFW、FreeType、fontconfig)。unsafe はここに閉じ込める
 - `fluorite.core` — VT パーサ、グリッド、PTY、設定、入力解釈(純 Scala)
+  - `Vt.scala` — VT パーサ(vte 0.15 相当の状態機械)と、パース結果を受け取る `TermHandler`(M3 で Grid が実装)
+  - `VtSelfTest.scala` — M2 のゴールデンテスト(`--selftest` から実行)
 - `fluorite.render` — GL レンダラ、グリフアトラス、シェーダ
 - `fluorite.app` — ウィンドウ管理、イベントループ、CLI
 
 ## マイルストーン
 
-M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ → M3 グリッド → M4 GL レンダラ+フォント → M5 設定/キーバインド → M6 入力/マウス/クリップボード → M7 検索/ヒント/vi モード → M8 sixel/同期出力/kitty kbd → M9 総合パリティ検収 → v0.1 リリース
+M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド → M4 GL レンダラ+フォント → M5 設定/キーバインド → M6 入力/マウス/クリップボード → M7 検索/ヒント/vi モード → M8 sixel/同期出力/kitty kbd → M9 総合パリティ検収 → v0.1 リリース
