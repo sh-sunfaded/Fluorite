@@ -13,12 +13,19 @@ final case class Cell(cp: Int, fg: Int, bg: Int, flags: Int, ul: Int, link: Int)
  * 画面外への応答(DSR/DA/DECRQM/色の問い合わせ)は `onReply` に渡す(M1 の PTY 書き込みへ繋ぐ)。
  * 単スレッド前提。unsafe は使わない。
  */
-final class Grid(val cols: Int, val rows: Int, val scrollbackLimit: Int = Grid.DefaultScrollback) extends TermHandler:
-  require(cols > 0 && rows > 0 && scrollbackLimit >= 0)
+final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.DefaultScrollback) extends TermHandler:
+  require(initCols > 0 && initRows > 0 && scrollbackLimit >= 0)
   import CellFlags as F
 
-  private val primary = new Screen(cols, rows, scrollbackLimit)
-  private val altScreen = new Screen(cols, rows, 0)
+  private var colsN = initCols
+  private var rowsN = initRows
+
+  /** 現在の桁数・行数(`resize` で変わる)。 */
+  def cols: Int = colsN
+  def rows: Int = rowsN
+
+  private var primary = new Screen(initCols, initRows, scrollbackLimit)
+  private var altScreen = new Screen(initCols, initRows, 0)
   private var scr: Screen = primary
   private var inAlt = false
 
@@ -28,9 +35,9 @@ final class Grid(val cols: Int, val rows: Int, val scrollbackLimit: Int = Grid.D
 
   /** DECSTBM のスクロールリージョン(両端含む、0 起点)。 */
   var regTop = 0
-  var regBot: Int = rows - 1
+  var regBot: Int = initRows - 1
 
-  private val tabs = new Array[Boolean](cols)
+  private var tabs = new Array[Boolean](initCols)
 
   // モード
   var insertMode = false // IRM (4)
@@ -163,6 +170,71 @@ final class Grid(val cols: Int, val rows: Int, val scrollbackLimit: Int = Grid.D
     defaultCursorBlinking = blinking
     cursorShape = shape
     cursorBlinking = blinking
+
+  // ------------------------------------------------------------------ リサイズ(M6)
+
+  /** 現在の画面の先頭から履歴へ押し出した行数の累計。選択範囲(絶対行 = y + scrollEpoch)の基準。 */
+  def scrollEpoch: Long = scr.scrolled
+
+  /**
+   * 桁数・行数を変える。メイン画面は履歴を含めて新しい幅で折り直す(折り返しフラグに従う)。
+   * 代替画面は折り直さず、左上を基準に切り詰める / 空白で伸ばす。
+   * カーソルは画面内へクランプ、スクロールリージョンは全画面に戻し、タブストップは新しい桁を 8 刻みで補う。
+   */
+  def resize(newCols: Int, newRows: Int): Unit =
+    require(newCols > 0 && newRows > 0)
+    if newCols != colsN || newRows != rowsN then
+      val oldCols = colsN
+      // メイン画面
+      val p = primary
+      val rr = Reflow.run(p, newCols, newRows, scrollbackLimit, p.cursor.x, p.cursor.y, p.cursor.wrapPending)
+      rr.screen.cursor.copyFrom(p.cursor)
+      rr.screen.cursor.x = rr.cursorX
+      rr.screen.cursor.y = rr.cursorY
+      rr.screen.cursor.wrapPending = rr.cursorWrapPending
+      rr.screen.saved.copyFrom(p.saved)
+      clampCursor(rr.screen.saved, newCols, newRows)
+      // 代替画面
+      val a = altScreen
+      val ns = new Screen(newCols, newRows, 0)
+      var y = 0
+      while y < math.min(rowsN, newRows) do
+        val n = math.min(oldCols, newCols)
+        System.arraycopy(a.cp, a.base(y), ns.cp, ns.base(y), n)
+        System.arraycopy(a.fg, a.base(y), ns.fg, ns.base(y), n)
+        System.arraycopy(a.bg, a.base(y), ns.bg, ns.base(y), n)
+        System.arraycopy(a.fl, a.base(y), ns.fl, ns.base(y), n)
+        System.arraycopy(a.ul, a.base(y), ns.ul, ns.base(y), n)
+        System.arraycopy(a.link, a.base(y), ns.link, ns.base(y), n)
+        ns.wrapped(ns.lineIdx(y)) = a.wrapped(a.lineIdx(y)) && newCols == oldCols
+        y += 1
+      ns.cursor.copyFrom(a.cursor)
+      clampCursor(ns.cursor, newCols, newRows)
+      ns.saved.copyFrom(a.saved)
+      clampCursor(ns.saved, newCols, newRows)
+      var yy = 0
+      while yy < newRows do
+        ns.sanitizeRow(yy)
+        yy += 1
+      val wasAlt = inAlt
+      primary = rr.screen
+      altScreen = ns
+      scr = if wasAlt then altScreen else primary
+      colsN = newCols
+      rowsN = newRows
+      val nt = new Array[Boolean](newCols)
+      var x = 0
+      while x < newCols do
+        nt(x) = if x < oldCols then tabs(x) else x % 8 == 0
+        x += 1
+      tabs = nt
+      regTop = 0
+      regBot = newRows - 1
+
+  private def clampCursor(c: Cursor, nc: Int, nr: Int): Unit =
+    c.x = math.min(c.x, nc - 1)
+    c.y = math.min(c.y, nr - 1)
+    c.wrapPending = false
 
   // ------------------------------------------------------------------ 内部ユーティリティ
 

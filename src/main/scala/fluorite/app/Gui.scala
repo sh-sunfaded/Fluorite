@@ -1,14 +1,14 @@
 package fluorite.app
 
 import fluorite.c.GlfwC
-import fluorite.core.{Config, Pty, VtParser}
-
-import java.nio.charset.StandardCharsets
+import fluorite.core.{Clipboard, Config, KeyBindings, Pty}
 
 /**
  * ウィンドウ(GLFW)+ GL 3.3 core 描画 + PTY の単スレッドイベントループ(M4)。
- * PTY master をタイムアウト付きで poll → VtParser → Grid → Renderer → present。ESC で終了。
- * Grid のサイズは起動時のウィンドウで固定する(リサイズ追従は M6)。大きさ・フォント・色・カーソルなどは Config(M5)から。
+ * PTY master をタイムアウト付きで poll → Session(VtParser → Grid + OSC 52)→ Renderer → present。
+ * 大きさ・フォント・色・カーソルなどは Config(M5)から。
+ * M6: キー・マウス・クリップボード・リサイズは Session / InputHandler(GLFW 非依存)へ繋ぐだけ。
+ * ESC は PTY へ送る(アプリが使うため)。終了はシェルの終了かウィンドウを閉じる。
  */
 object Gui:
   /** maxFrames > 0 なら、そのループ回数(約 16ms ごと)を回したら終了する(スモークテスト用)。 */
@@ -35,7 +35,6 @@ object Gui:
     val (fbW, fbH) = GlfwC.framebufferSize(win)
     val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
     val grid = Apply.newGrid(cfg, cols, rows)
-    val parser = new VtParser(grid)
     val renderer = Apply.newRenderer(cfg, font, fbW, fbH)
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
@@ -50,22 +49,31 @@ object Gui:
         GlfwC.destroyWindow(win)
         GlfwC.terminate()
         return 1
-    grid.onReply = b => pty.write(b): Unit
+    val (bindings, bindingWarnings) = KeyBindings.withConfig(cfg.keyboardBindings)
+    bindingWarnings.foreach(w => System.err.println(s"fluorite: warning: $w"))
+    def geometryFor(fw: Int): Geometry =
+      val (ww, _) = GlfwC.windowSize(win)
+      Geometry(font.cellWidth, font.cellHeight, cfg.window.paddingX, cfg.window.paddingY, if ww > 0 then fw.toDouble / ww else 1.0)
+    // Grid の応答(DSR / DA / DECRQM ...)も入力も、すべて PTY の書き込みへ
+    val session = new Session(
+      grid,
+      b => pty.write(b): Unit,
+      new GlfwClipboard(win),
+      cfg.terminal.osc52,
+      bindings,
+      geometryFor(fbW),
+      cfg.scrolling.multiplier,
+      onResize = (c, r) => pty.resize(c, r),
+    )
+    renderer.setSelection(session.input.selection)
 
-    GlfwC.onKey = (key, action, _) =>
-      if action == GlfwC.GLFW_PRESS || action == GlfwC.GLFW_REPEAT then
-        val arrow = if grid.appCursor then "\u001bO" else "\u001b["
-        key match
-          case GlfwC.GLFW_KEY_ESCAPE => GlfwC.setShouldClose(win, true)
-          case GlfwC.GLFW_KEY_ENTER => pty.write(Array[Byte]('\r'.toByte)): Unit
-          case GlfwC.GLFW_KEY_BACKSPACE => pty.write(Array[Byte](0x7f)): Unit
-          case GlfwC.GLFW_KEY_TAB => pty.write(Array[Byte]('\t'.toByte)): Unit
-          case GlfwC.GLFW_KEY_UP => pty.write((arrow + "A").getBytes(StandardCharsets.US_ASCII)): Unit
-          case GlfwC.GLFW_KEY_DOWN => pty.write((arrow + "B").getBytes(StandardCharsets.US_ASCII)): Unit
-          case GlfwC.GLFW_KEY_RIGHT => pty.write((arrow + "C").getBytes(StandardCharsets.US_ASCII)): Unit
-          case GlfwC.GLFW_KEY_LEFT => pty.write((arrow + "D").getBytes(StandardCharsets.US_ASCII)): Unit
-          case _ => ()
-    GlfwC.onChar = cp => pty.write(new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8)): Unit
+    var pendingFb: Option[(Int, Int)] = None
+    GlfwC.onKey = (key, action, mods) => session.input.keyEvent(key, action, mods): Unit
+    GlfwC.onChar = cp => session.input.charEvent(cp)
+    GlfwC.onMouseButton = (b, a, m) => session.input.mouseButton(b, a, m)
+    GlfwC.onCursorPos = (x, y) => session.input.cursorPos(x, y)
+    GlfwC.onScroll = (_, dy) => session.input.scroll(dy)
+    GlfwC.onFramebufferSize = (w, h) => pendingFb = Some((w, h))
 
     val buf = new Array[Byte](65536)
     var frames = 0
@@ -73,6 +81,8 @@ object Gui:
     var lastW = 0
     var lastH = 0
     var done = false
+    var smokeResizes = 0
+    var smokeClipboard = ""
     try
       while !done && !GlfwC.shouldClose(win) do
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
@@ -80,11 +90,22 @@ object Gui:
         var rounds = 0
         while !done && (ready & 1) != 0 && rounds < 16 do
           val n = pty.read(buf)
-          if n > 0 then parser.advance(buf, 0, n)
+          if n > 0 then session.feed(buf, 0, n)
           else if n == 0 then done = true // シェルが終了した
           rounds += 1
           ready = if done then 0 else pty.poll(-1, 0)
         GlfwC.pollEvents()
+        if session.input.quitRequested then done = true
+        // リサイズ: FBO を作り直し、桁数・行数を求め直して Grid を再配置し、PTY へ TIOCSWINSZ を送る
+        pendingFb.foreach { case (nw, nh) =>
+          pendingFb = None
+          val fits = nw - 2 * cfg.window.paddingX >= font.cellWidth && nh - 2 * cfg.window.paddingY >= font.cellHeight
+          if nw > 0 && nh > 0 && fits then
+            val (c, r) = Apply.gridSize(cfg, font, nw, nh)
+            renderer.resize(nw, nh)
+            if session.resize(c, r) then smokeResizes += 1
+            session.input.geometry = geometryFor(nw)
+        }
         val (w, h) = GlfwC.framebufferSize(win)
         val dirty = renderer.render(grid)
         if dirty > 0 || w != lastW || h != lastH then
@@ -94,7 +115,13 @@ object Gui:
           lastH = h
           frames += 1
         iterations += 1
-        if maxFrames > 0 && iterations >= maxFrames then done = true
+        if maxFrames > 0 then
+          // スモークテスト: 実ウィンドウをリサイズして、クリップボードを往復させる
+          if iterations == 5 then
+            GlfwC.setWindowSize(win, winW + 160, winH + 96)
+            GlfwC.setClipboard(win, "fluorite-smoke-clipboard")
+          if iterations == 25 then smokeClipboard = GlfwC.clipboard(win)
+          if iterations >= maxFrames then done = true
         if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
     finally
       pty.terminate()
@@ -103,5 +130,12 @@ object Gui:
       font.close()
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
-    if maxFrames > 0 then println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH window (${cols}x$rows cells)")
+    if maxFrames > 0 then
+      println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
+      if sys.env.contains("FLUORITE_SMOKE_DUMP") then session.grid.screenText.foreach(l => println(s"| $l"))
     0
+
+/** GLFW 経由のシステムクリップボード(X11 / Wayland)。 */
+final class GlfwClipboard(win: Long) extends Clipboard:
+  def get(): String = GlfwC.clipboard(win)
+  def set(text: String): Unit = GlfwC.setClipboard(win, text)

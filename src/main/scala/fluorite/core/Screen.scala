@@ -102,6 +102,8 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   private var top = 0
   /** 履歴の行数(0..maxHistory)。 */
   var histLen = 0
+  /** 画面の先頭からスクロールで履歴へ押し出した行数の累計(選択範囲がスクロールに追従するための基準。M6)。 */
+  var scrolled = 0L
 
   val cursor = new Cursor
   val saved = new Cursor
@@ -166,6 +168,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       if regTop == 0 then
         top = (top + n) % cap
         histLen = math.min(histLen + n, maxHistory)
+        scrolled += n
         var r = rows - 1
         while r > regBot do
           copyRow(r - n, r)

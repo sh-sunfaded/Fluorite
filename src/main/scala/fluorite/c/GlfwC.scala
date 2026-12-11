@@ -19,6 +19,15 @@ private[c] object GlfwX:
   def glfwSetWindowShouldClose(win: Ptr[Byte], value: CInt): Unit = extern
   def glfwSetKeyCallback(win: Ptr[Byte], cb: CFuncPtr5[Ptr[Byte], CInt, CInt, CInt, CInt, Unit]): CVoidPtr = extern
   def glfwSetCharCallback(win: Ptr[Byte], cb: CFuncPtr2[Ptr[Byte], CUnsignedInt, Unit]): CVoidPtr = extern
+  def glfwSetMouseButtonCallback(win: Ptr[Byte], cb: CFuncPtr4[Ptr[Byte], CInt, CInt, CInt, Unit]): CVoidPtr = extern
+  def glfwSetCursorPosCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CDouble, CDouble, Unit]): CVoidPtr = extern
+  def glfwSetScrollCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CDouble, CDouble, Unit]): CVoidPtr = extern
+  def glfwSetFramebufferSizeCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CInt, CInt, Unit]): CVoidPtr = extern
+  def glfwGetCursorPos(win: Ptr[Byte], x: Ptr[CDouble], y: Ptr[CDouble]): Unit = extern
+  def glfwSetWindowSize(win: Ptr[Byte], w: CInt, h: CInt): Unit = extern
+  def glfwGetWindowSize(win: Ptr[Byte], w: Ptr[CInt], h: Ptr[CInt]): Unit = extern
+  def glfwSetClipboardString(win: Ptr[Byte], s: CString): Unit = extern
+  def glfwGetClipboardString(win: Ptr[Byte]): CString = extern
   def glfwSetErrorCallback(cb: CFuncPtr2[CInt, CString, Unit]): CVoidPtr = extern
 
 /**
@@ -50,11 +59,27 @@ object GlfwC:
   /** Unicode コードポイント */
   var onChar: Int => Unit = _ => ()
 
+  /** (ボタン 0 = 左 / 1 = 右 / 2 = 中, action, mods)。GLFW のボタン番号のまま。 */
+  var onMouseButton: (Int, Int, Int) => Unit = (_, _, _) => ()
+
+  /** カーソル位置(ウィンドウ座標) */
+  var onCursorPos: (Double, Double) => Unit = (_, _) => ()
+
+  /** スクロール量(x, y)。y > 0 が上。 */
+  var onScroll: (Double, Double) => Unit = (_, _) => ()
+
+  /** フレームバッファのピクセルサイズが変わった */
+  var onFramebufferSize: (Int, Int) => Unit = (_, _) => ()
+
   /** 直近のエラーメッセージ(GLFW のエラーコールバックで更新) */
   var lastError: String = ""
 
   private def keyCb(w: Ptr[Byte], key: CInt, scancode: CInt, action: CInt, mods: CInt): Unit = onKey(key, action, mods)
   private def charCb(w: Ptr[Byte], cp: CUnsignedInt): Unit = onChar(cp.toInt)
+  private def mouseCb(w: Ptr[Byte], button: CInt, action: CInt, mods: CInt): Unit = onMouseButton(button, action, mods)
+  private def cursorCb(w: Ptr[Byte], x: CDouble, y: CDouble): Unit = onCursorPos(x, y)
+  private def scrollCb(w: Ptr[Byte], x: CDouble, y: CDouble): Unit = onScroll(x, y)
+  private def fbSizeCb(w: Ptr[Byte], width: CInt, height: CInt): Unit = onFramebufferSize(width, height)
   private def errCb(code: CInt, msg: CString): Unit = lastError = s"GLFW error 0x${code.toHexString}: ${fromCString(msg)}"
 
   private def ptr(h: Long): Ptr[Byte] = scala.scalanative.runtime.fromRawPtr[Byte](scala.scalanative.runtime.Intrinsics.castLongToRawPtr(h))
@@ -77,6 +102,10 @@ object GlfwC:
       glfwMakeContextCurrent(win)
       glfwSetKeyCallback(win, CFuncPtr5.fromScalaFunction(keyCb)): Unit
       glfwSetCharCallback(win, CFuncPtr2.fromScalaFunction(charCb)): Unit
+      glfwSetMouseButtonCallback(win, CFuncPtr4.fromScalaFunction(mouseCb)): Unit
+      glfwSetCursorPosCallback(win, CFuncPtr3.fromScalaFunction(cursorCb)): Unit
+      glfwSetScrollCallback(win, CFuncPtr3.fromScalaFunction(scrollCb)): Unit
+      glfwSetFramebufferSizeCallback(win, CFuncPtr3.fromScalaFunction(fbSizeCb)): Unit
       win.toLong
 
   def destroyWindow(h: Long): Unit = glfwDestroyWindow(ptr(h))
@@ -91,3 +120,27 @@ object GlfwC:
     val wh = stackalloc[CInt](2)
     glfwGetFramebufferSize(ptr(h), wh, wh + 1)
     (!wh, !(wh + 1))
+
+  /** ウィンドウ(画面座標)の大きさ。フレームバッファとの比が HiDPI の倍率。 */
+  def windowSize(h: Long): (Int, Int) =
+    val wh = stackalloc[CInt](2)
+    glfwGetWindowSize(ptr(h), wh, wh + 1)
+    (!wh, !(wh + 1))
+
+  /** ウィンドウの大きさを変える(スモークテストでリサイズ経路を動かすのに使う)。 */
+  def setWindowSize(h: Long, w: Int, ht: Int): Unit = glfwSetWindowSize(ptr(h), w, ht)
+
+  /** カーソル位置(ウィンドウ座標)。 */
+  def cursorPos(h: Long): (Double, Double) =
+    val xy = stackalloc[CDouble](2)
+    glfwGetCursorPos(ptr(h), xy, xy + 1)
+    (!xy, !(xy + 1))
+
+  /** システムのクリップボードへ書く(X11 / Wayland)。 */
+  def setClipboard(h: Long, text: String): Unit =
+    Zone { (z: Zone) ?=> glfwSetClipboardString(ptr(h), toCString(text)(using z)) }
+
+  /** システムのクリップボードの文字列。空・文字列以外のときは ""。 */
+  def clipboard(h: Long): String =
+    val c = glfwGetClipboardString(ptr(h))
+    if c == null then "" else fromCString(c)

@@ -84,7 +84,20 @@ final case class KeyBinding(
 /** shell = "zsh" または { program = "zsh", args = ["-l"] }。 */
 final case class ShellConfig(program: String, args: Vector[String] = Vector.empty)
 
-/** alacritty.toml 互換の設定。既定値は alacritty 0.17.0 のもの。 */
+/** OSC 52(クリップボード)の許可。CopyPaste = 設定も問い合わせも許可、OnlyCopy = 設定だけ、OnlyPaste = 問い合わせだけ。 */
+enum Osc52Mode(val allowsCopy: Boolean, val allowsPaste: Boolean):
+  case Disabled extends Osc52Mode(false, false)
+  case OnlyCopy extends Osc52Mode(true, false)
+  case OnlyPaste extends Osc52Mode(false, true)
+  case CopyPaste extends Osc52Mode(true, true)
+
+/**
+ * `[terminal]`。osc52 の既定は CopyPaste(M6 の仕様どおり、問い合わせにも応答する)。
+ * alacritty の既定は OnlyCopy なので、問い合わせを許したくなければ `osc52 = "OnlyCopy"` にする。
+ */
+final case class TerminalConfig(osc52: Osc52Mode = Osc52Mode.CopyPaste)
+
+/** alacritty.toml 互換の設定。既定値は alacritty 0.17.0 のもの(`terminal.osc52` だけ上記の理由で異なる)。 */
 final case class Config(
     font: FontConfig = FontConfig(),
     colors: ColorsConfig = ColorsConfig(),
@@ -95,6 +108,7 @@ final case class Config(
     shell: Option[ShellConfig] = None,
     env: Map[String, String] = Map.empty,
     workingDirectory: Option[String] = None,
+    terminal: TerminalConfig = TerminalConfig(),
 )
 
 object Config:
@@ -476,18 +490,33 @@ object Config:
       g.finish()
     }
 
-    // shell / env
-    top.raw("shell") match
-      case Some(TomlString(p)) => cfg = cfg.copy(shell = Some(ShellConfig(p)))
-      case Some(t: TomlTable) =>
-        val s = new Sec(t, "shell.", w)
-        val args = s.raw("args") match
-          case Some(a: TomlArray) => a.items.toVector.collect { case TomlString(x) => x }
-          case _ => Vector.empty[String]
-        s.str("program").foreach(p => cfg = cfg.copy(shell = Some(ShellConfig(p, args))))
-        s.finish()
-      case Some(_) => w += "shell: expected a string or a table (ignored)"
-      case None => ()
+    // shell(トップレベルと [terminal.shell] の両方を受ける。後者が優先)
+    def readShell(key: String, holder: Sec): Unit =
+      holder.raw(key) match
+        case Some(TomlString(p)) => cfg = cfg.copy(shell = Some(ShellConfig(p)))
+        case Some(t: TomlTable) =>
+          val s = new Sec(t, s"${holder.path}$key.", w)
+          val args = s.raw("args") match
+            case Some(a: TomlArray) => a.items.toVector.collect { case TomlString(x) => x }
+            case _ => Vector.empty[String]
+          s.str("program").foreach(p => cfg = cfg.copy(shell = Some(ShellConfig(p, args))))
+          s.finish()
+        case Some(_) => w += s"${holder.path}$key: expected a string or a table (ignored)"
+        case None => ()
+    readShell("shell", top)
+    // [terminal]
+    top.sec("terminal").foreach { t =>
+      t.str("osc52").foreach { v =>
+        v.toLowerCase match
+          case "disabled" => cfg = cfg.copy(terminal = cfg.terminal.copy(osc52 = Osc52Mode.Disabled))
+          case "onlycopy" => cfg = cfg.copy(terminal = cfg.terminal.copy(osc52 = Osc52Mode.OnlyCopy))
+          case "onlypaste" => cfg = cfg.copy(terminal = cfg.terminal.copy(osc52 = Osc52Mode.OnlyPaste))
+          case "copypaste" => cfg = cfg.copy(terminal = cfg.terminal.copy(osc52 = Osc52Mode.CopyPaste))
+          case _ => w += s"terminal.osc52: unknown mode '$v' (ignored)"
+      }
+      readShell("shell", t)
+      t.finish()
+    }
     top.sec("env").foreach { e =>
       val m = Map.newBuilder[String, String]
       for k <- e.t.keys do
@@ -500,6 +529,6 @@ object Config:
     }
 
     // 知っているが Fluorite ではまだ使わないセクション(中身は見ない)
-    top.ignore("selection", "mouse", "hints", "bell", "terminal", "debug")
+    top.ignore("selection", "mouse", "hints", "bell", "debug")
     top.finish()
     cfg
