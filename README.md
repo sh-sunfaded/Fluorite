@@ -16,9 +16,9 @@ v0.1 のゴールは alacritty 0.17.0 との機能パリティ(完全再現)。�
 
 ```bash
 nix develop -c sbt nativeLink
-./target/out/native*/scala-3.9.0/fluorite/fluorite-out   # バナーが出れば OK
-node tools/check.mjs                                       # 静易チェック: ALL OK
 ```
+
+成果物: `target/out/native*/scala-3.9.0/fluorite/fluorite-out`
 
 devShell(flake.nix)には sbt / jdk / clang / boehmgc / boehmgc.dev / nodejs が入り、
 boehmgc の include/lib は NIX_CFLAGS_COMPILE / NIX_LDFLAGS 経由で clang に渡る。
@@ -26,6 +26,16 @@ boehmgc の include/lib は NIX_CFLAGS_COMPILE / NIX_LDFLAGS 経由で clang に
 注意: 常駐している sbt サーバは起動時の環境変数を保持するため、環境を変えた後に gc/gc.h not found で失敗したら、まず sbt shutdown を実行してからやり直すこと。
 
 M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
+
+## 動作確認
+
+```bash
+./target/out/native*/scala-3.9.0/fluorite/fluorite-out --selftest   # PASS なら M1 OK
+./target/out/native*/scala-3.9.0/fluorite/fluorite-out             # 通常モード: PTY 上のシェルを中継
+node tools/check.mjs                                                # 静易チェック: ALL OK
+```
+
+--selftest は PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` のマーカーを読めたら PASS・exit 0 で終わる。
 
 ## 構成
 
