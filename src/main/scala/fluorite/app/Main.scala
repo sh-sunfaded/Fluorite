@@ -2,26 +2,31 @@ package fluorite.app
 
 import fluorite.c.PtyC
 import fluorite.core.{GridSelfTest, Pty, VtSelfTest}
+import fluorite.render.RenderSelfTest
 
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M1(PTY 疎通)のテスト、引数なしでシェルの簡易中継(ウィンドウは M4 以降)。 */
+/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 30 フレームだけ描いて終了。 */
 object Main:
   private val Marker = "FLUORITE_M1_OK"
   private val Cols = 80
   private val Rows = 24
 
   def main(args: Array[String]): Unit =
-    val code = if args.contains("--selftest") then selftest() else relay()
+    val code =
+      if args.contains("--selftest") then selftest()
+      else if args.contains("--relay") then relay()
+      else Gui.run(if args.contains("--smoke") then 30 else 0)
     sys.exit(code)
 
-  /** M2 → M3 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M4 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
+    val m4 = RenderSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 then 0 else 1
+    if m1 && m2 && m3 && m4 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =

@@ -1,11 +1,277 @@
 package fluorite.render
 
+import fluorite.core.{CellFlags as F, Color, Grid}
+
 /**
- * OpenGL 3.3 core レンダラ。M4 で本実装。
- * グリフアトラス + シェーダ、ダメージトラッキング、装飾(下線/打消し線等)、カーソル形状。
- * GL の呼び出しは fluorite.c 経由の @extern に閉じ込める。
+ * OpenGL 3.3 core レンダラ。Grid を走査して、変わった行(Damage)だけを内部の FBO に描き直し、
+ * present で既定フレームバッファへ転送する。FBO を持つので、ウィンドウが無くても(EGL オフスクリーンでも)
+ * readPixels で結果を検証できる。
+ *
+ * 描画の順序: 行ごとにクリア → 背景クアッド → グリフクアッド → 装飾(下線・打ち消し線・カーソル形状)。
+ * 呼び出しは GL コンテキストを持つスレッド(メイン)から。
  */
-final class Renderer:
-  def render(grid: fluorite.core.Grid): Unit =
-    // M4: グリッドを描画する
-    ()
+final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextureSize: Int = 1024, atlasMaxSlots: Int = Int.MaxValue):
+  private val cw = font.cellWidth
+  private val ch = font.cellHeight
+
+  private val program = Shader.build()
+  val atlas = new GlyphAtlas(font, atlasTextureSize, atlasMaxSlots)
+
+  private val vao = Gl.genVertexArray()
+  private val vbo = Gl.genBuffer()
+  private val ebo = Gl.genBuffer()
+  private var indexQuads = 0
+
+  private val fboTex = Gl.genTexture()
+  private val fbo = Gl.genFramebuffer()
+
+  private val bgBuf = new Shader.QuadBuffer
+  private val glyphBuf = new Shader.QuadBuffer
+  private val decoBuf = new Shader.QuadBuffer
+
+  private var damage: Damage = null
+  private var needFull = true
+
+  /** 統計(テスト用)。 */
+  var framesDrawn = 0
+  var lastDirtyRows = 0
+  var totalRowsDrawn = 0
+  var flushes = 0
+
+  Gl.bindVertexArray(vao)
+  Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
+  Gl.vertexAttribPointer(0, 2, Gl.GL_FLOAT, Shader.Stride, 0)
+  Gl.vertexAttribPointer(1, 2, Gl.GL_FLOAT, Shader.Stride, 8)
+  Gl.vertexAttribPointer(2, 4, Gl.GL_FLOAT, Shader.Stride, 16)
+  Gl.enableVertexAttribArray(0)
+  Gl.enableVertexAttribArray(1)
+  Gl.enableVertexAttribArray(2)
+  Gl.bindBuffer(Gl.GL_ELEMENT_ARRAY_BUFFER, ebo)
+
+  Gl.bindTexture(Gl.GL_TEXTURE_2D, fboTex)
+  Gl.texImage2D(Gl.GL_TEXTURE_2D, Gl.GL_RGBA8, width, height, Gl.GL_RGBA, Gl.GL_UNSIGNED_BYTE, null)
+  Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_MIN_FILTER, Gl.GL_NEAREST)
+  Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_MAG_FILTER, Gl.GL_NEAREST)
+  Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
+  Gl.framebufferTexture2D(Gl.GL_FRAMEBUFFER, Gl.GL_COLOR_ATTACHMENT0, Gl.GL_TEXTURE_2D, fboTex)
+  if Gl.checkFramebufferStatus(Gl.GL_FRAMEBUFFER) != Gl.GL_FRAMEBUFFER_COMPLETE then
+    throw new IllegalStateException("framebuffer incomplete")
+  Gl.check("Renderer init")
+
+  atlas.onFlush = () =>
+    flush()
+    atlas.nextBatch()
+
+  /** 全面を描き直させる(ウィンドウが露出した時など)。 */
+  def invalidate(): Unit =
+    needFull = true
+    if damage != null then damage.invalidate()
+
+  // ---- 色
+
+  private def resolve(grid: Grid, c: Int, isFg: Boolean): Int =
+    Color.kind(c) match
+      case 0 => grid.dynamicColor(if isFg then 0 else 1)
+      case 1 => grid.paletteColor(Color.value(c))
+      case _ => Color.value(c)
+
+  private def dim(rgb: Int): Int =
+    // alacritty の dim_factor 0.66
+    val r = ((rgb >> 16) & 0xff) * 66 / 100
+    val g = ((rgb >> 8) & 0xff) * 66 / 100
+    val b = (rgb & 0xff) * 66 / 100
+    (r << 16) | (g << 8) | b
+
+  // ---- 描画
+
+  /** Grid の変わった行だけを FBO に描く。描き直した行数を返す(0 なら何も描かない)。 */
+  def render(grid: Grid): Int =
+    require(grid.cols * cw <= width && grid.rows * ch <= height, "grid does not fit the framebuffer")
+    if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
+      damage = new Damage(grid.cols, grid.rows)
+      needFull = true
+    val n = damage.update(grid)
+    // 全行が dirty(パレット変更など)なら、行の外の余白も含めて全面クリアする
+    val full = needFull || n == grid.rows
+    lastDirtyRows = if full then grid.rows else n
+    if n == 0 && !full then 0
+    else
+      Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
+      Gl.viewport(0, 0, width, height)
+      Gl.useProgram(program.id)
+      Gl.uniform2f(program.uSize, width.toFloat, height.toFloat)
+      Gl.uniform1i(program.uTex, 0)
+      Gl.activeTexture(Gl.GL_TEXTURE0)
+      Gl.bindTexture(Gl.GL_TEXTURE_2D, atlas.texture)
+      Gl.bindVertexArray(vao)
+      Gl.enable(Gl.GL_BLEND)
+      Gl.blendFunc(Gl.GL_SRC_ALPHA, Gl.GL_ONE_MINUS_SRC_ALPHA)
+      val bg = grid.dynamicColor(1)
+      Gl.clearColor(((bg >> 16) & 0xff) / 255f, ((bg >> 8) & 0xff) / 255f, (bg & 0xff) / 255f, 1f)
+      bgBuf.clear()
+      glyphBuf.clear()
+      decoBuf.clear()
+      atlas.nextBatch()
+      if full then
+        Gl.disable(Gl.GL_SCISSOR_TEST)
+        Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
+      else Gl.enable(Gl.GL_SCISSOR_TEST)
+      var y = 0
+      var drawn = 0
+      while y < grid.rows do
+        if full || damage.dirty(y) then
+          if !full then
+            Gl.scissor(0, height - (y + 1) * ch, width, ch)
+            Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
+          buildRow(grid, y, bg)
+          drawn += 1
+        y += 1
+      Gl.disable(Gl.GL_SCISSOR_TEST)
+      flush()
+      needFull = false
+      framesDrawn += 1
+      totalRowsDrawn += drawn
+      Gl.check("Renderer.render")
+      drawn
+
+  private def buildRow(grid: Grid, y: Int, clearBg: Int): Unit =
+    val py = y * ch
+    val curVisible = grid.showCursor && grid.cursorY == y
+    val curShape = grid.cursorShape
+    var x = 0
+    while x < grid.cols do
+      val c = grid.cellAt(x, y)
+      val flags = c.flags
+      val px = x * cw
+      val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
+      val span = if (flags & F.Wide) != 0 then 2 else 1
+      val onCursor = curVisible && grid.cursorX == x
+      val block = onCursor && curShape == 0
+
+      var fg = resolve(grid, c.fg, isFg = true)
+      var bg = resolve(grid, c.bg, isFg = false)
+      if (flags & F.Inverse) != 0 then
+        val t = fg
+        fg = bg
+        bg = t
+      if (flags & F.Dim) != 0 then fg = dim(fg)
+      if block then
+        // ブロックカーソル: 背景をカーソル色(既定は文字色)、文字は元の背景色
+        val cursorColor = grid.dynamicColor(2)
+        val textColor = fg
+        fg = bg
+        bg = if cursorColor != Grid.defaultDynamic(2) then cursorColor else textColor
+      if (flags & F.Hidden) != 0 then fg = bg
+
+      if bg != clearBg then bgBuf.rect(px, py, px + span * cw, py + ch, bg)
+
+      if !isSpacer then
+        if c.cp > 0x20 && (flags & F.Hidden) == 0 then
+          val e = atlas.lookup(c.cp, span)
+          glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
+        decorate(grid, c, px, py, span, if block then fg else resolve(grid, c.fg, isFg = true))
+      if onCursor && !block then
+        val col = {
+          val cc = grid.dynamicColor(2)
+          if cc != Grid.defaultDynamic(2) then cc else resolve(grid, c.fg, isFg = true)
+        }
+        curShape match
+          case 2 => decoBuf.rect(px, py, px + math.min(2, cw), py + ch, col) // ビーム
+          case _ => decoBuf.rect(px, py + ch - math.min(2, ch), px + span * cw, py + ch, col) // アンダーライン
+      x += 1
+
+  /** 下線(5 種)と打ち消し線。 */
+  private def decorate(grid: Grid, c: fluorite.core.Cell, px: Int, py: Int, span: Int, textColor: Int): Unit =
+    val flags = c.flags
+    val w = span * cw
+    val t = font.lineThickness
+    val color = if Color.kind(c.ul) == 0 then textColor else resolve(grid, c.ul, isFg = true)
+    val ut = font.underlineTop
+    if (flags & F.Underline) != 0 then decoBuf.rect(px, py + ut, px + w, py + ut + t, color)
+    if (flags & F.DoubleUnderline) != 0 then
+      val lower = math.min(ut + t + 1, ch - t)
+      val upper = math.max(0, lower - t - 1)
+      decoBuf.rect(px, py + lower, px + w, py + lower + t, color)
+      decoBuf.rect(px, py + upper, px + w, py + upper + t, color)
+    if (flags & F.DottedUnderline) != 0 then
+      var i = 0
+      while i < w do
+        decoBuf.rect(px + i, py + ut, px + i + 1, py + ut + t, color)
+        i += 2
+    if (flags & F.DashedUnderline) != 0 then
+      val seg = math.max(2, cw / 4)
+      var i = 0
+      while i < w do
+        decoBuf.rect(px + i, py + ut, math.min(px + i + seg, px + w), py + ut + t, color)
+        i += 2 * seg
+    if (flags & F.Undercurl) != 0 then
+      val wave = Array(0, 1, 2, 1)
+      var i = 0
+      while i < w do
+        val dy = math.min(wave((px + i) % 4), ch - t - ut)
+        decoBuf.rect(px + i, py + ut + dy, px + i + 1, py + ut + dy + t, color)
+        i += 1
+    if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + t, textColor)
+
+  /** 溜めたクアッドを描く(背景 → グリフ → 装飾の順)。 */
+  private def flush(): Unit =
+    flushes += 1
+    drawBuffer(bgBuf)
+    drawBuffer(glyphBuf)
+    drawBuffer(decoBuf)
+
+  private def drawBuffer(b: Shader.QuadBuffer): Unit =
+    if b.quads > 0 then
+      ensureIndices(b.quads)
+      Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
+      Gl.bufferDataFloats(Gl.GL_ARRAY_BUFFER, b.data, b.quads * 4 * Shader.FloatsPerVertex, Gl.GL_STREAM_DRAW)
+      Gl.drawElements(Gl.GL_TRIANGLES, b.quads * 6, Gl.GL_UNSIGNED_INT, 0)
+      b.clear()
+
+  /** 要素バッファに少なくとも quads 個分の添字(0,1,2, 0,2,3 を 4 頂点ずつずらす)を用意する。 */
+  private def ensureIndices(quads: Int): Unit =
+    if quads > indexQuads then
+      val cap = math.max(quads, math.max(1024, indexQuads * 2))
+      val idx = new Array[Int](cap * 6)
+      var q = 0
+      while q < cap do
+        val v = q * 4
+        val o = q * 6
+        idx(o) = v
+        idx(o + 1) = v + 1
+        idx(o + 2) = v + 2
+        idx(o + 3) = v
+        idx(o + 4) = v + 2
+        idx(o + 5) = v + 3
+        q += 1
+      Gl.bindBuffer(Gl.GL_ELEMENT_ARRAY_BUFFER, ebo)
+      Gl.bufferDataInts(Gl.GL_ELEMENT_ARRAY_BUFFER, idx, idx.length, Gl.GL_STATIC_DRAW)
+      indexQuads = cap
+
+  // ---- 出力
+
+  /** FBO の内容を既定フレームバッファ(ウィンドウ)へ転送する。 */
+  def present(winW: Int, winH: Int): Unit =
+    Gl.bindFramebuffer(Gl.GL_READ_FRAMEBUFFER, fbo)
+    Gl.bindFramebuffer(Gl.GL_DRAW_FRAMEBUFFER, 0)
+    Gl.disable(Gl.GL_SCISSOR_TEST)
+    Gl.blitFramebuffer(0, 0, width, height, 0, 0, winW, winH, Gl.GL_COLOR_BUFFER_BIT, Gl.GL_NEAREST)
+    Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
+    Gl.check("Renderer.present")
+
+  /** FBO 全体を RGBA8 で読む。行は上から下(画面の見た目と同じ向き)。 */
+  def readPixels(): Array[Byte] =
+    Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
+    Gl.pixelStore(Gl.GL_PACK_ALIGNMENT, 1)
+    val raw = Gl.readPixelsRgba(0, 0, width, height)
+    val out = new Array[Byte](raw.length)
+    val stride = width * 4
+    var y = 0
+    while y < height do
+      System.arraycopy(raw, (height - 1 - y) * stride, out, y * stride, stride)
+      y += 1
+    out
+
+  def close(): Unit =
+    atlas.close()
+    Gl.deleteTexture(fboTex)
