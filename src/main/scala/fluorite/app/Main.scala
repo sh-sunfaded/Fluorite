@@ -1,9 +1,124 @@
 package fluorite.app
 
-import fluorite.c.Posix
+import fluorite.c.PtyC
+import fluorite.core.Pty
 
-/** エントリポイント。M0 ではバージョン表示のみ。イベントループは M1 以降。 */
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+
+/** エントリポイント。`--selftest` で PTY 疎通テスト、引数なしでシェルの簡易中継(ウィンドウは M4 以降)。 */
 object Main:
+  private val Marker = "FLUORITE_M1_OK"
+  private val Cols = 80
+  private val Rows = 24
+
   def main(args: Array[String]): Unit =
-    // M0: println と extern(getpid) の疎通確認のみ。Zone を使うバッファ操作は M1 で導入する
-    println(s"fluorite 0.1.0-SNAPSHOT (M0 skeleton) pid=${Posix.getpid()}")
+    val code = if args.contains("--selftest") then selftest() else relay()
+    sys.exit(code)
+
+  /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
+  private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =
+    var off = 0
+    var failed = false
+    while off < len && !failed do
+      val n = PtyC.writeFd(fd, buf, off, len - off)
+      if n > 0 then off += n
+      else if n != PtyC.Retry then failed = true
+
+  private def millis(): Long = System.nanoTime() / 1000000L
+
+  /** PTY でシェルを起動し、`echo FLUORITE_M1_OK` の出力を master から読めるか確認する。 */
+  private def selftest(): Int =
+    val pty = new Pty
+    try pty.open(Cols, Rows)
+    catch
+      case e: java.io.IOException =>
+        println(s"FAIL: PTY open: ${e.getMessage}")
+        return 1
+
+    val acc = new ByteArrayOutputStream
+    val buf = new Array[Byte](4096)
+    var found = false
+    var eof = false
+    var reason = ""
+    try
+      pty.write(s"echo $Marker\n".getBytes(StandardCharsets.UTF_8))
+      val deadline = millis() + 10000L
+      while !found && !eof && millis() < deadline do
+        val ready = pty.poll(-1, 100)
+        if ready < 0 then
+          eof = true
+          reason = "poll error"
+        else if (ready & 1) != 0 then
+          val n = pty.read(buf)
+          if n > 0 then acc.write(buf, 0, n)
+          else if n == 0 then
+            eof = true
+            reason = "EOF before marker"
+          else if n != PtyC.Retry then
+            eof = true
+            reason = "read error"
+        // tty の入力エコー("echo FLUORITE_M1_OK")を誤検出しないよう、直前が CR/LF の出力(行頭)だけを数える
+        val text = new String(acc.toByteArray, StandardCharsets.ISO_8859_1)
+        found = text.contains("\n" + Marker) || text.contains("\r" + Marker)
+      if !found && reason.isEmpty then reason = "timeout (10s)"
+    finally
+      // 後始末: シェルを exit させ、止まらなければ強制終了
+      if pty.masterFd >= 0 && pty.tryReap() < 0 then pty.write("exit\n".getBytes(StandardCharsets.UTF_8)): Unit
+      if pty.waitExit(2000) < 0 then pty.terminate()
+      pty.close()
+
+    if found then
+      println(s"PASS: saw $Marker (captured ${acc.size} bytes)")
+      0
+    else
+      val tail = new String(acc.toByteArray, StandardCharsets.ISO_8859_1).takeRight(200)
+      println(s"FAIL: $reason (captured ${acc.size} bytes, tail=${tail.flatMap(c => if c < ' ' || c > '~' then f"\\x${c.toInt}%02x" else c.toString)})")
+      1
+
+  /** シェルを起動し、stdin → master、master → stdout を単スレッドの poll で中継する。 */
+  private def relay(): Int =
+    System.err.println(s"fluorite 0.1.0-SNAPSHOT (M1 pty relay) pid=${fluorite.c.Posix.getpid()}")
+    val pty = new Pty
+    try pty.open(Cols, Rows)
+    catch
+      case e: java.io.IOException =>
+        System.err.println(s"fluorite: PTY open failed: ${e.getMessage}")
+        return 1
+
+    val raw = PtyC.enterRaw(0)
+    val buf = new Array[Byte](4096)
+    var stdinOpen = true
+    var stdinClosedAt = 0L
+    var lastEof = 0L
+    var done = false
+    try
+      while !done do
+        val ready = pty.poll(if stdinOpen then 0 else -1, 100)
+        if ready < 0 then done = true
+        if (ready & 2) != 0 then
+          val n = PtyC.readFd(0, buf, buf.length)
+          if n > 0 then pty.write(buf.take(n)): Unit
+          else if n == 0 then
+            stdinOpen = false
+            stdinClosedAt = millis()
+            lastEof = 0L // 下の再送処理で即送る
+        if (ready & 1) != 0 then
+          val n = pty.read(buf)
+          if n > 0 then writeAll(1, buf, n)
+          else if n == 0 then done = true
+        // 入力が尽きたらシェルへ EOF(Ctrl-D)を送って終了を促す。実行中のコマンドに消費されることがあるので、終了するまで再送する
+        if !done && !stdinOpen && millis() - lastEof >= 200L then
+          pty.write(Array[Byte](0x04)): Unit
+          lastEof = millis()
+        if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
+        // stdin 終了後に子が止まらない場合は 3 秒で打ち切る
+        if !done && !stdinOpen && millis() - stdinClosedAt > 3000L then
+          pty.terminate()
+          done = true
+    finally
+      if raw then PtyC.restoreTty(0)
+    val status = pty.waitExit(1000)
+    if status < 0 then pty.terminate()
+    pty.close()
+    math.max(pty.tryReap(), 0)
