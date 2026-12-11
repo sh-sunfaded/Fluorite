@@ -12,13 +12,16 @@ v0.1 のゴールは alacritty 0.17.0 との機能パリティ(完全再現)。�
 
 ## ビルド
 
-```
-sbt nativeLink
+開発・検証は NixOS(devhost)で行う。Boehm GC はシステムの libgc(bdwgc)を必要とする。
+
+```bash
+# 依存: sbt, jdk, clang, libgc (M4 以降は libGL/GLFW/FreeType/fontconfig も追加)
+nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#libgc -c sbt nativeLink
 ```
 
-成果物: `target/scala-3.9.0/fluorite-out` (単一ネイティブバイナリ)
+成果物: `target/scala-3.9.0/fluorite-out` (単一ネイティブバイナリ)。実行してバナーが出れば OK。
 
-コンパイルには clang と、レンダリング層の C ライブラリ(libGL、GLFW、FreeType、fontconfig)が必要。開発・検証は NixOS(devhost)で行う。
+静易チェック(どこでも動く): `node tools/check.mjs`
 
 ## 構成
 
