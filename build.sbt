@@ -4,12 +4,12 @@ ThisBuild / organization := "sh.sunfaded"
 ThisBuild / version := "0.1.0-SNAPSHOT"
 ThisBuild / scalaVersion := "3.9.0"
 ThisBuild / scalacOptions ++= Seq(
-  "-Xfatal-warnings",
+  "-Werror",
   "-deprecation",
   "-feature",
   "-unchecked",
 )
-ThisBuild / licenses := Seq("LGPL-3.0-only" -> url("https://www.gnu.org/licenses/lgpl-3.0.html"))
+ThisBuild / licenses := Seq("LGPL-3.0-only" -> uri("https://www.gnu.org/licenses/lgpl-3.0.html"))
 
 lazy val root = (project in file("."))
   .enablePlugins(ScalaNativePlugin)
