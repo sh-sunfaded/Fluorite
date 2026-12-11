@@ -1,32 +1,68 @@
 package fluorite.app
 
 import fluorite.c.PtyC
-import fluorite.core.{GridSelfTest, Pty, VtSelfTest}
+import fluorite.core.{Config, GridSelfTest, Pty, VtSelfTest}
 import fluorite.render.RenderSelfTest
 
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 30 フレームだけ描いて終了。 */
+/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M5(設定)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 30 フレームだけ描いて終了。 */
 object Main:
   private val Marker = "FLUORITE_M1_OK"
   private val Cols = 80
   private val Rows = 24
 
   def main(args: Array[String]): Unit =
-    val code =
-      if args.contains("--selftest") then selftest()
-      else if args.contains("--relay") then relay()
-      else Gui.run(if args.contains("--smoke") then 30 else 0)
+    val code = Cli.parse(args) match
+      case Left(msg) =>
+        System.err.println(s"fluorite: error: $msg\n\n${Cli.Usage}")
+        2
+      case Right(o) =>
+        if o.help then
+          println(Cli.Usage)
+          0
+        else if o.version then
+          println(Cli.Version)
+          0
+        else if o.selftest then selftest()
+        else if o.relay then relay()
+        else
+          loadConfig(o) match
+            case Left(msg) =>
+              System.err.println(s"fluorite: error: $msg")
+              1
+            case Right(cfg) => Gui.run(if o.smoke then 30 else 0, o, cfg)
     sys.exit(code)
 
-  /** M2 → M3 → M4 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /**
+   * 設定を読む。--config-file は読めなければエラー。指定が無ければ既定の場所(最初に見つかったもの)を読み、
+   * 文法エラーは警告にして既定値で続行する。警告(未知キーなど)は stderr に出す。
+   */
+  private def loadConfig(o: Cli.Options): Either[String, Config] =
+    def report(l: Config.Loaded): Config =
+      l.warnings.foreach(w => System.err.println(s"fluorite: warning: $w"))
+      l.config
+    o.configFile match
+      case Some(p) => Config.load(p).map(report)
+      case None =>
+        Config.defaultPaths(sys.env).find(p => new java.io.File(p).isFile) match
+          case None => Right(Config())
+          case Some(p) =>
+            Config.load(p) match
+              case Right(l) => Right(report(l))
+              case Left(e) =>
+                System.err.println(s"fluorite: warning: $e (using defaults)")
+                Right(Config())
+
+  /** M2 → M3 → M4 → M5 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
     val m4 = RenderSelfTest.run(println)
+    val m5 = ConfigSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =

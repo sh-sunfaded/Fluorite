@@ -13,7 +13,7 @@ final case class Cell(cp: Int, fg: Int, bg: Int, flags: Int, ul: Int, link: Int)
  * 画面外への応答(DSR/DA/DECRQM/色の問い合わせ)は `onReply` に渡す(M1 の PTY 書き込みへ繋ぐ)。
  * 単スレッド前提。unsafe は使わない。
  */
-final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.DefaultScrollback) extends TermHandler:
+final class Grid(val cols: Int, val rows: Int, val scrollbackLimit: Int = Grid.DefaultScrollback) extends TermHandler:
   require(cols > 0 && rows > 0 && scrollbackLimit >= 0)
   import CellFlags as F
 
@@ -127,9 +127,42 @@ final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.Defau
     if l > 0 && l <= links.size then Some(links(l - 1)) else None
 
   /** 現在のパレット色(OSC 4 の上書きを反映した RGB)。 */
-  def paletteColor(i: Int): Int = if paletteOverride(i & 0xff) >= 0 then paletteOverride(i & 0xff) else Grid.defaultPalette(i & 0xff)
+  def paletteColor(i: Int): Int = if paletteOverride(i & 0xff) >= 0 then paletteOverride(i & 0xff) else basePalette(i & 0xff)
   def dynamicColor(which: Int): Int =
-    if dynOverride(which) >= 0 then dynOverride(which) else Grid.defaultDynamic(which)
+    if dynOverride(which) >= 0 then dynOverride(which) else baseDyn(which)
+
+  // ---- 設定(M5): OSC による上書きの「下」にある基準の色。OSC 104 / 110-112 はここへ戻る
+  private val basePalette = Array.tabulate(256)(Grid.defaultPalette)
+  private val baseDyn = Array.tabulate(3)(Grid.defaultDynamic)
+
+  /** 設定されたカーソルの色 / 文字色(None = セルの前景 / 背景を使う)。 */
+  var configCursorColor: Option[Int] = None
+  var configCursorText: Option[Int] = None
+
+  /** 起動時のカーソル形状・点滅(設定)。RIS と DECSCUSR 0 はここへ戻る。 */
+  var defaultCursorShape = 0
+  var defaultCursorBlinking = false
+
+  /** 基準のパレット(256 色)と前景・背景・カーソル色を差し替える。OSC で上書き済みの色はそのまま。 */
+  def setBaseColors(palette: Array[Int], fg: Int, bg: Int, cursor: Int): Unit =
+    require(palette.length == 256)
+    System.arraycopy(palette, 0, basePalette, 0, 256)
+    baseDyn(0) = fg
+    baseDyn(1) = bg
+    baseDyn(2) = cursor
+
+  /** OSC 12 で上書き済みならその色、なければ設定のカーソル色(どちらも無ければ None)。 */
+  def cursorColorOverride: Option[Int] = if dynOverride(2) >= 0 then Some(dynOverride(2)) else configCursorColor
+
+  /** 設定された「ブロックカーソル上の文字色」。 */
+  def cursorTextOverride: Option[Int] = configCursorText
+
+  /** 設定のカーソル形状を現在の形状にも反映する。 */
+  def applyCursorStyle(shape: Int, blinking: Boolean): Unit =
+    defaultCursorShape = shape
+    defaultCursorBlinking = blinking
+    cursorShape = shape
+    cursorBlinking = blinking
 
   // ------------------------------------------------------------------ 内部ユーティリティ
 
@@ -375,7 +408,7 @@ final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.Defau
     appCursor = false
     originMode = false
     autoWrap = true
-    cursorBlinking = false
+    cursorBlinking = defaultCursorBlinking
     showCursor = true
     mouseClick = false
     mouseDrag = false
@@ -388,7 +421,7 @@ final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.Defau
     bracketedPaste = false
     syncUpdate = false
     appKeypad = false
-    cursorShape = 0
+    cursorShape = defaultCursorShape
     cursorStyleDefault = true
     precedingChar = -1
 
@@ -669,7 +702,10 @@ final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.Defau
 
   private def setCursorStyle(id: Int): Unit =
     id match
-      case 0 => cursorStyleDefault = true
+      case 0 =>
+        cursorStyleDefault = true
+        cursorShape = defaultCursorShape
+        cursorBlinking = defaultCursorBlinking
       case 1 | 2 | 3 | 4 | 5 | 6 =>
         cursorStyleDefault = false
         cursorShape = if id <= 2 then 0 else if id <= 4 then 1 else 2
