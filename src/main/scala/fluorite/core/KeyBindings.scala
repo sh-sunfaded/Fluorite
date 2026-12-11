@@ -61,6 +61,8 @@ enum Action:
   case ClearHistory
   case ScrollPageUp, ScrollPageDown, ScrollLineUp, ScrollLineDown, ScrollToTop, ScrollToBottom
   case ToggleFullscreen, Quit, SpawnNewInstance
+  /** vi モードの切り替え / 検索を始める(前向き・後ろ向き)/ ヒントモードへ。 */
+  case ToggleViMode, SearchForward, SearchBackward, StartHint
   /** 文字入力として通す(束縛を無かったことにして、そのキーの通常の入力を送る)。 */
   case ReceiveChar
   /** 何もしない(既定の束縛を打ち消す)。 */
@@ -177,6 +179,10 @@ object KeyBindings:
       case "togglefullscreen" => Some(Action.ToggleFullscreen)
       case "quit" => Some(Action.Quit)
       case "spawnnewinstance" | "createnewwindow" => Some(Action.SpawnNewInstance)
+      case "togglevimode" => Some(Action.ToggleViMode)
+      case "searchforward" => Some(Action.SearchForward)
+      case "searchbackward" => Some(Action.SearchBackward)
+      case "hint" | "starthint" => Some(Action.StartHint)
       case "receivechar" => Some(Action.ReceiveChar)
       case "none" => Some(Action.NoAction)
       case _ => None
@@ -202,6 +208,14 @@ object KeyBindings:
       b("home", S, Action.ScrollToTop, off = KeyMode.AltScreen),
       b("end", S, Action.ScrollToBottom, off = KeyMode.AltScreen),
       b("n", C | S, Action.SpawnNewInstance),
+      b("home", C | S, Action.ScrollToTop),
+      b("end", C | S, Action.ScrollToBottom),
+      b("up", C | S, Action.ScrollLineUp),
+      b("down", C | S, Action.ScrollLineDown),
+      b("space", C | S, Action.ToggleViMode),
+      b("f", C | S, Action.SearchForward),
+      b("b", C | S, Action.SearchBackward),
+      b("o", C | S, Action.StartHint),
       b("f11", 0, Action.ToggleFullscreen),
     )
 

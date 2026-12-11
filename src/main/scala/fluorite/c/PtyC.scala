@@ -87,6 +87,39 @@ object PtyC:
       pid
     }
 
+  /**
+   * コマンドを、終了を待たない別プロセスとして起動する(xdg-open でブラウザを開くなど)。
+   * `sh -c '"$@" </dev/null >/dev/null 2>&1 &'` を fork/exec して、その sh だけを回収する(sh は即終了し、
+   * 本体は init の子になるのでゾンビも残らない)。スレッドは使わない。起動できなくても false にはならない(sh までは起動した)。
+   */
+  def runDetached(command: Array[String], envp: Array[String]): Boolean =
+    if command.isEmpty then false
+    else
+      val argv = Array("/bin/sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh") ++ command
+      Zone { (z: Zone) ?=>
+        val argvPtr = alloc[CString](argv.length + 1)(using z)
+        var i = 0
+        while i < argv.length do
+          argvPtr(i) = toCString(argv(i))(using z)
+          i += 1
+        argvPtr(argv.length) = null
+        val envpPtr = alloc[CString](envp.length + 1)(using z)
+        i = 0
+        while i < envp.length do
+          envpPtr(i) = toCString(envp(i))(using z)
+          i += 1
+        envpPtr(envp.length) = null
+        val pid = Posix.fork()
+        if pid == 0 then
+          Posix.execve(argvPtr(0), argvPtr, envpPtr): Unit
+          Posix._exit(127)
+        if pid < 0 then false
+        else
+          val st = stackalloc[CInt]()
+          Posix.waitpid(pid, st, 0): Unit
+          true
+      }
+
   /** 読み取り。>0: バイト数 / 0: EOF(EIO 含む) / Retry: 再試行 / -1: エラー。 */
   def readFd(fd: Int, buf: Array[Byte], len: Int): Int =
     if len <= 0 || len > buf.length then -1

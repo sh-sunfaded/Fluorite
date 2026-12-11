@@ -171,6 +171,40 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     cursorShape = shape
     cursorBlinking = blinking
 
+  // ------------------------------------------------------------------ ビューポート(M7)
+
+  // 表示オフセット = 履歴を何行ぶん遡って表示しているか(0 = 末尾)。上にいる間は新しい出力で履歴が増えた分だけ
+  // 自動でずらすので、表示は動かない(追従しない)。末尾(0)にいる間は出力に追従する。
+  private var viewStored = 0
+  private var viewBase = 0L
+  private var viewScreen: Screen = null
+
+  /** 現在の表示オフセット(0..historySize)。代替画面では常に 0。 */
+  def displayOffset: Int =
+    if viewStored == 0 || (viewScreen ne scr) then 0
+    else math.min(math.max(viewStored + (scr.scrolled - viewBase).toInt, 0), scr.histLen)
+
+  /** 表示オフセットを絶対指定する(範囲に丸める)。 */
+  def setDisplayOffset(n: Int): Unit =
+    viewStored = math.min(math.max(n, 0), scr.histLen)
+    viewBase = scr.scrolled
+    viewScreen = scr
+
+  /** delta > 0 で上(過去)へ、< 0 で下へ。 */
+  def scrollDisplay(delta: Int): Unit = setDisplayOffset(displayOffset + delta)
+
+  def scrollDisplayToBottom(): Unit = setDisplayOffset(0)
+  def scrollDisplayToTop(): Unit = setDisplayOffset(scr.histLen)
+
+  /** 画面座標の行 y(履歴は負)が表示範囲に入るようにスクロールする。入っていなければ中央付近へ。 */
+  def scrollToRow(y: Int): Unit =
+    val off = displayOffset
+    val viewRow = y + off
+    if viewRow < 0 || viewRow >= rows then setDisplayOffset(rows / 2 - y)
+
+  /** 表示上の行 yView(0 = 表示の先頭)のセル。オフセットを反映する。 */
+  def viewCellAt(x: Int, yView: Int): Cell = cellAt(x, yView - displayOffset)
+
   // ------------------------------------------------------------------ リサイズ(M6)
 
   /** 現在の画面の先頭から履歴へ押し出した行数の累計。選択範囲(絶対行 = y + scrollEpoch)の基準。 */
@@ -230,6 +264,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       tabs = nt
       regTop = 0
       regBot = newRows - 1
+      setDisplayOffset(0)
 
   private def clampCursor(c: Cursor, nc: Int, nr: Int): Unit =
     c.x = math.min(c.x, nc - 1)
@@ -467,6 +502,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     altScreen.saved.resetAll()
     primary.clearScreen(0)
     primary.clearHistory()
+    setDisplayOffset(0)
     altScreen.clearScreen(0)
     regTop = 0
     regBot = rows - 1
@@ -660,7 +696,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         while y < rows do
           scr.clearRow(y, cur.bg)
           y += 1
-      case 3 => scr.clearHistory()
+      case 3 =>
+        scr.clearHistory()
+        setDisplayOffset(0)
       case _ => ()
 
   private def setScrollingRegion(top: Int, bottom: Int): Unit =

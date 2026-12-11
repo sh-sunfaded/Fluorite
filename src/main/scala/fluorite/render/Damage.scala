@@ -38,7 +38,7 @@ final class Damage(val cols: Int, val rows: Int):
       var d = all
       var x = 0
       while x < cols do
-        val c = grid.cellAt(x, y)
+        val c = grid.viewCellAt(x, y)
         val i = y * cols + x
         if c.cp != pCp(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) then
           d = true
@@ -50,9 +50,9 @@ final class Damage(val cols: Int, val rows: Int):
         x += 1
       dirty(y) = d
       y += 1
-    val visible = grid.showCursor && grid.cursorY >= 0 && grid.cursorY < rows
+    val cy = grid.cursorY + grid.displayOffset
+    val visible = grid.showCursor && cy >= 0 && cy < rows
     val cx = grid.cursorX
-    val cy = grid.cursorY
     val shape = grid.cursorShape
     if valid && (visible != pCurVisible || cx != pCurX || cy != pCurY || shape != pCurShape) then
       if pCurY >= 0 && pCurY < rows then dirty(pCurY) = true
