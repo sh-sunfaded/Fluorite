@@ -28,6 +28,99 @@ final class InputHandler(
   val selection = new Selection
   private val clicks = new ClickCounter
 
+  // ---- M7: 検索 / vi / ヒント
+  val search = new SearchState
+  val hints = new HintState
+  val vi: ViMode = new ViMode(
+    grid,
+    selection,
+    search,
+    t =>
+      clipboard.set(t)
+      primary = t
+    ,
+    fwd => beginSearch(fwd),
+  )
+
+  /** ヒントで「開く」を選んだ時の動作(URL / パスを渡す)。実機では xdg-open を起動する。 */
+  var opener: String => Unit = _ => ()
+
+  private var extraVersion = 0L
+
+  /** 端末の内容の上へ重ねて描くもの(検索のマッチ・ヒントのラベル・vi カーソル・最下行の入力欄)。 */
+  val overlay: Overlay = new Overlay:
+    def version: Long = search.version + vi.version + hints.version + extraVersion
+    def bottomLine: Option[String] =
+      if search.active then Some(search.prompt)
+      else if hints.active then Some(hints.prompt(grid.cols))
+      else if vi.active then Some(vi.status)
+      else None
+    def matchKind(x: Int, y: Int): Int =
+      if search.active then search.kindAt(x, y) else if hints.active then hints.matchAt(x, y) else 0
+    def label(x: Int, y: Int): Int = if hints.active then hints.labelAt(x, y) else 0
+    def viCursor: Option[(Int, Int)] = if vi.active then Some((vi.x, vi.y)) else None
+
+  /** 出力のたびに呼ぶ: 検索・ヒント・vi カーソルを、スクロールした内容に合わせ直す。 */
+  def onOutput(): Unit =
+    vi.sync()
+    if search.active then search.refresh(grid)
+    if hints.active then hints.begin(grid)
+
+  /** PTY へ打鍵を送る。表示が上にスクロールしていたら末尾へ戻す(alacritty と同じ)。 */
+  private def toPty(b: Array[Byte]): Unit =
+    grid.scrollDisplayToBottom()
+    write(b)
+
+  private def modeBits: Int =
+    KeyMode.of(grid) | (if vi.active then KeyMode.Vi else 0) | (if search.active then KeyMode.Search else 0)
+
+  // ---- 検索
+  def beginSearch(forward: Boolean): Unit =
+    val off = grid.displayOffset
+    if vi.active then search.begin(forward, vi.x, vi.y)
+    else if forward then search.begin(true, 0, -off)
+    else search.begin(false, grid.cols - 1, grid.rows - 1 - off)
+
+  private def searchFocused(): Unit =
+    search.focused.foreach { m =>
+      grid.scrollToRow(m.y0)
+      if vi.active then vi.moveTo(m.x0, m.y0, jump = true)
+    }
+    extraVersion += 1
+
+  private def searchSetQuery(q: String): Unit =
+    search.setQuery(grid, q)
+    searchFocused()
+
+  private def searchKey(name: String, mods: Int): Boolean =
+    name match
+      case "return" =>
+        search.step(sameDirection = (mods & Mods.Shift) == 0): Unit
+        searchFocused()
+        true
+      case "escape" =>
+        search.close()
+        extraVersion += 1
+        true
+      case "back" =>
+        if search.query.nonEmpty then
+          val cps = search.query.codePoints().toArray
+          searchSetQuery(new String(cps, 0, cps.length - 1))
+        true
+      case "u" if (mods & Mods.Control) != 0 =>
+        searchSetQuery("")
+        true
+      case _ => false
+
+  // ---- ヒント
+  private def doHint(h: Hint, a: HintAction): Unit =
+    a match
+      case HintAction.Copy =>
+        clipboard.set(h.text)
+        primary = h.text
+      case HintAction.Open => opener(h.text)
+    hints.close()
+
   /** Quit アクションが実行されたか。 */
   var quitRequested = false
 
@@ -57,28 +150,50 @@ final class InputHandler(
       KeyBindings.keyName(key) match
         case None => false
         case Some(name) =>
-          val mode = KeyMode.of(grid)
-          bindings.lookup(name, mods, mode) match
-            case Some(Action.ReceiveChar) | None =>
-              KeyEncoder.encode(name, mods, grid.appCursor, grid.appKeypad) match
-                case Some(bytes) =>
-                  selection.clear()
-                  write(bytes)
-                  suppressChar = true
-                  true
-                case None => false
-            case Some(a) =>
+          bindings.lookup(name, mods, modeBits) match
+            case Some(a) if a != Action.ReceiveChar =>
               suppressChar = true
               exec(a)
               true
+            case found =>
+              if search.active then
+                val h = searchKey(name, mods)
+                suppressChar = h && name != "back"
+                h
+              else if hints.active then
+                if name == "escape" then
+                  hints.close()
+                  suppressChar = true
+                  true
+                else if (mods & Mods.Control) != 0 && name.length == 1 then
+                  hints.byLabel(name(0)).foreach(doHint(_, HintAction.Open))
+                  suppressChar = true
+                  true
+                else false
+              else if vi.active then
+                val h = vi.key(name, mods)
+                suppressChar = h
+                h
+              else
+                KeyEncoder.encode(name, mods, grid.appCursor, grid.appKeypad) match
+                  case Some(bytes) =>
+                    selection.clear()
+                    toPty(bytes)
+                    suppressChar = true
+                    true
+                  case None => false
 
   /** GLFW の文字イベント(Unicode コードポイント)。Alt を押していたら ESC を前置する。 */
   def charEvent(cp: Int): Unit =
     if suppressChar then suppressChar = false
+    else if search.active then
+      searchSetQuery(search.query + new String(Character.toChars(cp)))
+    else if hints.active then hints.byLabel(cp).foreach(doHint(_, HintAction.Copy))
+    else if vi.active then vi.char(cp)
     else
       selection.clear()
       val text = new String(Character.toChars(cp))
-      write(((if (mods & Mods.Alt) != 0 then "\u001b" else "") + text).getBytes(UTF_8))
+      toPty(((if (mods & Mods.Alt) != 0 then "\u001b" else "") + text).getBytes(UTF_8))
 
   /** アクションを実行する。 */
   def exec(a: Action): Unit =
@@ -88,7 +203,21 @@ final class InputHandler(
       case Action.PasteSelection => paste(if primary.nonEmpty then primary else clipboard.get())
       case Action.Send(t) =>
         selection.clear()
-        write(t.getBytes(UTF_8))
+        toPty(t.getBytes(UTF_8))
+      case Action.ScrollPageUp => grid.scrollDisplay(grid.rows)
+      case Action.ScrollPageDown => grid.scrollDisplay(-grid.rows)
+      case Action.ScrollLineUp => grid.scrollDisplay(1)
+      case Action.ScrollLineDown => grid.scrollDisplay(-1)
+      case Action.ScrollToTop => grid.scrollDisplayToTop()
+      case Action.ScrollToBottom => grid.scrollDisplayToBottom()
+      case Action.ToggleViMode =>
+        if vi.active then vi.exit()
+        else
+          if search.active then search.close()
+          vi.enter()
+      case Action.SearchForward => beginSearch(true)
+      case Action.SearchBackward => beginSearch(false)
+      case Action.StartHint => hints.begin(grid)
       case Action.Quit => quitRequested = true
       case Action.NoAction | Action.ReceiveChar => ()
       case other => onUnhandledAction(other)
@@ -100,7 +229,7 @@ final class InputHandler(
   def paste(text: String): Unit =
     if text.nonEmpty then
       selection.clear()
-      write(Paste.format(text, grid.bracketedPaste))
+      toPty(Paste.format(text, grid.bracketedPaste))
 
   // ------------------------------------------------------------------ マウス
 
@@ -133,13 +262,19 @@ final class InputHandler(
       if (c, r) != lastMotion then
         lastMotion = (c, r)
         send(MouseEvent(MouseKind.Motion, buttonHeld, c, r, mods))
-    else if dragging then selection.update(c, r + grid.scrollEpoch)
+    else if dragging then selection.update(c, (r - grid.displayOffset) + grid.scrollEpoch)
 
   /** マウスボタン(GLFW のボタン番号, action 1 = 押す / 0 = 離す, mods)。 */
   def mouseButton(glfwButton: Int, action: Int, modsIn: Int): Unit =
     mods = modsIn & Mods.Mask
     val b = reportButton(glfwButton)
-    if reporting then
+    if hints.active && !reporting then
+      // ヒントモード: 候補をクリックで選ぶ(Ctrl + クリックは開く)。それ以外は何もしない
+      if glfwButton == 0 && action == 1 then
+        hints.at(curCol, curRow - grid.displayOffset) match
+          case Some(h) => doHint(h, if (mods & Mods.Control) != 0 then HintAction.Open else HintAction.Copy)
+          case None => ()
+    else if reporting then
       if action == 1 then
         buttonHeld = b
         send(MouseEvent(MouseKind.Press, b, curCol, curRow, mods))
@@ -153,7 +288,7 @@ final class InputHandler(
           case 1 => if (mods & Mods.Control) != 0 && (mods & Mods.Alt) != 0 then SelectionKind.Block else SelectionKind.Simple
           case 2 => SelectionKind.Word
           case _ => SelectionKind.Lines
-        selection.start(kind, curCol, curRow + grid.scrollEpoch)
+        selection.start(kind, curCol, (curRow - grid.displayOffset) + grid.scrollEpoch)
         dragging = true
       else
         dragging = false
@@ -170,10 +305,17 @@ final class InputHandler(
         while i < n do
           send(MouseEvent(MouseKind.Wheel, if up then 0 else 1, curCol, curRow, mods))
           i += 1
-      else MouseReport.wheelAsArrows(grid, up, n * scrollMultiplier).foreach(write)
+      else
+        MouseReport.wheelAsArrows(grid, up, n * scrollMultiplier) match
+          case Some(b) => write(b)
+          // 通常画面(レポートなし): 表示を履歴の方へスクロールする
+          case None => if !grid.isAltScreen then grid.scrollDisplay((if up then 1 else -1) * n * scrollMultiplier)
 
   /** ウィンドウのリサイズなど、座標の意味が変わった時: 選択と進行中のドラッグを捨てる。 */
   def reset(): Unit =
+    hints.close()
+    if vi.active then vi.moveTo(vi.x, vi.y)
+    if search.active then search.refresh(grid)
     selection.clear()
     dragging = false
     buttonHeld = -1
@@ -209,6 +351,7 @@ final class Session(
   def feed(buf: Array[Byte], off: Int, n: Int): Unit =
     parser.advance(buf, off, n)
     bridge.process()
+    input.onOutput()
 
   def feed(text: String): Unit =
     val b = text.getBytes(UTF_8)

@@ -1,7 +1,7 @@
 package fluorite.app
 
 import fluorite.c.GlfwC
-import fluorite.core.{Clipboard, Config, KeyBindings, Pty}
+import fluorite.core.{Clipboard, Config, KeyBindings, Mods, Pty}
 
 /**
  * ウィンドウ(GLFW)+ GL 3.3 core 描画 + PTY の単スレッドイベントループ(M4)。
@@ -66,6 +66,10 @@ object Gui:
       onResize = (c, r) => pty.resize(c, r),
     )
     renderer.setSelection(session.input.selection)
+    renderer.setOverlay(session.input.overlay)
+    // ヒントで「開く」を選ぶと xdg-open を起動する
+    val envp = sys.env.map { case (k, v) => s"$k=$v" }.toArray
+    session.input.opener = url => fluorite.c.PtyC.runDetached(Array("xdg-open", url), envp): Unit
 
     var pendingFb: Option[(Int, Int)] = None
     GlfwC.onKey = (key, action, mods) => session.input.keyEvent(key, action, mods): Unit
@@ -83,6 +87,7 @@ object Gui:
     var done = false
     var smokeResizes = 0
     var smokeClipboard = ""
+    val smokeM7 = scala.collection.mutable.ArrayBuffer.empty[String]
     try
       while !done && !GlfwC.shouldClose(win) do
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
@@ -121,6 +126,41 @@ object Gui:
             GlfwC.setWindowSize(win, winW + 160, winH + 96)
             GlfwC.setClipboard(win, "fluorite-smoke-clipboard")
           if iterations == 25 then smokeClipboard = GlfwC.clipboard(win)
+          // M7: 合成入力でスクロール・検索・vi・ヒントを実ウィンドウの Session に通す(描画は毎フレームのループが行う)
+          val in = session.input
+          iterations match
+            case 30 =>
+              session.feed((1 to 120).map(i => s"smoke line $i").mkString("\r\n") + "\r\nsee https://smoke.example/path ok\r\n")
+              smokeM7 += s"history=${grid.historySize}"
+            case 32 =>
+              in.scroll(1.0)
+              smokeM7 += s"wheel->offset=${grid.displayOffset}"
+            case 34 =>
+              in.keyEvent(70, 1, Mods.Control | Mods.Shift)
+              in.keyEvent(70, 0, Mods.Control | Mods.Shift)
+              "line 7".codePoints().forEach(cp => in.charEvent(cp))
+              smokeM7 += s"search matches=${in.search.matches.length} prompt='${in.overlay.bottomLine.getOrElse("")}' offset=${grid.displayOffset}"
+            case 38 =>
+              in.keyEvent(256, 1, 0)
+              in.keyEvent(256, 0, 0)
+              in.keyEvent(268, 1, Mods.Control | Mods.Shift) // 先頭へ
+              smokeM7 += s"search closed=${!in.search.active} ctrl+shift+home->offset=${grid.displayOffset}"
+              in.keyEvent(269, 1, Mods.Control | Mods.Shift) // 末尾へ
+            case 40 =>
+              in.keyEvent(32, 1, Mods.Control | Mods.Shift)
+              in.keyEvent(32, 0, Mods.Control | Mods.Shift)
+              in.charEvent('k')
+              in.charEvent('k')
+              smokeM7 += s"vi active=${in.vi.active} cursor=(${in.vi.x},${in.vi.y}) status='${in.overlay.bottomLine.getOrElse("")}'"
+              in.charEvent('i')
+            case 44 =>
+              in.keyEvent(79, 1, Mods.Control | Mods.Shift)
+              in.keyEvent(79, 0, Mods.Control | Mods.Shift)
+              smokeM7 += s"hints=${in.hints.hints.map(_.text).mkString(",")}"
+              in.charEvent('1')
+            case 50 =>
+              smokeM7 += s"hint copy -> system clipboard='${GlfwC.clipboard(win)}'"
+            case _ => ()
           if iterations >= maxFrames then done = true
         if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
     finally
@@ -132,6 +172,7 @@ object Gui:
       GlfwC.terminate()
     if maxFrames > 0 then
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
+      smokeM7.foreach(l => println(s"gui smoke M7: $l"))
       if sys.env.contains("FLUORITE_SMOKE_DUMP") then session.grid.screenText.foreach(l => println(s"| $l"))
     0
 

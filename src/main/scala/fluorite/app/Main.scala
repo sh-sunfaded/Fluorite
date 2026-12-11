@@ -7,7 +7,7 @@ import fluorite.render.RenderSelfTest
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M5(設定)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 30 フレームだけ描いて終了。 */
+/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M5(設定)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 60 フレームだけ描いて終了。 */
 object Main:
   private val Marker = "FLUORITE_M1_OK"
   private val Cols = 80
@@ -32,7 +32,7 @@ object Main:
             case Left(msg) =>
               System.err.println(s"fluorite: error: $msg")
               1
-            case Right(cfg) => Gui.run(if o.smoke then 30 else 0, o, cfg)
+            case Right(cfg) => Gui.run(if o.smoke then 60 else 0, o, cfg)
     sys.exit(code)
 
   /**
@@ -55,15 +55,16 @@ object Main:
                 System.err.println(s"fluorite: warning: $e (using defaults)")
                 Right(Config())
 
-  /** M2 → M3 → M4 → M5 → M6 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M4 → M5 → M6 → M7 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
     val m4 = RenderSelfTest.run(println)
     val m5 = ConfigSelfTest.run(println)
     val m6 = InputSelfTest.run(println)
+    val m7 = SearchSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 && m5 && m6 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 && m6 && m7 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =

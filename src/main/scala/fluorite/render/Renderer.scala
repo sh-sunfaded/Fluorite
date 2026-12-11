@@ -1,6 +1,6 @@
 package fluorite.render
 
-import fluorite.core.{CellBackground, CellColor, CellFlags as F, CellForeground, Color, Grid, Rgb, SelRange, Selection}
+import fluorite.core.{CellBackground, CellColor, CellFlags as F, CellForeground, Color, Grid, Overlay, Rgb, SelRange, Selection}
 
 /**
  * OpenGL 3.3 core レンダラ。Grid を走査して、変わった行(Damage)だけを内部の FBO に描き直し、
@@ -58,6 +58,13 @@ final class Renderer(
   private var selection: Selection = null
   private var curSel: Option[SelRange] = None
   private var prevSel: Option[SelRange] = None
+
+  // 重ね描き(検索・ヒント・vi・最下行の入力欄)
+  private var overlay: Overlay = Overlay.none
+  private var prevOverlayVersion = -1L
+  private var prevOffset = 0
+
+  def setOverlay(o: Overlay): Unit = overlay = o
 
   /** 描画する選択範囲を設定する(null で無し)。範囲の変化は次の render で反映される。 */
   def setSelection(s: Selection): Unit = selection = s
@@ -137,13 +144,21 @@ final class Renderer(
       needFull = true
     damage.update(grid): Unit
     curSel = if selection == null then None else selection.range(grid)
-    if curSel != prevSel then
-      for r <- Seq(curSel, prevSel).flatten do
-        var yy = math.max(r.y0, 0)
-        while yy <= math.min(r.y1, grid.rows - 1) do
-          damage.dirty(yy) = true
-          yy += 1
+    val off = grid.displayOffset
+    if curSel != prevSel || off != prevOffset then
+      // 選択範囲は Grid の座標。表示の行へはオフセットを足す(変更前後の両方の範囲を描き直す)
+      for (r, o) <- Seq((curSel, off), (prevSel, prevOffset)) do
+        r.foreach { rr =>
+          var yy = math.max(rr.y0 + o, 0)
+          while yy <= math.min(rr.y1 + o, grid.rows - 1) do
+            damage.dirty(yy) = true
+            yy += 1
+        }
       prevSel = curSel
+      prevOffset = off
+    if overlay.version != prevOverlayVersion then
+      java.util.Arrays.fill(damage.dirty, true)
+      prevOverlayVersion = overlay.version
     var n = 0
     var cy = 0
     while cy < grid.rows do
@@ -198,11 +213,20 @@ final class Renderer(
 
   private def buildRow(grid: Grid, y: Int, clearBg: Int): Unit =
     val py = padY + y * ch
-    val curVisible = grid.showCursor && grid.cursorY == y
+    val off = grid.displayOffset
+    val gy = y - off // Grid の座標の行
+    val bottom = if y == grid.rows - 1 then overlay.bottomLine else None
+    val viCur = overlay.viCursor
+    val curVisible = grid.showCursor && grid.cursorY + off == y && viCur.isEmpty
     val curShape = grid.cursorShape
     var x = 0
     while x < grid.cols do
-      val c = grid.cellAt(x, y)
+      val c0 = grid.viewCellAt(x, y)
+      val c = bottom match
+        case Some(t) => fluorite.core.Cell(if x < t.length then t.charAt(x).toInt else 0x20, 0, 0, 0, 0, 0)
+        case None =>
+          val lbl = overlay.label(x, gy)
+          if lbl != 0 then c0.copy(cp = lbl) else c0
       val flags = c.flags
       val px = padX + x * cw
       val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
@@ -219,7 +243,7 @@ final class Renderer(
         fg = bg
         bg = t
       if (flags & F.Dim) != 0 then fg = dim(fg)
-      if curSel.exists(r => Selection.contains(r, x, y)) then
+      if curSel.exists(r => Selection.contains(r, x, gy)) then
         val cf = fg
         val cb = bg
         fg = selectionText match
@@ -230,6 +254,24 @@ final class Renderer(
           case CellForeground => cf
           case CellBackground => cb
           case Rgb(v) => v
+      if bottom.isDefined then
+        fg = grid.dynamicColor(1)
+        bg = grid.dynamicColor(0)
+      else
+        val mk = overlay.matchKind(x, gy)
+        if overlay.label(x, gy) != 0 then
+          fg = 0x181818
+          bg = 0x90a959
+        else if mk == 2 then
+          fg = 0xffffff
+          bg = 0xac4242
+        else if mk == 1 then
+          fg = 0x181818
+          bg = 0xf4bf75
+        if viCur.contains((x, gy)) then
+          val t = fg
+          fg = bg
+          bg = t
       if block then
         // ブロックカーソル: 背景をカーソル色(既定は文字色)、文字は元の背景色
         val textColor = fg

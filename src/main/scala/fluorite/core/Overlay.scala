@@ -1,0 +1,29 @@
+package fluorite.core
+
+/**
+ * 端末の内容の上に重ねて描くもの(M7): 検索のマッチ、ヒントのラベル、vi カーソル、最下行のステータス / 入力欄。
+ * 座標はすべて Grid の座標(履歴は y < 0)。version は内容が変わるたびに増え、レンダラはこれで再描画を判断する。
+ */
+trait Overlay:
+  def version: Long
+
+  /** 最下行へ重ねる 1 行(検索の入力欄・vi のステータス・ヒントの一覧)。無ければ None。 */
+  def bottomLine: Option[String]
+
+  /** マッチの種類: 0 = なし、1 = マッチ、2 = フォーカス中のマッチ。 */
+  def matchKind(x: Int, y: Int): Int
+
+  /** そのセルに重ねるヒントのラベル文字(コードポイント)。無ければ 0。 */
+  def label(x: Int, y: Int): Int
+
+  /** vi モードのカーソル位置。 */
+  def viCursor: Option[(Int, Int)]
+
+object Overlay:
+  /** 何も重ねない。 */
+  val none: Overlay = new Overlay:
+    def version: Long = 0L
+    def bottomLine: Option[String] = None
+    def matchKind(x: Int, y: Int): Int = 0
+    def label(x: Int, y: Int): Int = 0
+    def viCursor: Option[(Int, Int)] = None
