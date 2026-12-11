@@ -12,34 +12,25 @@ v0.1 のゴールは alacritty 0.17.0 との機能パリティ(完全再現)。�
 
 ## ビルド
 
-<<<<<<< Updated upstream
-開発・検証は NixOS(devhost)の devShell で行う(Boehm GC はシステムの boehmgc のヘッダ/ライブラリを必要とするため):
+開発・検証は NixOS(devhost)で行う。Boehm GC はシステムの bdwgc を必要とする(nixpkgs での属性名は `boehmgc`、ヘッダは `boehmgc.dev` 出力側。`libgc` という属性は無い)。
+
+このリポジトリは SHA-256 object format の git repo のため、古い libgit2 を積む nix では plain の `nix develop` が `unknown object format 'sha256'` で失敗する。その場合は `path:` フレークで回避する:
 
 ```bash
-nix develop -c sbt nativeLink
+nix develop path:. -c sbt nativeLink
 ```
 
-成果物: `target/out/native*/scala-3.9.0/fluorite/fluorite-out`
-=======
-開発・検証は NixOS(devhost)で行う。Boehm GC はシステムの bdwgc を必要とする。nixpkgs でのパッケージ名は `boehmgc`(ヘッダは `boehmgc.dev` 出力側)で、`libgc` という属性は無い。
+`path:` を使わない場合の代替手順(nix shell + 環境変数。常駐 sbt サーバは起動時の環境を保持するため、まず `sbt shutdown` すること):
 
 ```bash
-# 依存: sbt, jdk, clang, boehmgc (+ .dev)  (M4 以降は libGL/GLFW/FreeType/fontconfig も追加)
-nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#boehmgc nixpkgs#boehmgc.dev -c bash -c '
-INC=$(nix eval --raw nixpkgs#boehmgc.dev.outPath)/include
-LIB=$(nix eval --raw nixpkgs#boehmgc.outPath)/lib
-sbt "set Compile / nativeConfig ~= (c => c.withCompileOptions(c.compileOptions ++ Seq(\"-I$INC\")).withLinkingOptions(c.linkingOptions ++ Seq(\"-L$LIB\", \"-Wl,-rpath,$LIB\")))" ";nativeLink"'
+nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#boehmgc nixpkgs#boehmgc.dev nixpkgs#nodejs -c bash -c '
+  export CPATH="$(nix eval --raw nixpkgs#boehmgc.dev.outPath)/include${CPATH:+:$CPATH}"
+  export LIBRARY_PATH="$(nix eval --raw nixpkgs#boehmgc.outPath)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+  sbt nativeLink
+'
 ```
 
-include/lib パスを sbt の `set` で渡しているのは、既に起動済みの sbt サーバがあると `CPATH` / `LIBRARY_PATH` 等の環境変数が反映されず `gc/gc.h not found` になるため。サーバを停止した状態(`sbt shutdown`)から起動するなら、`CPATH` と `LIBRARY_PATH` を export して `sbt nativeLink` でも通る。
-
-成果物: `target/out/native0.5/scala-3.9.0/fluorite/fluorite` (単一ネイティブバイナリ)。実行して `fluorite 0.1.0-SNAPSHOT (M0 skeleton) pid=...` のバナーが出れば OK。
->>>>>>> Stashed changes
-
-devShell(flake.nix)には sbt / jdk / clang / boehmgc / boehmgc.dev / nodejs が入り、
-boehmgc の include/lib は NIX_CFLAGS_COMPILE / NIX_LDFLAGS 経由で clang に渡る。
-
-注意: 常駐している sbt サーバは起動時の環境変数を保持するため、環境を変えた後に gc/gc.h not found で失敗したら、まず sbt shutdown を実行してからやり直すこと。
+成果物: `target/out/native*/scala-3.9.0/fluorite/fluorite-out`(build.sbt で withBaseName 済み)
 
 M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
 
@@ -48,7 +39,7 @@ M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も de
 ```bash
 ./target/out/native*/scala-3.9.0/fluorite/fluorite-out --selftest   # PASS なら M1 OK
 ./target/out/native*/scala-3.9.0/fluorite/fluorite-out             # 通常モード: PTY 上のシェルを中継
-node tools/check.mjs                                                # 静易チェック: ALL OK
+nix develop path:. -c node tools/check.mjs                           # 静易チェック: ALL OK
 ```
 
 --selftest は PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` のマーカーを読めたら PASS・exit 0 で終わる。
@@ -62,4 +53,4 @@ node tools/check.mjs                                                # 静易チ�
 
 ## マイルストーン
 
-M0 ビルド骨格 → M1 PTY+シェル起動 → M2 VT パーサ → M3 グリッド → M4 GL レンダラ+フォント → M5 設定/キーバインド → M6 入力/マウス/クリップボード → M7 検索/ヒント/vi モード → M8 sixel/同期出力/kitty kbd → M9 総合パリティ検収 → v0.1 リリース
+M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ → M3 グリッド → M4 GL レンダラ+フォント → M5 設定/キーバインド → M6 入力/マウス/クリップボード → M7 検索/ヒント/vi モード → M8 sixel/同期出力/kitty kbd → M9 総合パリティ検収 → v0.1 リリース
