@@ -1,48 +1,47 @@
 package fluorite.app
 
 import fluorite.c.GlfwC
-import fluorite.core.{Grid, Pty, VtParser}
-import fluorite.render.{Font, Renderer}
+import fluorite.core.{Config, Pty, VtParser}
 
 import java.nio.charset.StandardCharsets
 
 /**
  * ウィンドウ(GLFW)+ GL 3.3 core 描画 + PTY の単スレッドイベントループ(M4)。
  * PTY master をタイムアウト付きで poll → VtParser → Grid → Renderer → present。ESC で終了。
- * Grid のサイズは起動時のウィンドウ(800x600)で固定する(リサイズ追従は M6)。
+ * Grid のサイズは起動時のウィンドウで固定する(リサイズ追従は M6)。大きさ・フォント・色・カーソルなどは Config(M5)から。
  */
 object Gui:
-  private val Width = 800
-  private val Height = 600
-  private val FontPx = 16
-
   /** maxFrames > 0 なら、そのループ回数(約 16ms ごと)を回したら終了する(スモークテスト用)。 */
-  def run(maxFrames: Int): Int =
+  def run(maxFrames: Int, opts: Cli.Options = Cli.Options(), cfg: Config = Config()): Int =
     if !GlfwC.init() then
       System.err.println(s"fluorite: GLFW init failed (no display?) ${GlfwC.lastError}")
       return 1
-    val win = GlfwC.createWindow(Width, Height, "Fluorite")
-    if win == 0L then
-      System.err.println(s"fluorite: cannot create a GL 3.3 core window. ${GlfwC.lastError}")
-      GlfwC.terminate()
-      return 1
-    GlfwC.swapInterval(1)
-    val font = Font.openDefault(FontPx) match
+    val font = Apply.openFont(cfg).orElse(fluorite.render.Font.openDefault(Apply.pixelSize(cfg.font.size))) match
       case Left(msg) =>
         System.err.println(s"fluorite: $msg")
-        GlfwC.destroyWindow(win)
         GlfwC.terminate()
         return 1
       case Right(f) => f
+    val (winW, winH) = Apply.windowSize(cfg, font)
+    val title = opts.title.getOrElse(cfg.window.title)
+    val win = GlfwC.createWindow(winW, winH, title)
+    if win == 0L then
+      System.err.println(s"fluorite: cannot create a GL 3.3 core window. ${GlfwC.lastError}")
+      font.close()
+      GlfwC.terminate()
+      return 1
+    GlfwC.swapInterval(1)
 
     val (fbW, fbH) = GlfwC.framebufferSize(win)
-    val cols = math.max(fbW / font.cellWidth, 1)
-    val rows = math.max(fbH / font.cellHeight, 1)
-    val grid = new Grid(cols, rows)
+    val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
+    val grid = Apply.newGrid(cfg, cols, rows)
     val parser = new VtParser(grid)
-    val renderer = new Renderer(font, fbW, fbH)
+    val renderer = Apply.newRenderer(cfg, font, fbW, fbH)
     val pty = new Pty
-    try pty.open(cols, rows)
+    // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
+    val command = if opts.command.nonEmpty then opts.command else cfg.shell.map(s => s.program +: s.args).getOrElse(Vector.empty)
+    val cwd = opts.workingDirectory.orElse(cfg.workingDirectory)
+    try pty.open(cols, rows, command, cwd)
     catch
       case e: java.io.IOException =>
         System.err.println(s"fluorite: PTY open failed: ${e.getMessage}")

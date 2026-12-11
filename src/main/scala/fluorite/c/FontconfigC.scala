@@ -28,20 +28,21 @@ object FontconfigC:
     val out = alloc[CString](1)
     if FcPatternGetString(pat, c"file", 0, out) == FcResultMatch then Some(fromCString(!out)) else None
 
-  private def makePattern(family: String)(using z: Zone): Ptr[Byte] =
+  private def makePattern(family: String, style: Option[String] = None)(using z: Zone): Ptr[Byte] =
     val pat = FcPatternCreate()
     FcPatternAddString(pat, c"family", toCString(family)): Unit
+    style.foreach(s => FcPatternAddString(pat, c"style", toCString(s)): Unit)
     FcPatternAddInteger(pat, c"spacing", FC_MONO): Unit
     FcConfigSubstitute(null, pat, FcMatchPattern): Unit
     FcDefaultSubstitute(pat)
     pat
 
   /** family(例 "monospace")にもっとも合うフォントファイル。見つからなければ None。 */
-  def matchFile(family: String): Option[String] =
+  def matchFile(family: String, style: Option[String] = None): Option[String] =
     Zone { (z: Zone) ?=>
       if FcInit() == 0 then None
       else
-        val pat = makePattern(family)
+        val pat = makePattern(family, style)
         val res = alloc[CInt](1)
         val m = FcFontMatch(null, pat, res)
         val r = if m == null then None else fileOf(m)

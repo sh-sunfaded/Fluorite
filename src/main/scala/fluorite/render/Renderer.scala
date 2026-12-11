@@ -10,7 +10,19 @@ import fluorite.core.{CellFlags as F, Color, Grid}
  * 描画の順序: 行ごとにクリア → 背景クアッド → グリフクアッド → 装飾(下線・打ち消し線・カーソル形状)。
  * 呼び出しは GL コンテキストを持つスレッド(メイン)から。
  */
-final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextureSize: Int = 1024, atlasMaxSlots: Int = Int.MaxValue):
+final class Renderer(
+    val font: Font,
+    val width: Int,
+    val height: Int,
+    atlasTextureSize: Int = 1024,
+    atlasMaxSlots: Int = Int.MaxValue,
+    val padX: Int = 0,
+    val padY: Int = 0,
+    /** カーソルの太さ(セルに対する割合)。None なら 2px 固定。 */
+    val cursorThickness: Option[Double] = None,
+    /** 太字の標準 8 色を明るい色で描く(alacritty の draw_bold_text_with_bright_colors)。 */
+    val boldBright: Boolean = false,
+):
   private val cw = font.cellWidth
   private val ch = font.cellHeight
 
@@ -86,7 +98,7 @@ final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextu
 
   /** Grid の変わった行だけを FBO に描く。描き直した行数を返す(0 なら何も描かない)。 */
   def render(grid: Grid): Int =
-    require(grid.cols * cw <= width && grid.rows * ch <= height, "grid does not fit the framebuffer")
+    require(grid.cols * cw + 2 * padX <= width && grid.rows * ch + 2 * padY <= height, "grid does not fit the framebuffer")
     if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
@@ -121,7 +133,7 @@ final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextu
       while y < grid.rows do
         if full || damage.dirty(y) then
           if !full then
-            Gl.scissor(0, height - (y + 1) * ch, width, ch)
+            Gl.scissor(0, height - (padY + (y + 1) * ch), width, ch)
             Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
           buildRow(grid, y, bg)
           drawn += 1
@@ -134,21 +146,27 @@ final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextu
       Gl.check("Renderer.render")
       drawn
 
+  // カーソルの太さ(px): 設定があればセルの割合、なければ 2px 固定
+  private val beamWidth: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
+  private val underlineHeight: Int = cursorThickness.map(t => math.max(1, math.round(ch * t).toInt)).getOrElse(math.min(2, ch))
+
   private def buildRow(grid: Grid, y: Int, clearBg: Int): Unit =
-    val py = y * ch
+    val py = padY + y * ch
     val curVisible = grid.showCursor && grid.cursorY == y
     val curShape = grid.cursorShape
     var x = 0
     while x < grid.cols do
       val c = grid.cellAt(x, y)
       val flags = c.flags
-      val px = x * cw
+      val px = padX + x * cw
       val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
       val span = if (flags & F.Wide) != 0 then 2 else 1
       val onCursor = curVisible && grid.cursorX == x
       val block = onCursor && curShape == 0
 
-      var fg = resolve(grid, c.fg, isFg = true)
+      var fg =
+        if boldBright && (flags & F.Bold) != 0 && Color.kind(c.fg) == 1 && Color.value(c.fg) < 8 then grid.paletteColor(Color.value(c.fg) + 8)
+        else resolve(grid, c.fg, isFg = true)
       var bg = resolve(grid, c.bg, isFg = false)
       if (flags & F.Inverse) != 0 then
         val t = fg
@@ -157,10 +175,9 @@ final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextu
       if (flags & F.Dim) != 0 then fg = dim(fg)
       if block then
         // ブロックカーソル: 背景をカーソル色(既定は文字色)、文字は元の背景色
-        val cursorColor = grid.dynamicColor(2)
         val textColor = fg
-        fg = bg
-        bg = if cursorColor != Grid.defaultDynamic(2) then cursorColor else textColor
+        fg = grid.cursorTextOverride.getOrElse(bg)
+        bg = grid.cursorColorOverride.getOrElse(textColor)
       if (flags & F.Hidden) != 0 then fg = bg
 
       if bg != clearBg then bgBuf.rect(px, py, px + span * cw, py + ch, bg)
@@ -171,13 +188,10 @@ final class Renderer(val font: Font, val width: Int, val height: Int, atlasTextu
           glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
         decorate(grid, c, px, py, span, if block then fg else resolve(grid, c.fg, isFg = true))
       if onCursor && !block then
-        val col = {
-          val cc = grid.dynamicColor(2)
-          if cc != Grid.defaultDynamic(2) then cc else resolve(grid, c.fg, isFg = true)
-        }
+        val col = grid.cursorColorOverride.getOrElse(resolve(grid, c.fg, isFg = true))
         curShape match
-          case 2 => decoBuf.rect(px, py, px + math.min(2, cw), py + ch, col) // ビーム
-          case _ => decoBuf.rect(px, py + ch - math.min(2, ch), px + span * cw, py + ch, col) // アンダーライン
+          case 2 => decoBuf.rect(px, py, px + beamWidth, py + ch, col) // ビーム
+          case _ => decoBuf.rect(px, py + ch - underlineHeight, px + span * cw, py + ch, col) // アンダーライン
       x += 1
 
   /** 下線(5 種)と打ち消し線。 */

@@ -105,6 +105,9 @@ object Font:
   /** fontconfig で family(既定 monospace)に合うフォントファイルを解決する。 */
   def resolve(family: String = "monospace"): Option[String] = FontconfigC.matchFile(family)
 
+  /** family と style(例 "Bold")に合うフォントファイル。 */
+  def resolve(family: String, style: Option[String]): Option[String] = FontconfigC.matchFile(family, style)
+
   /** フォールバック候補(fontconfig の近い順。先頭は resolve と同じ)。 */
   def fallbackChain(family: String = "monospace", max: Int = 4): Vector[String] = FontconfigC.sortedFiles(family, max)
 

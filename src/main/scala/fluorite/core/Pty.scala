@@ -13,8 +13,11 @@ final class Pty:
   var childPid: Int = -1
   private var exitCode: Int = -1 // -1: 未終了 / 未取得
 
-  /** PTY を作ってシェルを起動する。失敗時は IOException。 */
-  def open(cols: Int, rows: Int): Unit =
+  /**
+   * PTY を作ってシェルを起動する。失敗時は IOException。
+   * command が空でなければシェルの代わりにそれを実行し(PATH を探す)、cwd があればそこへ移ってから実行する。
+   */
+  def open(cols: Int, rows: Int, command: Seq[String] = Nil, cwd: Option[String] = None): Unit =
     require(cols > 0 && rows > 0)
     val m = PtyC.openMaster()
     if m < 0 then throw new java.io.IOException("posix_openpt/grantpt/unlockpt failed")
@@ -25,7 +28,8 @@ final class Pty:
       throw new java.io.IOException("ptsname_r failed")
     PtyC.setWinsize(m, cols, rows)
     val shell = sys.env.get("SHELL").filter(_.nonEmpty).getOrElse("/bin/sh")
-    val pid = PtyC.spawn(m, slaveName, Array(shell), Pty.minimalEnv(shell))
+    val argv = Pty.argvFor(shell, command, cwd)
+    val pid = PtyC.spawn(m, slaveName, argv, Pty.minimalEnv(shell))
     if pid < 0 then
       close()
       throw new java.io.IOException("fork failed")
@@ -82,6 +86,16 @@ final class Pty:
       masterFd = -1
 
 object Pty:
+  /**
+   * 起動する argv。command も cwd も無ければ従来どおりシェル 1 つ。
+   * それ以外は /bin/sh -c で「cwd へ移動 → exec」する(PATH 検索と chdir を sh に任せ、fork 後のコードは増やさない)。
+   */
+  private[core] def argvFor(shell: String, command: Seq[String], cwd: Option[String]): Array[String] =
+    if command.isEmpty && cwd.isEmpty then Array(shell)
+    else
+      val prog = if command.isEmpty then Vector(shell) else command.toVector
+      Array("/bin/sh", "-c", "if [ -n \"$0\" ]; then cd -- \"$0\" || exit 1; fi; exec \"$@\"", cwd.getOrElse("")) ++ prog
+
   /** 子プロセスに渡す最小限の環境変数。 */
   private[core] def minimalEnv(shell: String): Array[String] =
     val e = sys.env
