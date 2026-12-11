@@ -12,16 +12,20 @@ v0.1 のゴールは alacritty 0.17.0 との機能パリティ(完全再現)。�
 
 ## ビルド
 
-開発・検証は NixOS(devhost)で行う。Boehm GC はシステムの libgc(bdwgc)を必要とする。
+開発・検証は NixOS(devhost)の devShell で行う(Boehm GC はシステムの boehmgc のヘッダ/ライブラリを必要とするため):
 
 ```bash
-# 依存: sbt, jdk, clang, libgc (M4 以降は libGL/GLFW/FreeType/fontconfig も追加)
-nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#libgc -c sbt nativeLink
+nix develop -c sbt nativeLink
+./target/out/native*/scala-3.9.0/fluorite/fluorite-out   # バナーが出れば OK
+node tools/check.mjs                                       # 静易チェック: ALL OK
 ```
 
-成果物: `target/scala-3.9.0/fluorite-out` (単一ネイティブバイナリ)。実行してバナーが出れば OK。
+devShell(flake.nix)には sbt / jdk / clang / boehmgc / boehmgc.dev / nodejs が入り、
+boehmgc の include/lib は NIX_CFLAGS_COMPILE / NIX_LDFLAGS 経由で clang に渡る。
 
-静易チェック(どこでも動く): `node tools/check.mjs`
+注意: 常駐している sbt サーバは起動時の環境変数を保持するため、環境を変えた後に gc/gc.h not found で失敗したら、まず sbt shutdown を実行してからやり直すこと。
+
+M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
 
 ## 構成
 

@@ -16,6 +16,10 @@ lazy val root = (project in file("."))
   .settings(
     name := "fluorite",
     description := "GPU-accelerated terminal emulator (alacritty parity) written in Scala Native",
-    // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)
-    nativeConfig ~= { _.withGC(GC.boehm) },
+    nativeConfig ~= { c =>
+      // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
+      // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
+      c.withGC(GC.boehm)
+       .withBaseName("fluorite-out")
+    },
   )
