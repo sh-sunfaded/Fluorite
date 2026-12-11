@@ -1,12 +1,12 @@
 package fluorite.app
 
 import fluorite.c.PtyC
-import fluorite.core.{Pty, VtSelfTest}
+import fluorite.core.{GridSelfTest, Pty, VtSelfTest}
 
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-/** エントリポイント。`--selftest` で M2(VT パーサ)+ M1(PTY 疎通)のテスト、引数なしでシェルの簡易中継(ウィンドウは M4 以降)。 */
+/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M1(PTY 疎通)のテスト、引数なしでシェルの簡易中継(ウィンドウは M4 以降)。 */
 object Main:
   private val Marker = "FLUORITE_M1_OK"
   private val Cols = 80
@@ -16,11 +16,12 @@ object Main:
     val code = if args.contains("--selftest") then selftest() else relay()
     sys.exit(code)
 
-  /** M2 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
+    val m3 = GridSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 then 0 else 1
+    if m1 && m2 && m3 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =

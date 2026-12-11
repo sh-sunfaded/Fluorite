@@ -1,20 +1,974 @@
 package fluorite.core
 
-/** グリッドの1セル。M3 で属性を拡充する。 */
-final case class Cell(ch: Char, fg: Int, bg: Int, flags: Int)
+import java.nio.charset.StandardCharsets
+import scala.collection.mutable.ArrayBuffer
+
+/** セル 1 個のスナップショット(テスト・描画用。内部は並列配列で保持する)。 */
+final case class Cell(cp: Int, fg: Int, bg: Int, flags: Int, ul: Int, link: Int)
 
 /**
- * リングバッファ方式のグリッド(表示部 + スクロールバック)。M3 で本実装。
- * 骨格では固定長バッファで保持する。
+ * 端末の意味層(M3)。VtParser のイベント(TermHandler)を受けて、グリッド(セル配列 + リング式スクロールバック)、
+ * カーソル、モード、SGR、OSC の状態を更新する。挙動の基準は alacritty_terminal(term/mod.rs と vte の ansi.rs)。
+ *
+ * 画面外への応答(DSR/DA/DECRQM/色の問い合わせ)は `onReply` に渡す(M1 の PTY 書き込みへ繋ぐ)。
+ * 単スレッド前提。unsafe は使わない。
  */
-final class Grid(val cols: Int, val rows: Int, val scrollback: Int):
-  require(cols > 0 && rows > 0 && scrollback >= 0)
-  private val cells: Array[Cell] = Array.fill(cols * (rows + scrollback))(Cell(' ', 7, 0, 0))
+final class Grid(val cols: Int, val rows: Int, scrollbackLimit: Int = Grid.DefaultScrollback) extends TermHandler:
+  require(cols > 0 && rows > 0 && scrollbackLimit >= 0)
+  import CellFlags as F
 
+  private val primary = new Screen(cols, rows, scrollbackLimit)
+  private val altScreen = new Screen(cols, rows, 0)
+  private var scr: Screen = primary
+  private var inAlt = false
+
+  private def cur: Cursor = scr.cursor
+
+  // ------------------------------------------------------------------ 状態(公開は読み取り用)
+
+  /** DECSTBM のスクロールリージョン(両端含む、0 起点)。 */
+  var regTop = 0
+  var regBot: Int = rows - 1
+
+  private val tabs = new Array[Boolean](cols)
+
+  // モード
+  var insertMode = false // IRM (4)
+  var lineFeedNewLine = false // LNM (20)
+  var appCursor = false // DECCKM (1)
+  var originMode = false // DECOM (6)
+  var autoWrap = true // DECAWM (7)
+  var cursorBlinking = false // 12
+  var showCursor = true // DECTCEM (25)
+  var mouseClick = false // 1000
+  var mouseDrag = false // 1002
+  var mouseMotion = false // 1003
+  var focusInOut = false // 1004
+  var utf8Mouse = false // 1005
+  var sgrMouse = false // 1006
+  var alternateScroll = false // 1007
+  var urgencyHints = false // 1042
+  var bracketedPaste = false // 2004
+  var syncUpdate = false // 2026(M8 で実際の同期処理を入れる。ここでは状態の記録のみ)
+  var appKeypad = false // ESC = / ESC >
+
+  // OSC / 記録系
+  var title: Option[String] = None
+  private val titleStack = ArrayBuffer.empty[Option[String]]
+  var cwd: Option[String] = None
+  var cursorShape = 0 // 0 = Block, 1 = Underline, 2 = Beam
+  var cursorStyleDefault = true // DECSCUSR 0 / 未設定
+  var clipboardStore: Option[(Char, String)] = None // OSC 52(set): (対象, base64)
+  var clipboardLoadRequests = 0 // OSC 52(query)の回数
+  var lastClipboardLoad: Option[Char] = None
+  var bellCount = 0
+  private var precedingChar = -1
+
+  // キーボードモード(kitty)。M8 で入力側が使う。
+  private val kbdStack = ArrayBuffer.empty[Int]
+  var kbdMode = 0
+
+  // ハイパーリンク(OSC 8): セルに入る link id は 1 起点
+  private val links = ArrayBuffer.empty[(Option[String], String)]
+
+  // 動的カラー(OSC 4 / 10-12): -1 = 上書きなし
+  private val paletteOverride = Array.fill(256)(-1)
+  private val dynOverride = Array.fill(3)(-1) // 0 = fg(10), 1 = bg(11), 2 = cursor(12)
+
+  /** 画面外への応答の送り先(DSR/DA/DECRQM/OSC 色問い合わせ)。既定は捨てる。 */
+  var onReply: Array[Byte] => Unit = _ => ()
+
+  resetTabs()
+
+  // ------------------------------------------------------------------ 読み取り API
+
+  def cursorX: Int = cur.x
+  def cursorY: Int = cur.y
+  def cursorWrapPending: Boolean = cur.wrapPending
+  def isAltScreen: Boolean = inAlt
+  def historySize: Int = scr.histLen
+  def currentFg: Int = cur.fg
+  def currentBg: Int = cur.bg
+  def currentFlags: Int = cur.flags
+  def currentUl: Int = cur.ul
+  def isTabStop(x: Int): Boolean = x >= 0 && x < cols && tabs(x)
+  def keyboardStack: Vector[Int] = kbdStack.toVector
+  def titleStackDepth: Int = titleStack.size
+
+  /** y = 0 が画面の先頭、y < 0 が履歴(-1 が最新)。範囲外は空白セル。 */
   def cellAt(x: Int, y: Int): Cell =
-    require(x >= 0 && x < cols && y >= 0 && y < rows + scrollback)
-    cells(y * cols + x)
+    if x < 0 || x >= cols || !scr.validRow(y) then Cell(0, 0, 0, 0, 0, 0)
+    else
+      val i = scr.idx(x, y)
+      Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i), scr.ul(i), scr.link(i))
 
-  def put(x: Int, y: Int, c: Cell): Unit =
-    require(x >= 0 && x < cols && y >= 0 && y < rows + scrollback)
-    cells(y * cols + x) = c
+  def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrapped(scr.lineIdx(y))
+
+  /** 1 行の文字列(全角のスペーサは飛ばし、右端の空白は除く)。 */
+  def lineText(y: Int): String =
+    if !scr.validRow(y) then ""
+    else
+      val sb = new java.lang.StringBuilder
+      var x = 0
+      while x < cols do
+        val i = scr.idx(x, y)
+        val f = scr.fl(i)
+        if (f & (F.WideSpacer | F.LeadingSpacer)) == 0 then
+          sb.appendCodePoint(if scr.cp(i) == 0 then ' ' else scr.cp(i))
+        x += 1
+      var end = sb.length
+      while end > 0 && sb.charAt(end - 1) == ' ' do end -= 1
+      sb.substring(0, end)
+
+  def screenText: Vector[String] = Vector.tabulate(rows)(lineText)
+
+  def hyperlinkAt(x: Int, y: Int): Option[(Option[String], String)] =
+    val l = cellAt(x, y).link
+    if l > 0 && l <= links.size then Some(links(l - 1)) else None
+
+  /** 現在のパレット色(OSC 4 の上書きを反映した RGB)。 */
+  def paletteColor(i: Int): Int = if paletteOverride(i & 0xff) >= 0 then paletteOverride(i & 0xff) else Grid.defaultPalette(i & 0xff)
+  def dynamicColor(which: Int): Int =
+    if dynOverride(which) >= 0 then dynOverride(which) else Grid.defaultDynamic(which)
+
+  // ------------------------------------------------------------------ 内部ユーティリティ
+
+  private def reply(s: String): Unit = onReply(s.getBytes(StandardCharsets.UTF_8))
+
+  private def resetTabs(): Unit =
+    var i = 0
+    while i < cols do
+      tabs(i) = i % 8 == 0
+      i += 1
+
+  /** alacritty の goto: DECOM ならリージョン相対。 */
+  private def goto(line: Int, col: Int): Unit =
+    val (off, maxY) = if originMode then (regTop, regBot) else (0, rows - 1)
+    cur.y = math.max(math.min(line + off, maxY), 0)
+    cur.x = math.min(math.max(col, 0), cols - 1)
+    cur.wrapPending = false
+
+  /** 絶対行 y(画面座標)へ相対移動する。DECOM ならリージョン内にクランプ。 */
+  private def moveToAbsRow(y: Int): Unit =
+    val (lo, hi) = if originMode then (regTop, regBot) else (0, rows - 1)
+    cur.y = math.max(math.min(y, hi), lo)
+    cur.wrapPending = false
+
+  private def erase(y: Int, x0: Int, x1: Int): Unit =
+    if x1 > x0 then
+      scr.clearRange(y, x0, x1, cur.bg)
+      if x1 >= cols then scr.wrapped(scr.lineIdx(y)) = false
+      scr.sanitizeRow(y)
+
+  private def linefeed(): Unit =
+    if cur.y == regBot then scrollUp(1)
+    else if cur.y + 1 < rows then
+      cur.y += 1
+
+  private def scrollUp(n: Int): Unit = scr.scrollUp(regTop, regBot, n, cur.bg)
+  private def scrollDown(n: Int): Unit = scr.scrollDown(regTop, regBot, n, cur.bg)
+
+  private def wrapline(): Unit =
+    if autoWrap then
+      scr.wrapped(scr.lineIdx(cur.y)) = true
+      if cur.y + 1 >= regBot + 1 then linefeed() else cur.y += 1
+      cur.x = 0
+      cur.wrapPending = false
+
+  /** 1 セル書く(全角セルの上書きで壊れる相方の後始末込み)。 */
+  private def putCell(x: Int, cpv: Int, extra: Int): Unit =
+    val i = scr.idx(x, cur.y)
+    val old = scr.fl(i)
+    if (old & (F.Wide | F.WideSpacer)) != 0 then
+      if (old & F.Wide) != 0 && x < cols - 1 then scr.fl(i + 1) = scr.fl(i + 1) & ~F.WideSpacer
+      else if x > 0 then
+        scr.cp(i - 1) = 0
+        scr.fl(i - 1) = scr.fl(i - 1) & ~F.Wide
+      if x <= 1 && scr.validRow(cur.y - 1) then
+        val pl = scr.idx(cols - 1, cur.y - 1)
+        scr.fl(pl) = scr.fl(pl) & ~F.LeadingSpacer
+    if x == cols - 1 && (extra & F.LeadingSpacer) == 0 then scr.wrapped(scr.lineIdx(cur.y)) = false
+    scr.cp(i) = cpv
+    scr.fg(i) = cur.fg
+    scr.bg(i) = cur.bg
+    scr.fl(i) = cur.flags | extra
+    scr.ul(i) = cur.ul
+    scr.link(i) = cur.link
+
+  private def mapCharset(cp: Int): Int =
+    if cur.charsets(cur.activeCharset) == 1 then Grid.decGraphics(cp) else cp
+
+  /** alacritty の Term::input。 */
+  private def input(c0: Int): Unit =
+    val width = CharWidth.of(c0)
+    // 制御文字相当(unicode-width が None)と幅 0(結合文字等: セルに載せる場所が無いので捨てる。M4 以降で検討)は書かない
+    // 全角が 1 桁の端末には載らないので捨てる
+    if width > 0 && width <= cols then
+      val c = mapCharset(c0)
+      if cur.wrapPending then wrapline()
+      if insertMode && cur.x + width < cols then
+        val b = scr.base(cur.y)
+        var col = cols - width - 1
+        while col >= cur.x do
+          shiftCell(b + col, b + col + width)
+          col -= 1
+      var written = true
+      if width == 1 then putCell(cur.x, c, 0)
+      else
+        if cur.x + 1 >= cols then
+          if autoWrap then
+            // 全角が収まらない: 行末に穴埋めセルを置いて折り返す
+            putCell(cur.x, 0, F.LeadingSpacer)
+            wrapline()
+          else
+            cur.wrapPending = true
+            written = false
+        if written then
+          putCell(cur.x, c, F.Wide)
+          cur.x += 1
+          putCell(cur.x, 0, F.WideSpacer)
+      if written then
+        if cur.x + 1 < cols then cur.x += 1 else cur.wrapPending = true
+        if insertMode then scr.sanitizeRow(cur.y)
+
+  /** セルの中身を dst へ移す(src は呼び出し側が後で上書きする前提のスワップ相当)。 */
+  private def shiftCell(src: Int, dst: Int): Unit =
+    scr.cp(dst) = scr.cp(src)
+    scr.fg(dst) = scr.fg(src)
+    scr.bg(dst) = scr.bg(src)
+    scr.fl(dst) = scr.fl(src)
+    scr.ul(dst) = scr.ul(src)
+    scr.link(dst) = scr.link(src)
+
+  private def blankCell(i: Int): Unit =
+    scr.cp(i) = 0
+    scr.fg(i) = 0
+    scr.bg(i) = cur.bg
+    scr.fl(i) = 0
+    scr.ul(i) = 0
+    scr.link(i) = 0
+
+  // ------------------------------------------------------------------ TermHandler
+
+  override def print(codePoint: Int): Unit =
+    input(codePoint)
+    precedingChar = codePoint
+
+  override def execute(b: Int): Unit =
+    b match
+      case 0x09 => putTab()
+      case 0x08 =>
+        if cur.x > 0 then
+          cur.x -= 1
+          cur.wrapPending = false
+      case 0x0d =>
+        cur.x = 0
+        cur.wrapPending = false
+      case 0x0a | 0x0b | 0x0c =>
+        linefeed()
+        if lineFeedNewLine then
+          cur.x = 0
+          cur.wrapPending = false
+      case 0x07 => bellCount += 1
+      case 0x0f => cur.activeCharset = 0
+      case 0x0e => cur.activeCharset = 1
+      case _ => ()
+
+  private def putTab(): Unit =
+    if cur.wrapPending then wrapline()
+    else
+      var done = false
+      while !done do
+        if cur.x + 1 == cols then done = true
+        else
+          cur.x += 1
+          if tabs(cur.x) then done = true
+
+  private def forwardTabs(n: Int): Unit =
+    var k = 0
+    while k < n && cur.x != cols - 1 do
+      var c = cur.x
+      var found = false
+      var i = c + 1
+      while i < cols && !found do
+        c = i
+        if tabs(i) then found = true
+        i += 1
+      cur.x = c
+      k += 1
+
+  private def backwardTabs(n: Int): Unit =
+    var k = 0
+    while k < n && cur.x != 0 do
+      var c = cur.x
+      var i = c - 1
+      var found = false
+      while i >= 0 && !found do
+        if tabs(i) then
+          c = i
+          found = true
+        i -= 1
+      cur.x = c
+      k += 1
+
+  override def escDispatch(intermediates: Array[Byte], ignore: Boolean, byte: Int): Unit =
+    val inter = new String(intermediates, StandardCharsets.ISO_8859_1)
+    def charsetIndex: Int =
+      inter match
+        case "(" => 0
+        case ")" => 1
+        case "*" => 2
+        case "+" => 3
+        case _ => -1
+    (byte.toChar, inter) match
+      case ('B', _) => if charsetIndex >= 0 then cur.charsets(charsetIndex) = 0
+      case ('0', _) => if charsetIndex >= 0 then cur.charsets(charsetIndex) = 1
+      case ('D', "") => linefeed()
+      case ('E', "") =>
+        linefeed()
+        cur.x = 0
+        cur.wrapPending = false
+      case ('H', "") => tabs(cur.x) = true
+      case ('M', "") =>
+        if cur.y == regTop then scrollDown(1) else cur.y = math.max(cur.y - 1, 0)
+      case ('Z', "") => identify(None)
+      case ('c', "") => reset()
+      case ('7', "") => scr.saved.copyFrom(cur)
+      case ('8', "#") => decaln()
+      case ('8', "") => cur.copyFrom(scr.saved)
+      case ('=', "") => appKeypad = true
+      case ('>', "") => appKeypad = false
+      case _ => ()
+
+  private def decaln(): Unit =
+    var y = 0
+    while y < rows do
+      scr.clearRow(y, 0)
+      val b = scr.base(y)
+      var x = 0
+      while x < cols do
+        scr.cp(b + x) = 'E'
+        x += 1
+      y += 1
+
+  /** RIS(ESC c)相当。 */
+  def reset(): Unit =
+    if inAlt then
+      scr = primary
+      inAlt = false
+    primary.cursor.resetAll()
+    primary.saved.resetAll()
+    altScreen.cursor.resetAll()
+    altScreen.saved.resetAll()
+    primary.clearScreen(0)
+    primary.clearHistory()
+    altScreen.clearScreen(0)
+    regTop = 0
+    regBot = rows - 1
+    resetTabs()
+    titleStack.clear()
+    title = None
+    kbdStack.clear()
+    kbdMode = 0
+    insertMode = false
+    lineFeedNewLine = false
+    appCursor = false
+    originMode = false
+    autoWrap = true
+    cursorBlinking = false
+    showCursor = true
+    mouseClick = false
+    mouseDrag = false
+    mouseMotion = false
+    focusInOut = false
+    utf8Mouse = false
+    sgrMouse = false
+    alternateScroll = false
+    urgencyHints = false
+    bracketedPaste = false
+    syncUpdate = false
+    appKeypad = false
+    cursorShape = 0
+    cursorStyleDefault = true
+    precedingChar = -1
+
+  private def identify(intermediate: Option[Char]): Unit =
+    intermediate match
+      case None => reply("\u001b[?6c")
+      case Some('>') => reply(s"\u001b[>0;${Grid.VersionNumber};1c")
+      case _ => ()
+
+  override def csiDispatch(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
+    if ignore || intermediates.length > 2 then ()
+    else
+      val ps = params.toVector
+      def arg(i: Int, default: Int): Int = if i < ps.length && ps(i)(0) != 0 then ps(i)(0) else default
+      val inter = new String(intermediates, StandardCharsets.ISO_8859_1)
+      (action, inter) match
+        case ('@', "") => insertBlank(arg(0, 1))
+        case ('A', "") => moveToAbsRow(cur.y - arg(0, 1))
+        case ('B', "") | ('e', "") => moveToAbsRow(cur.y + arg(0, 1))
+        case ('b', "") =>
+          if precedingChar >= 0 then
+            var k = arg(0, 1)
+            val c = precedingChar
+            while k > 0 do
+              input(c)
+              k -= 1
+        case ('C', "") | ('a', "") =>
+          cur.x = math.min(cur.x + arg(0, 1), cols - 1)
+          cur.wrapPending = false
+        case ('c', _) =>
+          if arg(0, 0) == 0 then identify(inter.headOption)
+        case ('D', "") =>
+          cur.x = math.max(cur.x - arg(0, 1), 0)
+          cur.wrapPending = false
+        case ('d', "") => goto(arg(0, 1) - 1, cur.x)
+        case ('E', "") =>
+          moveToAbsRow(cur.y + arg(0, 1))
+          cur.x = 0
+        case ('F', "") =>
+          moveToAbsRow(cur.y - arg(0, 1))
+          cur.x = 0
+        case ('G', "") | ('`', "") =>
+          cur.x = math.min(arg(0, 1) - 1, cols - 1)
+          cur.wrapPending = false
+        case ('g', "") =>
+          arg(0, 0) match
+            case 0 => tabs(cur.x) = false
+            case 3 => java.util.Arrays.fill(tabs, false)
+            case _ => ()
+        case ('H', "") | ('f', "") => goto(arg(0, 1) - 1, arg(1, 1) - 1)
+        case ('h', "") => ps.foreach(p => setMode(p(0), on = true))
+        case ('l', "") => ps.foreach(p => setMode(p(0), on = false))
+        case ('h', "?") => ps.foreach(p => setPrivateMode(p(0), on = true))
+        case ('l', "?") => ps.foreach(p => setPrivateMode(p(0), on = false))
+        case ('I', "") => forwardTabs(arg(0, 1))
+        case ('J', "") => clearScreenMode(arg(0, 0))
+        case ('K', "") => clearLineMode(arg(0, 0))
+        case ('L', "") => insertBlankLines(arg(0, 1))
+        case ('M', "") => deleteLines(arg(0, 1))
+        case ('m', "") => sgr(ps)
+        case ('n', "") =>
+          arg(0, 0) match
+            case 5 => reply("\u001b[0n")
+            case 6 => reply(s"\u001b[${cur.y + 1};${cur.x + 1}R")
+            case _ => ()
+        case ('P', "") => deleteChars(arg(0, 1))
+        case ('p', "$") => reportMode(arg(0, 0))
+        case ('p', "?$") => reportPrivateMode(arg(0, 0))
+        case ('q', " ") => setCursorStyle(arg(0, 0))
+        case ('r', "") =>
+          val top = arg(0, 1)
+          val bottom = if ps.length > 1 && ps(1)(0) != 0 then ps(1)(0) else rows
+          setScrollingRegion(top, bottom)
+        case ('S', "") => scrollUp(arg(0, 1))
+        case ('s', "") => scr.saved.copyFrom(cur)
+        case ('T', "") => scrollDown(arg(0, 1))
+        case ('t', "") =>
+          arg(0, 1) match
+            case 18 => reply(s"\u001b[8;$rows;${cols}t")
+            case 22 => pushTitle()
+            case 23 => popTitle()
+            case _ => () // alacritty が拒否する値(1-13, 15, 19-21, 24 など)は無視
+        case ('u', "?") => reply(s"\u001b[?${kbdStack.lastOption.getOrElse(0)}u")
+        case ('u', "=") =>
+          val mode = arg(0, 0) & 0x1f
+          kbdMode = arg(1, 1) match
+            case 3 => kbdMode & ~mode
+            case 2 => kbdMode | mode
+            case _ => mode
+        case ('u', ">") =>
+          if kbdStack.size >= 16 then kbdStack.remove(0)
+          kbdStack += (arg(0, 0) & 0x1f)
+          kbdMode = kbdStack.last
+        case ('u', "<") =>
+          val n = arg(0, 1)
+          kbdStack.dropRightInPlace(n)
+          kbdMode = kbdStack.lastOption.getOrElse(0)
+        case ('u', "") => cur.copyFrom(scr.saved)
+        case ('X', "") => eraseChars(arg(0, 1))
+        case ('Z', "") => backwardTabs(arg(0, 1))
+        case _ => ()
+
+  // ---- 編集
+
+  private def insertBlank(n0: Int): Unit =
+    val n = math.min(n0, cols - cur.x)
+    val b = scr.base(cur.y)
+    val dst = cur.x + n
+    var i = cols - 1
+    while i >= dst do
+      shiftCell(b + i - n, b + i)
+      i -= 1
+    var x = cur.x
+    while x < dst do
+      blankCell(b + x)
+      x += 1
+    scr.sanitizeRow(cur.y)
+
+  private def deleteChars(n0: Int): Unit =
+    val n = math.min(n0, cols - cur.x)
+    val b = scr.base(cur.y)
+    var i = cur.x
+    while i < cols - n do
+      shiftCell(b + i + n, b + i)
+      i += 1
+    while i < cols do
+      blankCell(b + i)
+      i += 1
+    scr.sanitizeRow(cur.y)
+
+  private def eraseChars(n: Int): Unit =
+    erase(cur.y, cur.x, math.min(cur.x + n, cols))
+
+  private def insertBlankLines(n0: Int): Unit =
+    if cur.y >= regTop && cur.y <= regBot then scr.scrollDown(cur.y, regBot, n0, cur.bg)
+
+  private def deleteLines(n0: Int): Unit =
+    if cur.y >= regTop && cur.y <= regBot then scr.scrollUp(cur.y, regBot, n0, cur.bg)
+
+  private def clearLineMode(mode: Int): Unit =
+    mode match
+      case 0 => if !cur.wrapPending then erase(cur.y, cur.x, cols)
+      case 1 => erase(cur.y, 0, cur.x + 1)
+      case 2 => erase(cur.y, 0, cols)
+      case _ => ()
+
+  private def clearScreenMode(mode: Int): Unit =
+    mode match
+      case 0 =>
+        erase(cur.y, cur.x, cols)
+        var y = cur.y + 1
+        while y < rows do
+          scr.clearRow(y, cur.bg)
+          y += 1
+      case 1 =>
+        var y = 0
+        while y < cur.y do
+          scr.clearRow(y, cur.bg)
+          y += 1
+        erase(cur.y, 0, math.min(cur.x + 1, cols))
+      case 2 =>
+        // xterm 方式: 画面を消すだけで履歴には積まない(alacritty は非空行を履歴へ送る点が異なる)
+        var y = 0
+        while y < rows do
+          scr.clearRow(y, cur.bg)
+          y += 1
+      case 3 => scr.clearHistory()
+      case _ => ()
+
+  private def setScrollingRegion(top: Int, bottom: Int): Unit =
+    val bottomClamped = math.min(bottom, rows)
+    if top < bottom && top < bottomClamped then
+      regTop = top - 1
+      regBot = bottomClamped - 1
+      goto(0, 0)
+
+  // ---- モード
+
+  private def setMode(mode: Int, on: Boolean): Unit =
+    mode match
+      case 4 => insertMode = on
+      case 20 => lineFeedNewLine = on
+      case _ => ()
+
+  private def setPrivateMode(mode: Int, on: Boolean): Unit =
+    mode match
+      case 1 => appCursor = on
+      case 3 =>
+        // DECCOLM: 桁数は変えず、リージョン解除 + 画面消去 + ホーム(alacritty の deccolm)
+        regTop = 0
+        regBot = rows - 1
+        var y = 0
+        while y < rows do
+          scr.clearRow(y, cur.bg)
+          y += 1
+        goto(0, 0)
+      case 6 =>
+        originMode = on
+        if on then goto(0, 0)
+      case 7 => autoWrap = on
+      case 12 => cursorBlinking = on
+      case 25 => showCursor = on
+      case 47 => if on then enterAlt(saveCursor = false) else leaveAlt(clear = false, restoreCursor = false)
+      case 1047 => if on then enterAlt(saveCursor = false) else leaveAlt(clear = true, restoreCursor = false)
+      case 1049 => if on then enterAlt(saveCursor = true) else leaveAlt(clear = false, restoreCursor = true)
+      case 1000 =>
+        mouseClick = on
+        if on then
+          mouseDrag = false
+          mouseMotion = false
+      case 1002 =>
+        mouseDrag = on
+        if on then
+          mouseClick = false
+          mouseMotion = false
+      case 1003 =>
+        mouseMotion = on
+        if on then
+          mouseClick = false
+          mouseDrag = false
+      case 1004 => focusInOut = on
+      case 1005 =>
+        utf8Mouse = on
+        if on then sgrMouse = false
+      case 1006 =>
+        sgrMouse = on
+        if on then utf8Mouse = false
+      case 1007 => alternateScroll = on
+      case 1042 => urgencyHints = on
+      case 2004 => bracketedPaste = on
+      case 2026 => syncUpdate = on
+      case _ => () // 未知のモードは無視(alacritty と同じ)
+
+  private def enterAlt(saveCursor: Boolean): Unit =
+    if !inAlt then
+      altScreen.cursor.copyFrom(primary.cursor)
+      if saveCursor then primary.saved.copyFrom(primary.cursor)
+      altScreen.clearScreen(altScreen.cursor.bg)
+      scr = altScreen
+      inAlt = true
+
+  private def leaveAlt(clear: Boolean, restoreCursor: Boolean): Unit =
+    if inAlt then
+      if clear then altScreen.clearScreen(altScreen.cursor.bg)
+      scr = primary
+      inAlt = false
+      if restoreCursor then primary.cursor.copyFrom(primary.saved)
+
+  private def modeState(on: Boolean): Int = if on then 1 else 2
+
+  private def reportMode(mode: Int): Unit =
+    val state = mode match
+      case 4 => modeState(insertMode)
+      case 20 => modeState(lineFeedNewLine)
+      case _ => 0
+    reply(s"\u001b[$mode;$state$$y")
+
+  private def reportPrivateMode(mode: Int): Unit =
+    val state = mode match
+      case 1 => modeState(appCursor)
+      case 6 => modeState(originMode)
+      case 7 => modeState(autoWrap)
+      case 12 => modeState(cursorBlinking)
+      case 25 => modeState(showCursor)
+      case 47 | 1047 | 1049 => modeState(inAlt)
+      case 1000 => modeState(mouseClick)
+      case 1002 => modeState(mouseDrag)
+      case 1003 => modeState(mouseMotion)
+      case 1004 => modeState(focusInOut)
+      case 1005 => modeState(utf8Mouse)
+      case 1006 => modeState(sgrMouse)
+      case 1007 => modeState(alternateScroll)
+      case 1042 => modeState(urgencyHints)
+      case 2004 => modeState(bracketedPaste)
+      case 2026 => 2 // alacritty と同じく常に Reset を返す(同期更新はパーサ側で扱う)
+      case _ => 0
+    reply(s"\u001b[?$mode;$state$$y")
+
+  private def setCursorStyle(id: Int): Unit =
+    id match
+      case 0 => cursorStyleDefault = true
+      case 1 | 2 | 3 | 4 | 5 | 6 =>
+        cursorStyleDefault = false
+        cursorShape = if id <= 2 then 0 else if id <= 4 then 1 else 2
+        cursorBlinking = id % 2 == 1
+      case _ => ()
+
+  private def pushTitle(): Unit =
+    if titleStack.size >= 4096 then titleStack.remove(0)
+    titleStack += title
+
+  private def popTitle(): Unit =
+    if titleStack.nonEmpty then title = titleStack.remove(titleStack.size - 1)
+
+  // ---- SGR
+
+  private def sgr(ps: Vector[Vector[Int]]): Unit =
+    var i = 0
+    while i < ps.length do
+      val p = ps(i)
+      i += 1
+      p.length match
+        case 1 =>
+          p(0) match
+            case 0 => cur.resetAttrs()
+            case 1 => cur.flags |= F.Bold
+            case 2 => cur.flags |= F.Dim
+            case 3 => cur.flags |= F.Italic
+            case 4 => setUnderline(F.Underline)
+            case 5 | 6 => cur.flags |= F.Blink
+            case 7 => cur.flags |= F.Inverse
+            case 8 => cur.flags |= F.Hidden
+            case 9 => cur.flags |= F.Strike
+            case 21 => cur.flags &= ~F.Bold // alacritty: 21 は CancelBold(二重下線ではない)
+            case 22 => cur.flags &= ~(F.Bold | F.Dim)
+            case 23 => cur.flags &= ~F.Italic
+            case 24 => cur.flags &= ~F.AllUnderlines
+            case 25 => cur.flags &= ~F.Blink
+            case 27 => cur.flags &= ~F.Inverse
+            case 28 => cur.flags &= ~F.Hidden
+            case 29 => cur.flags &= ~F.Strike
+            case n if n >= 30 && n <= 37 => cur.fg = Color.indexed(n - 30)
+            case 39 => cur.fg = Color.Default
+            case n if n >= 40 && n <= 47 => cur.bg = Color.indexed(n - 40)
+            case 49 => cur.bg = Color.Default
+            case n if n >= 90 && n <= 97 => cur.fg = Color.indexed(n - 90 + 8)
+            case n if n >= 100 && n <= 107 => cur.bg = Color.indexed(n - 100 + 8)
+            case 59 => cur.ul = Color.Default
+            case 38 | 48 | 58 =>
+              // `;` 区切り: 後続のパラメータ(各グループの先頭値)から色を読む。失敗しても読んだ分は消費する
+              val (color, used) = parseSemicolonColor(ps, i)
+              i += used
+              color.foreach(c => applyColor(p(0), c))
+            case _ => ()
+        case _ =>
+          p(0) match
+            case 4 =>
+              p(1) match
+                case 0 => cur.flags &= ~F.AllUnderlines
+                case 2 => setUnderline(F.DoubleUnderline)
+                case 3 => setUnderline(F.Undercurl)
+                case 4 => setUnderline(F.DottedUnderline)
+                case 5 => setUnderline(F.DashedUnderline)
+                case _ => setUnderline(F.Underline)
+            case 38 | 48 | 58 => parseColonColor(p.drop(1)).foreach(c => applyColor(p(0), c))
+            case _ => ()
+
+  private def setUnderline(flag: Int): Unit =
+    cur.flags = (cur.flags & ~F.AllUnderlines) | flag
+
+  private def applyColor(code: Int, c: Int): Unit =
+    code match
+      case 38 => cur.fg = c
+      case 48 => cur.bg = c
+      case _ => cur.ul = c
+
+  /** `38;5;n` / `38;2;r;g;b`。戻り値は (色, 消費したグループ数)。 */
+  private def parseSemicolonColor(ps: Vector[Vector[Int]], from: Int): (Option[Int], Int) =
+    var pos = from
+    def next(): Option[Int] =
+      if pos < ps.length then
+        val v = ps(pos)(0)
+        pos += 1
+        Some(v)
+      else None
+    def byte(): Option[Int] = next().filter(v => v >= 0 && v <= 255)
+    val color: Option[Int] = next() match
+      case Some(2) =>
+        for r <- byte(); g <- byte(); b <- byte() yield Color.rgb(r, g, b)
+      case Some(5) =>
+        for n <- byte() yield Color.indexed(n)
+      case _ => None
+    (color, pos - from)
+
+  /** `38:5:n` / `38:2:r:g:b` / `38:2::r:g:b`(色空間 id 付き)。引数は先頭の 38 を除いたサブパラメータ列。 */
+  private def parseColonColor(rest: Vector[Int]): Option[Int] =
+    if rest.isEmpty then None
+    else
+      val rgbStart = if rest.length > 4 then 2 else 1
+      val seq = rest.head +: rest.drop(rgbStart)
+      def byte(i: Int): Option[Int] = if i < seq.length && seq(i) >= 0 && seq(i) <= 255 then Some(seq(i)) else None
+      seq(0) match
+        case 2 => for r <- byte(1); g <- byte(2); b <- byte(3) yield Color.rgb(r, g, b)
+        case 5 => for n <- byte(1) yield Color.indexed(n)
+        case _ => None
+
+  // ---- OSC
+
+  private def str(b: Array[Byte]): String = new String(b, StandardCharsets.UTF_8)
+
+  override def oscDispatch(params: Array[Array[Byte]], bellTerminated: Boolean): Unit =
+    if params.isEmpty || params(0).isEmpty then ()
+    else
+      val terminator = if bellTerminated then "\u0007" else "\u001b\\"
+      val code = str(params(0))
+      code match
+        case "0" | "2" =>
+          if params.length >= 2 then title = Some(params.drop(1).map(str).mkString(";").trim)
+        case "4" =>
+          if params.length > 1 && params.length % 2 == 1 then
+            var k = 1
+            while k + 1 < params.length do
+              Grid.parseNumber(str(params(k))).foreach { index =>
+                val spec = str(params(k + 1))
+                Grid.xparseColor(spec) match
+                  case Some(rgb) => paletteOverride(index) = rgb
+                  case None => if spec == "?" then colorReply(s"4;$index", paletteColor(index), terminator)
+              }
+              k += 2
+        case "7" =>
+          if params.length >= 2 then
+            val url = str(params(1))
+            if url.isEmpty then cwd = None
+            else if url.startsWith("file:") then cwd = Some(url)
+        case "8" =>
+          if params.length > 2 then
+            val uri = params.drop(2).map(str).mkString(";")
+            if uri.isEmpty then cur.link = 0
+            else
+              val id = str(params(1)).split(':').collectFirst { case kv if kv.startsWith("id=") => kv.drop(3) }
+              cur.link = registerLink(id, uri)
+        case "10" | "11" | "12" =>
+          if params.length >= 2 then
+            var dyn = code.toInt
+            var k = 1
+            var stop = false
+            while k < params.length && !stop do
+              val which = dyn - 10
+              if which > 2 then stop = true
+              else
+                val spec = str(params(k))
+                Grid.xparseColor(spec) match
+                  case Some(rgb) => dynOverride(which) = rgb
+                  case None => if spec == "?" then colorReply(dyn.toString, dynamicColor(which), terminator)
+                dyn += 1
+                k += 1
+        case "50" =>
+          if params.length >= 2 then
+            val a = str(params(1))
+            if a.startsWith("CursorShape=") && a.length >= 13 then
+              a.charAt(12) match
+                case '0' => setShape(0)
+                case '1' => setShape(2) // OSC 50 の 1 は Beam
+                case '2' => setShape(1) // 2 は Underline
+                case _ => ()
+        case "52" =>
+          if params.length >= 3 then
+            val clip = if params(1).isEmpty then 'c' else params(1)(0).toChar
+            val data = str(params(2))
+            if data == "?" then
+              clipboardLoadRequests += 1
+              lastClipboardLoad = Some(clip)
+            else clipboardStore = Some((clip, data))
+        case "104" =>
+          if params.length == 1 || params(1).isEmpty then java.util.Arrays.fill(paletteOverride, -1)
+          else params.drop(1).foreach(p => Grid.parseNumber(str(p)).foreach(i => paletteOverride(i) = -1))
+        case "110" => dynOverride(0) = -1
+        case "111" => dynOverride(1) = -1
+        case "112" => dynOverride(2) = -1
+        case _ => () // OSC 1(アイコン名)など alacritty が拒否/未対応のものは無視
+
+  private def setShape(s: Int): Unit =
+    cursorShape = s
+    cursorStyleDefault = false
+
+  private def registerLink(id: Option[String], uri: String): Int =
+    val key = (id, uri)
+    val existing = links.indexOf(key)
+    if existing >= 0 then existing + 1
+    else
+      links += key
+      links.size
+
+  private def colorReply(prefix: String, rgb: Int, terminator: String): Unit =
+    val r = (rgb >> 16) & 0xff
+    val g = (rgb >> 8) & 0xff
+    val b = rgb & 0xff
+    reply(f"\u001b]$prefix;rgb:$r%02x$r%02x/$g%02x$g%02x/$b%02x$b%02x$terminator")
+
+  // ---- DCS(= s など): hook/unhook は記録のみ
+
+  var dcsHookCount = 0
+  var dcsUnhookCount = 0
+  var lastDcs: Option[(String, Char)] = None
+
+  override def hook(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
+    dcsHookCount += 1
+    lastDcs = Some((new String(intermediates, StandardCharsets.ISO_8859_1), action))
+
+  override def unhook(): Unit = dcsUnhookCount += 1
+
+object Grid:
+  /** スクロールバックの既定上限(行)。 */
+  final val DefaultScrollback = 10000
+
+  /** Secondary DA の version(alacritty 0.17.0 → 1700 相当)。 */
+  final val VersionNumber = 1700
+
+  /** DEC 特殊文字(罫線)への変換(alacritty の StandardCharset::SpecialCharacterAndLineDrawing)。 */
+  def decGraphics(cp: Int): Int =
+    cp match
+      case 0x5f => ' '
+      case 0x60 => 0x25c6
+      case 0x61 => 0x2592
+      case 0x62 => 0x2409
+      case 0x63 => 0x240c
+      case 0x64 => 0x240d
+      case 0x65 => 0x240a
+      case 0x66 => 0xb0
+      case 0x67 => 0xb1
+      case 0x68 => 0x2424
+      case 0x69 => 0x240b
+      case 0x6a => 0x2518
+      case 0x6b => 0x2510
+      case 0x6c => 0x250c
+      case 0x6d => 0x2514
+      case 0x6e => 0x253c
+      case 0x6f => 0x23ba
+      case 0x70 => 0x23bb
+      case 0x71 => 0x2500
+      case 0x72 => 0x23bc
+      case 0x73 => 0x23bd
+      case 0x74 => 0x251c
+      case 0x75 => 0x2524
+      case 0x76 => 0x2534
+      case 0x77 => 0x252c
+      case 0x78 => 0x2502
+      case 0x79 => 0x2264
+      case 0x7a => 0x2265
+      case 0x7b => 0x3c0
+      case 0x7c => 0x2260
+      case 0x7d => 0xa3
+      case 0x7e => 0xb7
+      case _ => cp
+
+  private val ansi16: Array[Int] = Array(
+    0x181818, 0xac4242, 0x90a959, 0xf4bf75, 0x6a9fb5, 0xaa759f, 0x75b5aa, 0xd8d8d8,
+    0x6b6b6b, 0xc55555, 0xaac474, 0xfeca88, 0x82b8c8, 0xc28cb8, 0x93d3c3, 0xf8f8f8,
+  )
+  private val cube = Array(0, 95, 135, 175, 215, 255)
+
+  /** alacritty の既定パレット(0-15)+ xterm の 6x6x6 キューブ + グレースケール。 */
+  def defaultPalette(i: Int): Int =
+    if i < 16 then ansi16(i)
+    else if i < 232 then
+      val n = i - 16
+      (cube(n / 36) << 16) | (cube((n / 6) % 6) << 8) | cube(n % 6)
+    else
+      val v = 8 + (i - 232) * 10
+      (v << 16) | (v << 8) | v
+
+  /** 動的カラーの既定: 0 = 前景、1 = 背景、2 = カーソル。 */
+  def defaultDynamic(which: Int): Int =
+    which match
+      case 1 => 0x181818
+      case _ => 0xd8d8d8
+
+  /** 0-255 の十進数。それ以外は None(alacritty の parse_number)。 */
+  def parseNumber(s: String): Option[Int] =
+    if s.isEmpty || s.length > 3 || !s.forall(c => c >= '0' && c <= '9') then None
+    else Some(s.toInt).filter(_ <= 255)
+
+  private def hexValue(s: String): Option[Int] =
+    if s.isEmpty || !s.forall(c => Character.digit(c, 16) >= 0) then None
+    else Some(Integer.parseInt(s, 16))
+
+  /** `#rgb` / `#rrggbb` / `rgb:r/g/b`(各 1-4 桁)。alacritty の xparse_color。 */
+  def xparseColor(s: String): Option[Int] =
+    if s.startsWith("#") then
+      val body = s.drop(1)
+      val n = body.length / 3
+      def part(slice: String): Option[Int] =
+        hexValue(slice).map(v => ((v << 4) >> (4 * math.max(slice.length - 1, 0))) & 0xff)
+      for r <- part(body.substring(0, n)); g <- part(body.substring(n, 2 * n)); b <- part(body.substring(2 * n))
+      yield (r << 16) | (g << 8) | b
+    else if s.startsWith("rgb:") then
+      val parts = s.drop(4).split("/", -1)
+      def scale(p: String): Option[Int] =
+        if p.length > 4 then None
+        else hexValue(p).map(v => 255 * v / ((1 << (4 * p.length)) - 1))
+      if parts.length != 3 then None
+      else for r <- scale(parts(0)); g <- scale(parts(1)); b <- scale(parts(2)) yield (r << 16) | (g << 8) | b
+    else None
