@@ -1,6 +1,6 @@
 package fluorite.render
 
-import fluorite.core.{CellFlags as F, Color, Grid}
+import fluorite.core.{CellBackground, CellColor, CellFlags as F, CellForeground, Color, Grid, Rgb, SelRange, Selection}
 
 /**
  * OpenGL 3.3 core レンダラ。Grid を走査して、変わった行(Damage)だけを内部の FBO に描き直し、
@@ -12,8 +12,8 @@ import fluorite.core.{CellFlags as F, Color, Grid}
  */
 final class Renderer(
     val font: Font,
-    val width: Int,
-    val height: Int,
+    initWidth: Int,
+    initHeight: Int,
     atlasTextureSize: Int = 1024,
     atlasMaxSlots: Int = Int.MaxValue,
     val padX: Int = 0,
@@ -22,7 +22,17 @@ final class Renderer(
     val cursorThickness: Option[Double] = None,
     /** 太字の標準 8 色を明るい色で描く(alacritty の draw_bold_text_with_bright_colors)。 */
     val boldBright: Boolean = false,
+    /** 選択範囲の文字色・背景色(alacritty の colors.selection)。既定は前景と背景を入れ替える。 */
+    val selectionText: CellColor = CellBackground,
+    val selectionBackground: CellColor = CellForeground,
 ):
+  private var widthV = initWidth
+  private var heightV = initHeight
+
+  /** FBO の大きさ(ピクセル)。`resize` で変わる。 */
+  def width: Int = widthV
+  def height: Int = heightV
+
   private val cw = font.cellWidth
   private val ch = font.cellHeight
 
@@ -43,6 +53,29 @@ final class Renderer(
 
   private var damage: Damage = null
   private var needFull = true
+
+  // 選択範囲(M6)。変わった時に、前後の範囲の行を描き直す
+  private var selection: Selection = null
+  private var curSel: Option[SelRange] = None
+  private var prevSel: Option[SelRange] = None
+
+  /** 描画する選択範囲を設定する(null で無し)。範囲の変化は次の render で反映される。 */
+  def setSelection(s: Selection): Unit = selection = s
+
+  /** FBO を新しい大きさに作り直して全面を描き直させる(ウィンドウのリサイズ)。 */
+  def resize(newW: Int, newH: Int): Unit =
+    require(newW > 0 && newH > 0)
+    if newW != widthV || newH != heightV then
+      widthV = newW
+      heightV = newH
+      Gl.bindTexture(Gl.GL_TEXTURE_2D, fboTex)
+      Gl.texImage2D(Gl.GL_TEXTURE_2D, Gl.GL_RGBA8, newW, newH, Gl.GL_RGBA, Gl.GL_UNSIGNED_BYTE, null)
+      Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
+      if Gl.checkFramebufferStatus(Gl.GL_FRAMEBUFFER) != Gl.GL_FRAMEBUFFER_COMPLETE then
+        throw new IllegalStateException("framebuffer incomplete after resize")
+      damage = null
+      needFull = true
+      Gl.check("Renderer.resize")
 
   /** 統計(テスト用)。 */
   var framesDrawn = 0
@@ -102,7 +135,20 @@ final class Renderer(
     if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
-    val n = damage.update(grid)
+    damage.update(grid): Unit
+    curSel = if selection == null then None else selection.range(grid)
+    if curSel != prevSel then
+      for r <- Seq(curSel, prevSel).flatten do
+        var yy = math.max(r.y0, 0)
+        while yy <= math.min(r.y1, grid.rows - 1) do
+          damage.dirty(yy) = true
+          yy += 1
+      prevSel = curSel
+    var n = 0
+    var cy = 0
+    while cy < grid.rows do
+      if damage.dirty(cy) then n += 1
+      cy += 1
     // 全行が dirty(パレット変更など)なら、行の外の余白も含めて全面クリアする
     val full = needFull || n == grid.rows
     lastDirtyRows = if full then grid.rows else n
@@ -173,6 +219,17 @@ final class Renderer(
         fg = bg
         bg = t
       if (flags & F.Dim) != 0 then fg = dim(fg)
+      if curSel.exists(r => Selection.contains(r, x, y)) then
+        val cf = fg
+        val cb = bg
+        fg = selectionText match
+          case CellBackground => cb
+          case CellForeground => cf
+          case Rgb(v) => v
+        bg = selectionBackground match
+          case CellForeground => cf
+          case CellBackground => cb
+          case Rgb(v) => v
       if block then
         // ブロックカーソル: 背景をカーソル色(既定は文字色)、文字は元の背景色
         val textColor = fg

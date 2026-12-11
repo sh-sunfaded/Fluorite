@@ -34,6 +34,9 @@ object Posix:
   def open(path: CString, flags: CInt, args: CVarArg*): CInt = extern
   def dup2(oldfd: CInt, newfd: CInt): CInt = extern
   def ioctl(fd: CInt, request: CUnsignedLongInt, args: CVarArg*): CInt = extern
+  /** ioctl の第 3 引数がポインタのとき用(可変長引数を介さず、同じ C 関数を固定引数として呼ぶ)。 */
+  @name("ioctl")
+  def ioctlPtr(fd: CInt, request: CUnsignedLongInt, arg: Ptr[Byte]): CInt = extern
   def poll(fds: Ptr[PollFd], nfds: CUnsignedLongInt, timeout: CInt): CInt = extern
 
   // termios(構造体は不透明バッファとして扱う。Linux の sizeof(struct termios) = 60)

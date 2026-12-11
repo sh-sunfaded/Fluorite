@@ -42,12 +42,13 @@ object PtyC:
     if Posix.ptsname_r(master, buf, 256.toUSize) != 0 then "" else fromCString(buf)
 
   def setWinsize(fd: Int, cols: Int, rows: Int): Int =
-    val ws = stackalloc[Winsize]()
-    ws._1 = rows.toUShort
-    ws._2 = cols.toUShort
-    ws._3 = 0.toUShort
-    ws._4 = 0.toUShort
-    Posix.ioctl(fd, TIOCSWINSZ.toUSize, ws)
+    // winsize は 4 つの unsigned short(ws_row, ws_col, ws_xpixel, ws_ypixel)。可変長引数にはバッファのポインタをそのまま渡す
+    val ws = stackalloc[CUnsignedShort](4)
+    ws(0) = rows.toUShort
+    ws(1) = cols.toUShort
+    ws(2) = 0.toUShort
+    ws(3) = 0.toUShort
+    Posix.ioctlPtr(fd, TIOCSWINSZ.toUSize, ws.asInstanceOf[Ptr[Byte]])
 
   /**
    * slave 側でプログラムを起動する(fork + setsid + TIOCSCTTY + dup2 + execve)。

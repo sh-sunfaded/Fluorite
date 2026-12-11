@@ -55,14 +55,15 @@ object Main:
                 System.err.println(s"fluorite: warning: $e (using defaults)")
                 Right(Config())
 
-  /** M2 → M3 → M4 → M5 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M4 → M5 → M6 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
     val m4 = RenderSelfTest.run(println)
     val m5 = ConfigSelfTest.run(println)
+    val m6 = InputSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 && m5 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 && m6 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =
