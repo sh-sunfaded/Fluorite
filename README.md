@@ -10,7 +10,7 @@ v0.1.0 は alacritty 0.17.0 との機能パリティを目標にした最初の�
 - **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅
 - **設定**: alacritty.toml 互換(自前の TOML パーサ。import、`[env]`、colors、font、window、cursor、selection、keyboard/mouse bindings、hints)。`--config-file` で明示も可
 - **入力**: alacritty 既定のキーバインド、vi モード、検索(自前の Pike VM 正規表現)、ヒント、選択(単語・行・ブロック・セマンティック)、クリップボード、OSC 8 リンクのクリックで開く、実行時のフォントサイズ変更(Ctrl+= / Ctrl+- / Ctrl+0)
-- **検証用**: `--selftest`(M2〜M9 + M1)、`--dump`(画面の決定論的なテキストダンプ)、`--bench`(パーサの処理量)、`tools/parity.mjs`(alacritty との比較ハーネス)
+- **検証用**: selftest ビルド(M2〜M9 + M1、`sbt selftest/nativeLink` で別バイナリ `fluorite-selftest`)、`--dump`(画面の決定論的なテキストダンプ)、`--bench`(パーサの処理量)、`tools/parity.mjs`(alacritty との比較ハーネス)
 
 ## 配布
 
@@ -87,12 +87,12 @@ PTY が出力を流し続けている間は、描画 + 転送の間隔を抑え�
 ## 動作確認
 
 ```bash
-./target/out/native*/scala-3.9.0/fluorite/fluorite-out --selftest   # M2(VT パーサ)+ M1(PTY)とも PASS なら exit 0
+./target/out/native*/scala-3.9.0/fluorite-selftest/fluorite-selftest   # nix develop path:. -c sbt selftest/nativeLink で作る。リリースの fluorite-out にはテストを入れない(`--selftest` は無効)。 M2(VT パーサ)+ M1(PTY)とも PASS なら exit 0
 ./target/out/native*/scala-3.9.0/fluorite/fluorite-out             # 通常モード: PTY 上のシェルを中継
 nix develop path:. -c node tools/check.mjs                           # 静易チェック: ALL OK
 ```
 
-`--selftest` は M2 → … → M8 → M9 → M1 の順に実行し、全部 PASS のときだけ exit 0 で終わる(どれかが落ちても残りは実行する)。
+selftest ビルドは M2 → … → M8 → M9 → M1 の順に実行し、全部 PASS のときだけ exit 0 で終わる(どれかが落ちても残りは実行する)。
 
 - M2: VT パーサのゴールデンテスト。vte 0.15 のテストスイートからの移植、alacritty のエスケープ一覧
   (https://alacritty.org/misc-alacritty-escapes.html)の全エントリの照合、状態遷移の追加ケース。
@@ -106,7 +106,7 @@ nix develop path:. -c node tools/check.mjs                           # 静易チ
 - `fluorite.c` — @extern の C ブリッジ層(posix/termios、GL、GLFW、FreeType、fontconfig)。unsafe はここに閉じ込める
 - `fluorite.core` — VT パーサ、グリッド、PTY、設定、入力解釈(純 Scala)
   - `Vt.scala` — VT パーサ(vte 0.15 相当の状態機械)と、パース結果を受け取る `TermHandler`(M3 で Grid が実装)
-  - `VtSelfTest.scala` — M2 のゴールデンテスト(`--selftest` から実行)
+  - `VtSelfTest.scala` — M2 のゴールデンテスト(selftest ビルドで実行)
 - `fluorite.render` — GL レンダラ、グリフアトラス、シェーダ
 - `fluorite.app` — ウィンドウ管理、イベントループ、CLI
 

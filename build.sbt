@@ -21,6 +21,20 @@ val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
 val cppStamp = (file("c") ** "*").get().filter(_.isFile).sortBy(_.getPath).map(f => f.getPath + f.length + f.lastModified).mkString.hashCode
 
+// リリースと selftest ビルドで共通の Scala Native 設定
+def fluoriteNative(baseName: String): scala.scalanative.build.NativeConfig => scala.scalanative.build.NativeConfig = { c =>
+      // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
+      // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
+      // M4: GLFW / EGL / GL / FreeType / fontconfig。lib の場所は devShell の LIBRARY_PATH で通る
+      // M10: release-fast(LLVM 最適化あり、LTO なし)。debug より 3〜8 倍速い(逐次report の M10 を参照)
+      // M12: GC の既定値をビルドに埋め込む(環境変数 GC_INITIAL_HEAP_SIZE / GC_MAXIMUM_HEAP_SIZE があればそちらが優先)
+      c.withGC(GC.boehm)
+       .withGarbageCollectorConfig(_.withInitialHeapSize(MemorySize.mb(128)).withMaxHeapSize(MemorySize.gb(1)))
+       .withMode(scala.scalanative.build.Mode.releaseFast)
+       .withBaseName(baseName)
+       .withLinkingOptions(c.linkingOptions ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", "-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
+}
+
 lazy val root = (project in file("."))
   .enablePlugins(ScalaNativePlugin)
   .settings(
@@ -42,16 +56,18 @@ lazy val root = (project in file("."))
       }
     },
     Compile / nativeLink := (Compile / nativeLink).dependsOn(cppObjects).value,
-    nativeConfig ~= { c =>
-      // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
-      // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
-      // M4: GLFW / EGL / GL / FreeType / fontconfig。lib の場所は devShell の LIBRARY_PATH で通る
-      // M10: release-fast(LLVM 最適化あり、LTO なし)。debug より 3〜8 倍速い(逐次report の M10 を参照)
-      // M12: GC の既定値をビルドに埋め込む(環境変数 GC_INITIAL_HEAP_SIZE / GC_MAXIMUM_HEAP_SIZE があればそちらが優先)
-      c.withGC(GC.boehm)
-       .withGarbageCollectorConfig(_.withInitialHeapSize(MemorySize.mb(128)).withMaxHeapSize(MemorySize.gb(1)))
-       .withMode(scala.scalanative.build.Mode.releaseFast)
-       .withBaseName("fluorite-out")
-       .withLinkingOptions(c.linkingOptions ++ Seq("-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig") ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
-    },
+    nativeConfig ~= fluoriteNative("fluorite-out"),
+  )
+
+// M15: テスト(src/selftest)はリリースバイナリに入れない。`sbt selftest/nativeLink` で別バイナリ(fluorite-selftest)を作る。
+//   起動は引数なし: target/selftest/.../fluorite-selftest(m11-verify.sh が探す)
+lazy val selftest = (project in file("selftest-build"))
+  .enablePlugins(ScalaNativePlugin)
+  .dependsOn(root)
+  .settings(
+    name := "fluorite-selftest",
+    Compile / unmanagedSourceDirectories := Seq((ThisBuild / baseDirectory).value / "src" / "selftest" / "scala"),
+    Compile / mainClass := Some("fluorite.app.SelfTestMain"),
+    Compile / nativeLink := (Compile / nativeLink).dependsOn(root / cppObjects).value,
+    nativeConfig ~= fluoriteNative("fluorite-selftest"),
   )

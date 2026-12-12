@@ -81,7 +81,7 @@ function stripCommentsAndStrings(src) {
 
 for (const f of walk(join(root, "src"))) {
   const src = readFileSync(f, "utf8");
-  const rel = relative(join(root, "src/main/scala"), f);
+  const rel = relative(join(root, f.startsWith(join(root, "src/selftest")) ? "src/selftest/scala" : "src/main/scala"), f);
   if (!src.endsWith("\n")) fail(rel + ": no trailing newline");
   // package 宣言とパスの一致
   const m = src.match(/^package\s+([\w.]+)/m);
