@@ -119,9 +119,8 @@ object ParitySelfTest:
       yes("alt", d.contains("screen: alt"))
       yes("region", d.contains("region=1..3"))
     }
-    test("dump: sixel images are counted") {
-      val d = dump(s"${E}Pq#1;2;100;0;0~$E\\")
-      yes("images", d.contains("images: live=1 placed=1"))
+    test("dump: the bell count is included") {
+      yes("bell", dump("a\u0007\u0007").contains("bell=2"))
     }
     test("dump: wide characters take one entry per character in the text") {
       yes("wide", dump("日本語", 10, 2).contains("s000 | 日本語"))

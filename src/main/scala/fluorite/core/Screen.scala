@@ -23,7 +23,7 @@ object CellFlags:
   /** 行末に全角文字が収まらず折り返した時に、行末へ置く穴埋めセル。 */
   final val LeadingSpacer = 0x4000
   /**
-   * 内部用: セルが Screen の副表(CellExtra: 下線色・リンク・画像タイル・幅 0 の文字)を持っている。
+   * 内部用: セルが Screen の副表(CellExtra: 下線色・リンク・幅 0 の文字)を持っている。
    * Grid の外(cellAt の Cell など)には出さない。
    */
   final val Extra = 0x8000
@@ -91,7 +91,7 @@ final class Cursor:
  * これらを持つセルだけ fl の Extra ビットを立てて Screen の副表に入れる(alacritty の CellExtra と同じ考え方)。
  * 不変なので、セルのコピーでは同じオブジェクトを共有してよい。
  */
-final class CellExtra(val ul: Int, val link: Int, val img: Int, val zw: String)
+final class CellExtra(val ul: Int, val link: Int, val zw: String)
 
 /**
  * 1 画面分のセル格納(リングバッファ)。画面 rows 行 + スクロールバック maxHistory 行を 1 本のリングで持つ。
@@ -108,7 +108,6 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /**
    * 副表: セルの位置 → CellExtra。fl に Extra ビットがあるセルだけが意味を持つ(ビットの無いセルの古い項目は無視する。
    * 消去のたびに表を掃除しないための約束)。下線色(ul)、OSC 8 のリンク id(link)、
-   * sixel 画像のタイル(img: 上位 11 ビットが画像 id、次の 10 ビットが列、下位 10 ビットが行。M8)、
    * 幅 0 の文字(zw: 結合文字など。alacritty の Cell の zerowidth)。
    */
   private val extras = new java.util.HashMap[Integer, CellExtra]()
@@ -116,26 +115,21 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def extraAt(i: Int): CellExtra = if (fl(i) & CellFlags.Extra) == 0 then null else extras.get(i)
   def ulAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.ul }
   def linkAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.link }
-  def imgAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.img }
   def zwAt(i: Int): String = { val e = extraAt(i); if e == null then null else e.zw }
 
   /** セル i の副表を置き換える(すべて空なら Extra ビットを下ろす)。fl の他のビットは変えない。 */
-  def setExtra(i: Int, ul: Int, link: Int, img: Int, zw: String): Unit =
-    if ul == 0 && link == 0 && img == 0 && zw == null then
+  def setExtra(i: Int, ul: Int, link: Int, zw: String): Unit =
+    if ul == 0 && link == 0 && zw == null then
       if (fl(i) & CellFlags.Extra) != 0 then
         fl(i) &= ~CellFlags.Extra
         extras.remove(i)
     else
       fl(i) |= CellFlags.Extra
-      extras.put(i, new CellExtra(ul, link, img, zw))
-
-  def setImg(i: Int, v: Int): Unit =
-    val e = extraAt(i)
-    if e == null then setExtra(i, 0, 0, v, null) else setExtra(i, e.ul, e.link, v, e.zw)
+      extras.put(i, new CellExtra(ul, link, zw))
 
   def setZw(i: Int, z: String): Unit =
     val e = extraAt(i)
-    if e == null then setExtra(i, 0, 0, 0, z) else setExtra(i, e.ul, e.link, e.img, z)
+    if e == null then setExtra(i, 0, 0, z) else setExtra(i, e.ul, e.link, z)
 
   /** fl(dst) を fl(src) からコピーした後に呼ぶ: 副表も dst へ写す(Extra ビットは fl と一緒に写っている)。 */
   def copyExtra(src: Int, dst: Int): Unit =

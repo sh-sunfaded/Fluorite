@@ -13,7 +13,6 @@ final class Damage(val cols: Int, val rows: Int):
   private val pBg = new Array[Int](n)
   private val pFl = new Array[Int](n)
   private val pUl = new Array[Int](n)
-  private val pImg = new Array[Int](n)
   private val pZw = Array.fill[String](n)("")
   private var valid = false
 
@@ -42,10 +41,8 @@ final class Damage(val cols: Int, val rows: Int):
       while x < cols do
         val c = grid.viewCellAt(x, y)
         val i = y * cols + x
-        val im = grid.viewImageAt(x, y)
-        if c.cp != pCp(i) || (c.zw ne pZw(i)) && c.zw != pZw(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) || im != pImg(i) then
+        if c.cp != pCp(i) || (c.zw ne pZw(i)) && c.zw != pZw(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) then
           d = true
-          pImg(i) = im
           pCp(i) = c.cp
           pZw(i) = c.zw
           pFg(i) = c.fg

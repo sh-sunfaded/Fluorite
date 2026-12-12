@@ -183,7 +183,7 @@ object Reflow:
         var k = 0
         while k < newCols do
           if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zw(o + k) != null then
-            s.setExtra(d + k, out.ul(o + k), out.link(o + k), 0, out.zw(o + k))
+            s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zw(o + k))
           k += 1
         s.wrapped(s.lineIdx(yy)) = wrappedOut(srcRow) && yy < newRows - 1
       r += 1

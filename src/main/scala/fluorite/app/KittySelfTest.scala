@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets.{ISO_8859_1, UTF_8}
 import scala.collection.mutable.ArrayBuffer
 
 /**
- * M8 のテスト(`--selftest` から実行): sixel デコーダと画像のセル配置、同期出力(DEC 2026)、kitty keyboard protocol。
+ * M8 のテスト(`--selftest` から実行): DCS の記録、同期出力(DEC 2026)、kitty keyboard protocol。
  * 描画と同期の保留はオフスクリーン GL で readPixels して確かめる。
  */
 object KittySelfTest:
@@ -32,46 +32,12 @@ object KittySelfTest:
 
   private def show(s: String): String = s.replace(E, "\\e")
 
-  // ------------------------------------------------------------------ sixel の道具
-
-  private val Red = 0xffff0000
-  private val Green = 0xff00ff00
-  private val Blue = 0xff0000ff
-
-  private def decode(body: String, maxW: Int = 4096, maxH: Int = 4096, bg: Int = 0x112233, transparent: Boolean = true): Either[String, SixelImage] =
-    val d = new SixelDecoder(maxW, maxH, bg, transparent)
-    body.getBytes(ISO_8859_1).foreach(b => d.put(b & 0xff))
-    d.finish()
-
-  private def img(body: String, maxW: Int = 4096, maxH: Int = 4096, bg: Int = 0x112233, transparent: Boolean = true): SixelImage =
-    decode(body, maxW, maxH, bg, transparent) match
-      case Right(i) => i
-      case Left(e) => throw new Fail(s"sixel did not decode: $e")
-
-  private def err(body: String, maxW: Int = 4096, maxH: Int = 4096): String =
-    decode(body, maxW, maxH) match
-      case Left(e) => e
-      case Right(i) => throw new Fail(s"sixel should not decode but gave ${i.width}x${i.height}")
-
-  private def dcs(body: String, params: String = ""): String = s"${E}P${params}q$body$E\\"
-
   private def gridWith(cols: Int, rows: Int, text: String = "", sb: Int = 100): Grid =
     val g = new Grid(cols, rows, sb)
     if text.nonEmpty then feed(g, text)
     g
 
   private def feed(g: Grid, text: String): Unit = new VtParser(g).advance(text.getBytes(ISO_8859_1))
-
-  /** セルのタイル参照: (画像 id, 列, 行)。画像なしは (0,0,0)。 */
-  private def tile(g: Grid, x: Int, y: Int): (Int, Int, Int) =
-    val v = g.imageAt(x, y)
-    (Grid.tileId(v), Grid.tileX(v), Grid.tileY(v))
-
-  private def hasImage(g: Grid, x: Int, y: Int): Boolean = g.imageAt(x, y) != 0
-
-  /** w x h(h は 6 の倍数)の単色画像の sixel 本体。 */
-  private def solid(w: Int, h: Int, r: Int = 100, g: Int = 0, b: Int = 0): String =
-    s"#1;2;$r;$g;$b" + (0 until h / 6).map(_ => s"!$w~").mkString("-")
 
   // ------------------------------------------------------------------ kitty の道具
 
@@ -103,341 +69,24 @@ object KittySelfTest:
 
   private def define(): Unit =
     if tests.isEmpty then
-      sixelDecoderTests()
-      sixelGridTests()
+      dcsTests()
       syncModeTests()
       kittyEncodeTests()
       kittyStateTests()
       glTests()
 
-  // ---- sixel デコーダ
+  // ---- DCS(alacritty と同じく記録して無視する)
 
-  private def sixelDecoderTests(): Unit =
-    test("sixel: the smallest image, one color and one dot (1x6, top row set)") {
-      val i = img("#0;2;100;0;0@")
-      eq("size", (i.width, i.height), (1, 6))
-      eq("dot", i.pixel(0, 0), Red)
-      eq("below is transparent", i.pixel(0, 1) >>> 24, 0)
-    }
-    test("sixel: the six bits of a data character are the six rows, low bit on top") {
-      val i = img("#0;2;100;0;0A") // 'A' = 0x41 → bit 1
-      eq("row 1", i.pixel(0, 1), Red)
-      eq("row 0", i.pixel(0, 0) >>> 24, 0)
-      val j = img("#0;2;100;0;0_") // '_' = 0x5f → bit 5
-      eq("row 5", j.pixel(0, 5), Red)
-      eq("row 4", j.pixel(0, 4) >>> 24, 0)
-      val k = img("#0;2;100;0;0~") // all six
-      eq("all rows", (0 until 6).map(k.pixel(0, _)).toSet, Set(Red))
-    }
-    test("sixel: color definitions are percentages of 255") {
-      eq("green", img("#1;2;0;100;0~").pixel(0, 0), Green)
-      eq("blue", img("#2;2;0;0;100~").pixel(0, 0), Blue)
-      eq("half", img("#3;2;50;0;0~").pixel(0, 0), 0xff800000)
-      eq("rounding", img("#4;2;1;1;1~").pixel(0, 0), 0xff030303)
-    }
-    test("sixel: a color can be selected again after it was defined, and the current color persists across data") {
-      val i = img("#1;2;100;0;0#2;2;0;0;100#1~~#2~")
-      eq("red twice", (i.pixel(0, 0), i.pixel(1, 0)), (Red, Red))
-      eq("then blue", i.pixel(2, 0), Blue)
-    }
-    test("sixel: the default palette is the VT340 colors (register 1 is blue-ish, 15 is light gray)") {
-      eq("1", img("#1~").pixel(0, 0), 0xff3333cc)
-      eq("15", img("#15~").pixel(0, 0), 0xffcccccc)
-      eq("0 is black", img("#0~").pixel(0, 0), 0xff000000)
-    }
-    test("sixel: HLS color definitions (hue 0 is blue, 120 red, 240 green)") {
-      eq("blue", img("#0;1;0;50;100~").pixel(0, 0), Blue)
-      eq("red", img("#0;1;120;50;100~").pixel(0, 0), Red)
-      eq("green", img("#0;1;240;50;100~").pixel(0, 0), Green)
-      eq("gray", img("#0;1;0;50;0~").pixel(0, 0), 0xff808080)
-    }
-    test("sixel: ! repeats the next data character") {
-      val i = img("#1;2;100;0;0!5~")
-      eq("width", i.width, 5)
-      eq("all set", (0 until 5).map(i.pixel(_, 3)).toSet, Set(Red))
-      eq("repeat applies once", img("#1;2;100;0;0!3~~").width, 4)
-      eq("without a count", img("#1;2;100;0;0!~").width, 1)
-      eq("large", img("#1;2;100;0;0!4000~").width, 4000)
-    }
-    test("sixel: $ returns to the left edge of the same band and overwrites with the new color") {
-      val i = img("#1;2;100;0;0!3~$#2;2;0;0;100!1~")
-      eq("overwritten", i.pixel(0, 0), Blue)
-      eq("kept", (i.pixel(1, 0), i.pixel(2, 0)), (Red, Red))
-      eq("size", (i.width, i.height), (3, 6))
-    }
-    test("sixel: $ lets a second pass fill other dots of the same band (two colors per band)") {
-      val i = img("#1;2;100;0;0@@$#2;2;0;0;100A")
-      eq("top red", i.pixel(0, 0), Red)
-      eq("second row blue", i.pixel(0, 1), Blue)
-    }
-    test("sixel: - starts the next band six rows lower") {
-      val i = img("#1;2;100;0;0~-#2;2;0;100;0~")
-      eq("size", (i.width, i.height), (1, 12))
-      eq("first band", i.pixel(0, 5), Red)
-      eq("second band", i.pixel(0, 6), Green)
-    }
-    test("sixel: a trailing - does not add an empty band") {
-      eq("height", img("#1;2;100;0;0~-").height, 6)
-    }
-    test("sixel: raster attributes declare the size and the image is at least that big") {
-      val i = img("\"1;1;4;12#1;2;100;0;0@")
-      eq("size", (i.width, i.height), (4, 12))
-      eq("dot", i.pixel(0, 0), Red)
-      eq("outside is transparent", i.pixel(3, 11) >>> 24, 0)
-    }
-    test("sixel: a pixel aspect ratio of 2:1 doubles the height") {
-      val i = img("\"2;1;3;6#1;2;100;0;0~")
-      eq("height", i.height, 12)
-      eq("stretched", (i.pixel(0, 0), i.pixel(0, 1), i.pixel(0, 11)), (Red, Red, Red))
-    }
-    test("sixel: unpainted pixels are transparent or take the background color") {
-      val t = img("#1;2;100;0;0~?", transparent = true)
-      eq("transparent", t.pixel(1, 0) >>> 24, 0)
-      val o = img("#1;2;100;0;0~?", transparent = false, bg = 0x112233)
-      eq("opaque background", o.pixel(1, 0), 0xff112233)
-      eq("painted stays", o.pixel(0, 0), Red)
-    }
-    test("sixel: whitespace, newlines and unknown characters between commands are ignored") {
-      val i = img("#1;2;100;0;0 \n\r\t~ ~\u0001")
-      eq("width", i.width, 2)
-    }
-    test("sixel: bytes can arrive one at a time (the decoder keeps its state)") {
-      val body = "#1;2;100;0;0!3~-#2;2;0;0;100!3~"
-      eq("same", img(body).rgba.toVector, img(body).rgba.toVector)
-      val d = new SixelDecoder(100, 100, 0, true)
-      body.getBytes(ISO_8859_1).foreach(b => d.put(b & 0xff))
-      yes("ok", d.finish().isRight)
-    }
-    test("sixel errors: color registers above 255, color components above 100%, unknown color spaces, malformed definitions") {
-      yes("register", err("#256~").contains("out of range"))
-      yes("component", err("#1;2;101;0;0~").contains("over 100"))
-      yes("space", err("#1;3;1;2;3~").contains("unknown color space"))
-      yes("short", err("#1;2;1~").contains("malformed"))
-      yes("hls", err("#1;1;361;50;50~").contains("HLS"))
-      yes("empty", err("").contains("empty"))
-      yes("only a color", err("#1;2;1;1;1").contains("empty"))
-    }
-    test("sixel errors: an error stops the decoding (later data is ignored) and is reported once") {
-      val d = new SixelDecoder(100, 100, 0, true)
-      "#999~~~~".getBytes(ISO_8859_1).foreach(b => d.put(b & 0xff))
-      eq("error", d.error.isDefined, true)
-      yes("left", d.finish().isLeft)
-    }
-    test("sixel limits: too wide, too tall, and a declared raster size over the limit are rejected") {
-      yes("wide", err("#1~!20~", maxW = 16).contains("wider"))
-      yes("tall", err("#1~-~-~", maxH = 12).nonEmpty)
-      yes("declared", err("\"1;1;100;100#1~", maxW = 50, maxH = 50).contains("exceeds"))
-      eq("at the limit", img("#1;2;100;0;0!16~", maxW = 16).width, 16)
-      eq("height at the limit", img("#1~-~", maxH = 12).height, 12)
-    }
-    test("sixel limits: the aspect-stretched height counts against the limit") {
-      yes("stretched", err("\"3;1;1;12#1~-~", maxH = 30).contains("taller"))
-    }
-
-  // ---- sixel と Grid
-
-  private def sixelGridTests(): Unit =
-    test("sixel grid: DCS q places the image at the cursor, one tile per cell, and moves the cursor below it") {
-      val g = gridWith(20, 6)
-      feed(g, dcs(solid(10, 6)))
-      eq("placed", g.imagesPlaced, 1)
-      yes("tile at the origin", hasImage(g, 0, 0))
-      eq("tile coordinates", tile(g, 0, 0)._2 -> tile(g, 0, 0)._3, (0, 0))
-      eq("not elsewhere", (hasImage(g, 1, 0), hasImage(g, 0, 1)), (false, false))
-      eq("cursor below, at the left", (g.cursorX, g.cursorY), (0, 1))
-    }
-    test("sixel grid: an image bigger than a cell covers a grid of tiles (25x48 px at 10x20 = 3x3 cells)") {
-      val g = gridWith(20, 8)
-      feed(g, dcs(solid(25, 48)))
-      eq("columns", (0 to 3).map(x => hasImage(g, x, 0)), Seq(true, true, true, false))
-      eq("rows", (0 to 3).map(y => hasImage(g, 0, y)), Seq(true, true, true, false))
-      eq("tile (2,0)", (tile(g, 2, 0)._2, tile(g, 2, 0)._3), (2, 0))
-      eq("tile (0,2)", (tile(g, 0, 2)._2, tile(g, 0, 2)._3), (0, 2))
-      eq("tile (1,1)", (tile(g, 1, 1)._2, tile(g, 1, 1)._3), (1, 1))
-      eq("one id", Set(tile(g, 0, 0)._1, tile(g, 2, 2)._1).size, 1)
-      eq("cursor", (g.cursorX, g.cursorY), (0, 3))
-    }
-    test("sixel grid: the image starts at the cursor column") {
-      val g = gridWith(20, 6)
-      feed(g, s"$E[1;6H" + dcs(solid(20, 6)))
-      eq("columns", (4 to 8).map(x => hasImage(g, x, 0)), Seq(false, true, true, false, false))
-    }
-    test("sixel grid: an image wider than the screen is clipped at the right edge") {
+  private def dcsTests(): Unit =
+    test("dcs: DCS q (sixel) is recorded and ignored; no image is created and the terminal keeps working") {
       val g = gridWith(10, 4)
-      feed(g, dcs(solid(150, 6)))
-      eq("all columns", (0 until 10).forall(hasImage(g, _, 0)), true)
-      eq("placed", g.imagesPlaced, 1)
-      eq("cursor", (g.cursorX, g.cursorY), (0, 1))
+      feed(g, s"${E}Pq#1;2;100;0;0!6~$E\\ok")
+      eq("recorded", (g.dcsHookCount, g.dcsUnhookCount, g.lastDcs), (1, 1, Some(("", 'q'))))
+      eq("text after", g.lineText(0).trim, "ok")
     }
-    test("sixel grid: text after the image goes below it and does not touch it") {
-      val g = gridWith(20, 6)
-      feed(g, dcs(solid(10, 6)) + "hi")
-      eq("text below", g.lineText(1), "hi")
-      yes("image intact", hasImage(g, 0, 0))
-    }
-    test("sixel grid: an image at the bottom of the screen scrolls the screen, and the image scrolls with the text") {
-      val g = gridWith(10, 3)
-      feed(g, "a\r\nb\r\nc\r" + dcs(solid(10, 6)))
-      eq("history grew", g.historySize >= 1, true)
-      yes("tile is on the last screen row or above", (-g.historySize until 3).exists(y => hasImage(g, 0, y)))
-      eq("cursor at the bottom", g.cursorY, 2)
-    }
-    test("sixel grid: scrolling moves the image into the scrollback together with the text") {
-      val g = gridWith(10, 3)
-      feed(g, dcs(solid(10, 6)) + "x\r\n\r\n\r\n")
-      eq("scrolled", g.historySize >= 1, true)
-      yes("in the history", (-g.historySize until 0).exists(y => hasImage(g, 0, y)))
-      eq("gone from the screen top", hasImage(g, 0, 0), false)
-    }
-    test("sixel grid: the viewport shows the image row when scrolled up") {
-      val g = gridWith(10, 3)
-      feed(g, dcs(solid(10, 6)) + "\r\n\r\n\r\n\r\n")
-      val row = (-g.historySize until 0).find(y => hasImage(g, 0, y)).get
-      g.scrollDisplay(-row)
-      eq("visible at the view row", g.viewImageAt(0, row + g.displayOffset) != 0, true)
-    }
-    test("sixel erase: ED 2 removes the images from the screen") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(20, 12)) + s"$E[2J")
-      eq("none", (0 until 4).flatMap(y => (0 until 10).map(hasImage(g, _, y))).count(identity), 0)
-    }
-    test("sixel erase: ED 0 and ED 1 remove only the part they erase") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(10, 60)) + s"$E[2;1H$E[J") // 行 2 の先頭から下を消す
-      eq("row 0 stays", hasImage(g, 0, 0), true)
-      eq("row 1 gone", hasImage(g, 0, 1), false)
-      val h = gridWith(10, 4)
-      feed(h, dcs(solid(10, 60)) + s"$E[2;1H$E[1J") // 行 0 から行 2 の先頭まで
-      eq("row 0 gone", hasImage(h, 0, 0), false)
-      eq("row 2 stays", hasImage(h, 0, 2), true)
-    }
-    test("sixel erase: EL erases the image cells it covers (to the end, to the start, the whole line)") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(30, 6)) + s"$E[1;2H$E[K")
-      eq("to the end", (hasImage(g, 0, 0), hasImage(g, 1, 0), hasImage(g, 2, 0)), (true, false, false))
-      val h = gridWith(10, 4)
-      feed(h, dcs(solid(30, 6)) + s"$E[1;2H$E[1K")
-      eq("to the start", (hasImage(h, 0, 0), hasImage(h, 1, 0), hasImage(h, 2, 0)), (false, false, true))
-      val k = gridWith(10, 4)
-      feed(k, dcs(solid(30, 6)) + s"$E[1;1H$E[2K")
-      eq("whole line", (0 to 2).map(hasImage(k, _, 0)), Seq(false, false, false))
-    }
-    test("sixel erase: ECH and DCH remove / move image cells") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(40, 6)) + s"$E[1;2H$E[2X")
-      eq("ECH", (0 to 3).map(hasImage(g, _, 0)), Seq(true, false, false, true))
-      val h = gridWith(10, 4)
-      feed(h, dcs(solid(40, 6)) + s"$E[1;1H$E[2P")
-      eq("DCH shifted the tiles left", (tile(h, 0, 0)._2, tile(h, 1, 0)._2), (2, 3))
-      eq("and cleared the end", (hasImage(h, 2, 0), hasImage(h, 3, 0)), (false, false))
-    }
-    test("sixel erase: ICH moves the tiles right with the text") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(20, 6)) + s"$E[1;1H$E[2@")
-      eq("blank cells", (hasImage(g, 0, 0), hasImage(g, 1, 0)), (false, false))
-      eq("shifted", (tile(g, 2, 0)._2, tile(g, 3, 0)._2), (0, 1))
-    }
-    test("sixel erase: writing text over an image cell removes that cell's tile") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(30, 6)) + s"$E[1;2Hx")
-      eq("cells", (0 to 2).map(hasImage(g, _, 0)), Seq(true, false, true))
-      eq("text", g.cellAt(1, 0).cp, 'x'.toInt)
-    }
-    test("sixel erase: DL and IL move the image with the rows") {
-      val g = gridWith(10, 5)
-      feed(g, s"a\r\nb" + s"$E[2;1H" + dcs(solid(10, 6)) + s"$E[1;1H$E[M")
-      eq("moved up", hasImage(g, 0, 0), true)
-      val h = gridWith(10, 5)
-      feed(h, dcs(solid(10, 6)) + s"$E[1;1H$E[L")
-      eq("moved down", (hasImage(h, 0, 0), hasImage(h, 0, 1)), (false, true))
-    }
-    test("sixel erase: the alternate screen has its own images and leaving it hides them") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(10, 6)) + s"$E[?1049h$E[3;1H" + dcs(solid(10, 6)))
-      eq("alt has its own image, not the primary's", (hasImage(g, 0, 0), hasImage(g, 0, 2)), (false, true))
-      feed(g, s"$E[?1049l")
-      eq("primary image is back, alt's is hidden", (hasImage(g, 0, 0), hasImage(g, 0, 2)), (true, false))
-      feed(g, s"$E[?1049h")
-      eq("alt is cleared on entry", hasImage(g, 0, 2), false)
-    }
-    test("sixel erase: RIS removes every image") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(10, 6)) + s"${E}c")
-      eq("count", g.imageCount, 0)
-      eq("cells", hasImage(g, 0, 0), false)
-    }
-    test("sixel erase: a resize drops the images (they are not reflowed)") {
-      val g = gridWith(10, 4)
-      feed(g, dcs(solid(10, 6)))
-      g.resize(8, 4)
-      eq("none left", (0 until 4).exists(hasImage(g, 0, _)), false)
-    }
-    test("sixel images: images that are no longer referenced are discarded (no unbounded growth)") {
-      val g = gridWith(10, 4)
-      var i = 0
-      while i < 300 do
-        feed(g, dcs(solid(10, 6)) + s"$E[2J$E[3J$E[H") // ED 2 は履歴へ送るので(alacritty と同じ)、ED 3 で履歴も消す
-        i += 1
-      yes(s"count ${g.imageCount}", g.imageCount <= Grid.ImageGcThreshold + 1)
-      feed(g, dcs(solid(10, 6)))
-      eq("still places", hasImage(g, 0, 0), true)
-    }
-    test("sixel images: images still on screen survive the collection") {
-      val g = gridWith(10, 80)
-      var i = 0
-      while i < 70 do
-        feed(g, dcs(solid(10, 6)))
-        i += 1
-      eq("all on screen", (0 until 70).count(hasImage(g, 0, _)), 70)
-      eq("all kept", (0 until 70).forall(y => g.image(tile(g, 0, y)._1).isDefined), true)
-    }
-    test("sixel params: P2 = 1 or 2 leaves the background transparent, 0 or none fills it with the terminal background") {
-      val g = gridWith(10, 4)
-      feed(g, dcs("#1;2;100;0;0~?", "0;1"))
-      val t = g.image(tile(g, 0, 0)._1).get.image
-      eq("transparent", t.pixel(1, 0) >>> 24, 0)
-      val h = gridWith(10, 4)
-      feed(h, dcs("#1;2;100;0;0~?", "0;2"))
-      eq("2 is transparent too", h.image(tile(h, 0, 0)._1).get.image.pixel(1, 0) >>> 24, 0)
-      val k = gridWith(10, 4)
-      feed(k, dcs("#1;2;100;0;0~?", "0;0"))
-      eq("opaque", k.image(tile(k, 0, 0)._1).get.image.pixel(1, 0), 0xff000000 | k.dynamicColor(1))
-      val m = gridWith(10, 4)
-      feed(m, dcs("#1;2;100;0;0~?"))
-      eq("default is opaque", m.image(tile(m, 0, 0)._1).get.image.pixel(1, 0) >>> 24, 0xff)
-    }
-    test("sixel limits: an image over the size limit is dropped, reported, and the terminal keeps working") {
-      val g = gridWith(10, 4)
-      g.sixelMaxWidth = 16
-      feed(g, dcs(solid(20, 6)) + "ok")
-      eq("no image", g.imageCount, 0)
-      yes("error", g.lastSixelError.exists(_.contains("wider")))
-      eq("text after", g.lineText(0), "ok")
-    }
-    test("sixel limits: an image needing more than 1024 tiles in a direction is rejected") {
-      val g = gridWith(10, 4)
-      g.cellPxW = 1
-      feed(g, dcs(s"#1;2;100;0;0!1100~"))
-      eq("no image", g.imageCount, 0)
-      yes("error", g.lastSixelError.exists(_.contains("cells")))
-    }
-    test("sixel grid: a broken sixel (bad color register) places nothing and later images work") {
-      val g = gridWith(10, 4)
-      feed(g, dcs("#300~"))
-      eq("none", g.imageCount, 0)
-      feed(g, dcs(solid(10, 6)))
-      eq("recovered", (g.imageCount, g.lastSixelError), (1, None))
-    }
-    test("sixel grid: the sixel can arrive in single bytes (parser split) and gives the same image") {
-      val g = gridWith(10, 4)
-      val p = new VtParser(g)
-      dcs(solid(20, 6)).getBytes(ISO_8859_1).foreach(b => p.advance(Array(b)))
-      eq("tiles", (hasImage(g, 0, 0), hasImage(g, 1, 0), hasImage(g, 2, 0)), (true, true, false))
-    }
-    test("sixel grid: other DCS sequences are still only recorded and do not create images") {
+    test("dcs: other DCS sequences are only recorded") {
       val g = gridWith(10, 4)
       feed(g, s"${E}P1$$qm$E\\")
-      eq("no image", g.imageCount, 0)
       eq("recorded", g.dcsHookCount, 1)
       eq("unhooked", g.dcsUnhookCount, 1)
     }
@@ -759,8 +408,6 @@ object KittySelfTest:
       val font: Font = Font.open(fontPath, 16).toOption.get
       val g = new Grid(cols, rows, 50)
       val p = new VtParser(g)
-      g.cellPxW = font.cellWidth
-      g.cellPxH = font.cellHeight
       val width: Int = cols * font.cellWidth + 4
       val height: Int = rows * font.cellHeight + 4
       val r = new Renderer(font, width, height)
@@ -794,90 +441,6 @@ object KittySelfTest:
       val s = new Shot(cols, rows)
       try body(s)
       finally s.close()
-
-    def solidFor(s: Shot, cells: Int, bands: Int, r: Int = 100, g: Int = 0, b: Int = 0): String =
-      solid(cells * s.cw, bands * 6, r, g, b)
-
-    test("sixel render: an image is drawn over its cells and the rest of the screen keeps the background") {
-      withShot(10, 6) { s =>
-        s.feed(dcs(solidFor(s, 2, 4))).draw()
-        eq("tile (0,0)", s.corner(0, 0), 0xff0000)
-        eq("tile (1,0)", s.corner(1, 0), 0xff0000)
-        eq("outside to the right", s.corner(2, 0), Bg)
-        eq("second row inside the image", s.corner(0, 1), 0xff0000)
-        eq("below the image", s.corner(0, 3), Bg)
-      }
-    }
-    test("sixel render: the image is cut at its real size (a 24 px image ends 5 px into the second cell row)") {
-      withShot(10, 6) { s =>
-        s.feed(dcs(solidFor(s, 1, 4))).draw()
-        eq("inside", s.px(2, s.ch + 3), 0xff0000)
-        eq("past the end", s.px(2, s.ch + 10), Bg)
-      }
-    }
-    test("sixel render: an image starts at the cursor column") {
-      withShot(10, 6) { s =>
-        s.feed(s"$E[1;4H" + dcs(solidFor(s, 2, 3, 0, 100, 0))).draw()
-        eq("left of the image", s.corner(2, 0), Bg)
-        eq("first tile", s.corner(3, 0), 0x00ff00)
-        eq("second tile", s.corner(4, 0), 0x00ff00)
-        eq("after", s.corner(5, 0), Bg)
-      }
-    }
-    test("sixel render: two images with different colors are both drawn") {
-      withShot(10, 8) { s =>
-        s.feed(dcs(solidFor(s, 1, 4)) + dcs(solidFor(s, 1, 4, 0, 0, 100))).draw()
-        eq("first", s.corner(0, 0), 0xff0000)
-        eq("second", s.corner(0, 2), 0x0000ff)
-      }
-    }
-    test("sixel render: transparent pixels show the terminal background") {
-      withShot(10, 6) { s =>
-        s.feed(dcs(s"#1;2;100;0;0!${s.cw}~?", "0;1")).draw()
-        eq("painted", s.px(2, 2), 0xff0000)
-        eq("unpainted rows of the same cell", s.px(2, 8), Bg)
-      }
-    }
-    test("sixel render: the image scrolls with the text") {
-      withShot(10, 4) { s =>
-        s.feed(dcs(solidFor(s, 1, 4)) + "\r\n\r\n\r\n\r\n").draw()
-        yes("scrolled into history", s.g.historySize >= 2)
-        eq("top row is not the image any more", s.corner(0, 0), Bg)
-      }
-    }
-    test("sixel render: scrolling the view back shows the image from the history") {
-      withShot(10, 4) { s =>
-        s.feed(dcs(solidFor(s, 1, 4)) + "\r\n\r\n\r\n\r\n").draw()
-        val row = (-s.g.historySize until 0).find(y => s.g.imageAt(0, y) != 0).get
-        s.g.scrollDisplay(-row)
-        s.draw()
-        eq("image row in view", s.corner(0, row + s.g.displayOffset), 0xff0000)
-      }
-    }
-    test("sixel render: erasing the screen removes the image from the picture and its texture") {
-      withShot(10, 6) { s =>
-        s.feed(dcs(solidFor(s, 1, 4))).draw()
-        eq("has a texture", s.r.imageTextures, 1)
-        s.feed(s"$E[2J").draw()
-        eq("gone", s.corner(0, 0), Bg)
-        yes("textures never outnumber the live images", s.r.imageTextures <= 1)
-      }
-    }
-    test("sixel render: text written over an image cell replaces just that cell") {
-      withShot(10, 6) { s =>
-        s.feed(dcs(solidFor(s, 3, 3)) + s"$E[1;2HX").draw()
-        eq("left tile stays", s.corner(0, 0), 0xff0000)
-        eq("right tile stays", s.corner(2, 0), 0xff0000)
-        eq("the middle is text on the background", s.corner(1, 0), Bg)
-      }
-    }
-    test("sixel render: placing an image dirties the rows it covers") {
-      withShot(10, 6) { s =>
-        s.draw()
-        s.feed(dcs(solidFor(s, 1, 4)))
-        yes("redrew", s.r.render(s.g) > 0)
-      }
-    }
 
     // ---- 同期出力(描画の保留)
 
@@ -975,16 +538,16 @@ object KittySelfTest:
     define()
     sys.env.get("FLUORITE_TEST_FONT").filter(_.nonEmpty).orElse(Font.resolve("monospace")) match
       case None =>
-        out("FAIL: M8 sixel/sync/kitty: no test font (set FLUORITE_TEST_FONT or install a monospace font for fontconfig)")
+        out("FAIL: M8 sync/kitty: no test font (set FLUORITE_TEST_FONT or install a monospace font for fontconfig)")
         return false
       case Some(p) => fontPath = p
     val egl = EglC.open()
-    if egl.nonEmpty then out(s"FAIL: M8 sixel/sync/kitty: offscreen EGL/GL 3.3 context unavailable: $egl")
+    if egl.nonEmpty then out(s"FAIL: M8 sync/kitty: offscreen EGL/GL 3.3 context unavailable: $egl")
     var failed = if egl.isEmpty then 0 else 1
     var ran = 0
     try
       for (name, body) <- tests do
-        if egl.nonEmpty && (name.startsWith("sixel render:") || name.startsWith("sync render:")) then ()
+        if egl.nonEmpty && (name.startsWith("sync render:")) then ()
         else
           ran += 1
           try body()
@@ -997,8 +560,8 @@ object KittySelfTest:
               out(s"FAIL: M8 $name: unexpected ${e.getClass.getName}: ${e.getMessage} @ ${e.getStackTrace.take(5).mkString(" < ")}")
     finally EglC.close()
     if failed == 0 then
-      out(s"PASS: M8 sixel/sync/kitty: ${tests.size} cases")
+      out(s"PASS: M8 sync/kitty: ${tests.size} cases")
       true
     else
-      out(s"FAIL: M8 sixel/sync/kitty: $failed failure(s), $ran of ${tests.size} cases run")
+      out(s"FAIL: M8 sync/kitty: $failed failure(s), $ran of ${tests.size} cases run")
       false
