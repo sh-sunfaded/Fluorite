@@ -41,6 +41,7 @@ final class FrameStats:
   def addSwap(ns: Long): Unit = swapNs += ns
   /** Renderer 内の内訳(dirty 検出 / 行の組み立て / flush)。 */
   var rendererSplit = ""
+  var eglInfo = ""
 
   /** 分位点(ms の階級の下端)。サンプルが無ければ -1。 */
   def percentile(p: Double): Int =
@@ -65,6 +66,7 @@ final class FrameStats:
         if bins(i) > 0 then sb.append(f"  ${i}%3d${if i == MaxBin then "+" else " "}ms ${bins(i)}%7d ${"#" * math.max(1, (50L * bins(i) / count).toInt)}\n")
         i += 1
     else sb.append('\n')
+    if eglInfo.nonEmpty then sb.append(s"frame stats: $eglInfo\n")
     if rendererSplit.nonEmpty then sb.append(s"frame stats: renderer split $rendererSplit\n")
     sb.append(f"frame stats: time split feed(read+parse)=${feedNs / 1e6}%.0fms render=${renderNs / 1e6}%.0fms swap=${swapNs / 1e6}%.0fms; $reads read(s) / $readBytes bytes, $renders frame(s) drawn\n")
     sb.toString

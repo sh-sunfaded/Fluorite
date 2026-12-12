@@ -31,6 +31,11 @@ object Gui:
       GlfwC.terminate()
       return 1
     GlfwC.swapInterval(1)
+    // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する。FLUORITE_SWAP_DAMAGE=0 で damage を使わない(全面 swap)
+    fluorite.c.EglSwapC.init(GlfwC.eglDisplay(), GlfwC.eglSurface(win))
+    val useDamage = !sys.env.get("FLUORITE_SWAP_DAMAGE").contains("0")
+    var damageSwaps = 0
+    var fullSwaps = 0
 
     val (fbW, fbH) = GlfwC.framebufferSize(win)
     val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
@@ -176,7 +181,17 @@ object Gui:
         if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
           val ts0 = if frameStats != null then System.nanoTime() else 0L
-          GlfwC.swapBuffers(win)
+          val nd = renderer.takeDamage()
+          if fluorite.c.EglSwapC.available then
+            if useDamage && nd > 0 && w == renderer.width && h == renderer.height then
+              fluorite.c.EglSwapC.swap(renderer.damageRects, nd): Unit
+              damageSwaps += 1
+            else
+              fluorite.c.EglSwapC.swap(null, 0): Unit
+              fullSwaps += 1
+          else
+            GlfwC.swapBuffers(win)
+            fullSwaps += 1
           if frameStats != null then
             val tn = System.nanoTime()
             frameStats.addSwap(tn - ts0)
@@ -258,9 +273,11 @@ object Gui:
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
     if frameStats != null then
+      frameStats.eglInfo = s"egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps"
       frameStats.rendererSplit = f"damage=${renderer.damageNs / 1e6}%.0fms build=${renderer.buildNs / 1e6}%.0fms (cache hit/miss ${renderer.cacheHits}/${renderer.cacheMisses}) gl-flush=${renderer.glNs / 1e6}%.0fms blit=${renderer.blitNs / 1e6}%.0fms"
       System.err.print(frameStats.report())
     if maxFrames > 0 then
+      println(s"gui smoke: egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported} damage-swaps=$damageSwaps full-swaps=$fullSwaps")
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))
       if sys.env.contains("FLUORITE_SMOKE_DUMP") then session.grid.screenText.foreach(l => println(s"| $l"))
