@@ -22,8 +22,6 @@ final class FrameStats:
       count += 1
       pendingNs = 0L
 
-  def samples: Int = count
-
   // M12: 時間の内訳(PTY 読み取り + パース / 描画(Damage + 頂点生成 + GL)/ swapBuffers)
   private var feedNs = 0L
   private var renderNs = 0L
