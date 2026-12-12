@@ -116,6 +116,19 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   private var occ = new Array[Int](cap)
   private var tailBg = new Array[Int](cap)
   /**
+   * M12(push 型ダメージ): 物理行ごとの「前回の描画から書き換えた」フラグ。セルを書き換える経路(touch / clearRange / clearRow /
+   * copyRow / markFull / sanitizeRow と、Grid の markDirty)が立て、描画側(Damage)が表示中の行だけ下ろす。
+   * 表示していない履歴行のフラグは立ったままでよい(描き直しが 1 回増えるだけ)。
+   */
+  private var dirtyR = new Array[Boolean](cap)
+  /** この Screen の識別子と、リングの再配置(grow)の世代。変わったら描画側は全行を描き直す。 */
+  private val id = Screen.nextId()
+  private var gen = 0
+  def token: Long = (id.toLong << 32) | gen.toLong
+  def markDirty(y: Int): Unit = dirtyR(lineIdx(y)) = true
+  def isDirtyPhys(r: Int): Boolean = dirtyR(r)
+  def clearDirtyPhys(r: Int): Unit = dirtyR(r) = false
+  /**
    * 副表: セルの位置 → CellExtra。fl に Extra ビットがあるセルだけが意味を持つ(ビットの無いセルの古い項目は無視する。
    * 消去のたびに表を掃除しないための約束)。下線色(ul)、OSC 8 のリンク id(link)、
    * 幅 0 の文字(zw: 結合文字など。alacritty の Cell の zerowidth)。
@@ -189,10 +202,14 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /** 行 y の [0, end) にセルを書いた(または書く)ことを記録する。 */
   def touch(y: Int, end: Int): Unit =
     val r = lineIdx(y)
+    dirtyR(r) = true
     if occ(r) < end then occ(r) = end
 
   /** 行 y を全幅「使用中」にする(arraycopy などで丸ごと書いた時)。 */
-  def markFull(y: Int): Unit = occ(lineIdx(y)) = cols
+  def markFull(y: Int): Unit =
+    val r = lineIdx(y)
+    dirtyR(r) = true
+    occ(r) = cols
 
   /** 行 y の、空白でないかもしれない範囲の終わり(occ 以降の背景が既定色でなければ行末まで)。 */
   def usedEnd(y: Int): Int =
@@ -261,6 +278,8 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       occ = nocc
       tailBg = ntail
       wrapped = nwrapped
+      dirtyR = new Array[Boolean](newCap)
+      gen += 1
       top = histLen
       cap = newCap
 
@@ -269,6 +288,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
     if x1 > x0 then
       val r = lineIdx(y)
+      dirtyR(r) = true
       // 配列ごとにまとめて埋める(1 セルずつ 8 配列を回るより速い)
       val from = r * cols + x0
       val to = r * cols + x1
@@ -282,6 +302,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /** 行を消す: 使用中の [0, occ) だけを掃除する。行末の背景が違う時だけ全幅(alacritty の Row::reset)。 */
   def clearRow(y: Int, bgColor: Int): Unit =
     val r = lineIdx(y)
+    dirtyR(r) = true
     val n = if tailBg(r) != bgColor then cols else occ(r)
     if n > 0 then
       val from = r * cols
@@ -297,6 +318,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def copyRow(srcY: Int, dstY: Int): Unit =
     val rs = lineIdx(srcY)
     val rd = lineIdx(dstY)
+    dirtyR(rd) = true
     val os = occ(rs)
     var n = math.max(os, occ(rd))
     if n < cols && tailBg(rs) != tailBg(rd) then n = cols
@@ -382,15 +404,22 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     while x < end do
       val f = fl(b + x)
       if (f & CellFlags.WideSpacer) != 0 && (x == 0 || (fl(b + x - 1) & CellFlags.Wide) == 0) then
+        dirtyR(r) = true
         cp(b + x) = 0
         fl(b + x) = f & ~CellFlags.WideSpacer
         setZw(b + x, null)
       else if (f & CellFlags.Wide) != 0 && (x == cols - 1 || (fl(b + x + 1) & CellFlags.WideSpacer) == 0) then
+        dirtyR(r) = true
         cp(b + x) = 0
         fl(b + x) = f & ~CellFlags.Wide
         setZw(b + x, null)
       x += 1
 
 object Screen:
+  private var idCounter = 0
+  private def nextId(): Int =
+    idCounter += 1
+    idCounter
+
   /** 履歴が必要になった時に一度に伸ばす行数(alacritty の MAX_CACHE_SIZE に倣う)。 */
   final val GrowStep = 1000

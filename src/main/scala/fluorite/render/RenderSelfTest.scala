@@ -206,6 +206,56 @@ object RenderSelfTest:
 
     def rows(d: Damage): Vector[Int] = (0 until d.rows).filter(d.dirty(_)).toVector
 
+    // M12: push 型が「実際に見た目の変わった行」を取りこぼさないことを、旧 pull 型(全セル比較)を oracle にして確かめる
+    test("damage: push dirty covers every row whose cells really changed (random stream)") {
+      val toks = Vector(
+        "abc", "日本語", "x", "\r\n", "\n", "\r", "\t", "\b", "\u001b[2J", "\u001b[H", "\u001b[K", "\u001b[1K", "\u001b[2K", "\u001b[J", "\u001b[1J",
+        "\u001b[3;5H", "\u001b[A", "\u001b[B", "\u001b[5C", "\u001b[3D", "\u001b[31m", "\u001b[1;44m", "\u001b[0m", "\u001b[4:3m", "\u001b[58;5;9m",
+        "\u001b[2@", "\u001b[3P", "\u001b[2L", "\u001b[2M", "\u001b[3X", "\u001b[2S", "\u001b[2T", "\u001b[2;3r", "\u001b[r", "\u001b[?1049h", "\u001b[?1049l",
+        "\u001b[?47h", "\u001b[?47l", "\u0301", "\u001b]8;;http://x\u0007", "\u001b#8", "\u001bM", "\u001bD", "\u001bE", "\u001b[4h", "\u001b[4l", "\u001b[2b",
+        "\u001b7", "\u001b8", "\u001b[?7l", "\u001b[?7h", "😀", "\u001b[?25l", "\u001b[?25h")
+      var seed = 987654321L
+      def rnd(n: Int): Int =
+        seed = (seed * 6364136223846793005L + 1442695040888963407L)
+        ((seed >>> 33) % n).toInt
+      var fails = 0
+      var trial = 0
+      while trial < 60 && fails == 0 do
+        val g = new Grid(10, 6, 40)
+        val p = new VtParser(g)
+        val d = new Damage(10, 6)
+        d.update(g)
+        var snap = Vector.tabulate(6)(y => Vector.tabulate(10)(x => g.viewCellAt(x, y)))
+        var step = 0
+        while step < 200 && fails == 0 do
+          val n = 1 + rnd(6)
+          val sb = new StringBuilder
+          var k = 0
+          while k < n do
+            sb.append(toks(rnd(toks.size)))
+            k += 1
+          p.advance(sb.toString.getBytes(UTF_8))
+          if rnd(8) == 0 then g.setDisplayOffset(rnd(g.historySize + 1))
+          d.update(g)
+          val now = Vector.tabulate(6)(y => Vector.tabulate(10)(x => g.viewCellAt(x, y)))
+          var y = 0
+          while y < 6 do
+            if now(y) != snap(y) && !d.dirty(y) then
+              fails += 1
+              throw new Fail(s"trial $trial step $step: row $y changed but is not dirty; input=${sb.toString.replace("\u001b", "\\e")}")
+            y += 1
+          snap = now
+          step += 1
+        trial += 1
+    }
+    test("damage: scrolling a blank-free screen dirties every row; a no-op frame dirties none") {
+      val (g, d) = mk("a\r\nb\r\nc\r\nd")
+      d.update(g)
+      new VtParser(g).advance("\n".getBytes(UTF_8))
+      d.update(g)
+      eq("rows after LF scroll", rows(d), Vector(0, 1, 2, 3))
+      eq("quiet frame", d.update(g), 0)
+    }
     test("damage: the first update marks every row dirty") {
       val (g, d) = mk("abc")
       eq("count", d.update(g), 4)
@@ -864,6 +914,8 @@ object RenderSelfTest:
 
   /** GL を使わないダメージテスト(Damage のみを使う)の名前。 */
   private val pureDamage = Set(
+    "damage: push dirty covers every row whose cells really changed (random stream)",
+    "damage: scrolling a blank-free screen dirties every row; a no-op frame dirties none",
     "damage: the first update marks every row dirty",
     "damage: an unchanged grid has no dirty rows",
     "damage: changing one cell dirties only its row",

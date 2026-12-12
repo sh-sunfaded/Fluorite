@@ -100,6 +100,8 @@ final class Renderer(
   var lastDirtyRows = 0
   var totalRowsDrawn = 0
   var flushes = 0
+  /** scissor + clear で描き直した矩形の数(隣り合う dirty 行は 1 つ。テスト・計測用)。 */
+  var damageRects = 0
 
   Gl.bindVertexArray(vao)
   Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
@@ -204,11 +206,19 @@ final class Renderer(
       var drawn = 0
       while y < grid.rows do
         if full || damage.dirty(y) then
+          // 隣り合う dirty 行は 1 つの矩形にまとめて、scissor + clear を 1 回で済ませる(alacritty の damage.rs と同じ考え方)
+          var y1 = y
           if !full then
-            Gl.scissor(0, height - (padY + (y + 1) * ch), width, ch)
+            while y1 + 1 < grid.rows && damage.dirty(y1 + 1) do y1 += 1
+            Gl.scissor(0, height - (padY + (y1 + 1) * ch), width, (y1 - y + 1) * ch)
             Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
-          buildRow(grid, y, bg)
-          drawn += 1
+            damageRects += 1
+          var yy = y
+          while yy <= y1 do
+            buildRow(grid, yy, bg)
+            drawn += 1
+            yy += 1
+          y = y1
         y += 1
       Gl.disable(Gl.GL_SCISSOR_TEST)
       flush()

@@ -217,6 +217,15 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     val viewRow = y + off
     if viewRow < 0 || viewRow >= rows then setDisplayOffset(rows / 2 - y)
 
+  // ---- push 型ダメージ(M12): 描画側が使う
+
+  /** 表示中の画面の格納の識別(Screen の取り替え・リングの再配置で変わる)。変わったら全行を描き直す。 */
+  def storageToken: Long = scr.token
+  /** 表示行 yView(オフセット off を反映済みの行番号は yView - off)の物理行。 */
+  def physRow(yGrid: Int): Int = scr.lineIdx(yGrid)
+  def physRowDirty(r: Int): Boolean = scr.isDirtyPhys(r)
+  def clearPhysRowDirty(r: Int): Unit = scr.clearDirtyPhys(r)
+
   /** 表示上の行 yView(0 = 表示の先頭)のセル。オフセットを反映する。 */
   def viewCellAt(x: Int, yView: Int): Cell = cellAt(x, yView - displayOffset)
 
@@ -340,6 +349,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       if x <= 1 && scr.validRow(cur.y - 1) then
         val pl = scr.idx(cols - 1, cur.y - 1)
         scr.fl(pl) = scr.fl(pl) & ~F.LeadingSpacer
+        scr.markDirty(cur.y - 1)
     if x == cols - 1 && (extra & F.LeadingSpacer) == 0 then scr.wrapped(scr.lineIdx(cur.y)) = false
     scr.cp(i) = cpv
     scr.fg(i) = cur.fg
