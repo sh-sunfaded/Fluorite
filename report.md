@@ -1,54 +1,47 @@
-# M12 report(速度追求)
+# M13 report(present パスと frame pacing)
 
-環境: Xvfb + llvmpipe(e2e)、実 GPU は radeonsi(selftest / bench)。測定のばらつきは約 ±15%。
+環境: Xvfb + llvmpipe。実 GPU(radeonsi)・Wayland は未測定。e2e のばらつきは大きい(同一ビルドで fullscreen 1.08〜1.45)。
 
-## 回帰条件
-- dumps: 8 バッテリとも baseline と byte-identical
-- `--selftest`(nix の外): 全 PASS(最終ビルドで 15 回連続)
-- parity テキスト 8 件 PASS / `tools/check.mjs` ALL OK / `-Werror` 警告ゼロ(clean ビルドで確認)
-- Xvfb 画面比較のピクセル差統計は baseline と完全に同一(`--perf` の終了コード 1 は baseline から同じ。画面比較 4 件 FAIL のため)
-
-## e2e(alacritty 0.17.0 比)
-| workload | baseline | Phase 1 | Phase 2 | 最終 |
-|---|---|---|---|---|
-| plain scrolling | 1.31 | 1.42 | 1.41 | 1.05 |
-| colored + wide | 1.46 | 1.75 | 1.61 | 1.25 |
-| fullscreen scroll | 1.06 | 1.46 | 1.49 | 1.09 |
-| vim-like SGR | 4.15 | 4.35 | 2.39 | 1.24 |
-| vim-like SGR(BSU/ESU) | 1.35 | 1.37 | 1.04 | 0.90 |
+## 回帰条件(`m11-verify.sh`、各 Phase 後と最終)
+- `--selftest`: exit 0(atlas 2 件・pacer 2 件を追加)
+- `check.mjs`: ALL OK / parity テキスト 8 件 PASS / `-Werror` 警告ゼロ
+- dumps: baseline と byte-identical(8 件 same)
+- `--perf` の終了コード 1 は baseline から同じ(画面比較の既存 FAIL 4 件)
 
 ## --bench(MiB/s)
 | ケース | baseline | 最終 |
 |---|---|---|
-| pure LF | 71.8 | 72.6 |
-| ascii lines | 174.9 | 193.0 |
-| sgr colors | 153.3 | 223.7 |
-| wide chars | 109.8 | 134.6 |
-| cursor movement | 85.4 | 108.4 |
-| dense unicode / emoji | 100.1 | 114.9 |
-| mean | 115.9 | 141.2 |
+| pure LF | 58.8 | 67.5 |
+| ascii lines | 158.2 | 186.6 |
+| sgr colors | 173.1 | 223.6 |
+| wide chars | 116.4 | 128.4 |
+| cursor movement | 95.0 | 104.1 |
+| dense unicode / emoji | 105.4 | 115.9 |
+| mean | 117.8 | 137.7 |
 
-micro: SGR multi 154 → 606、SGR single 247 → 520 MiB/s。
+(P1 の verify 実行だけ mean 72.0 だったが、直後の再実行は 135.3 でノイズ。)
 
-## frame pacing(PTY 読み取り → swapBuffers)
-| 計測 | baseline | 最終 |
-|---|---|---|
-| `--smoke` vim-like SGR | p50 2ms / p99 100ms | p50 6ms / p99 41ms |
-| 実 `cat` 16 MiB | 間引きなし p50 2ms / p99 3ms(122 フレーム) | p50 7ms / p99 19ms(15 フレーム) |
+## e2e(alacritty 比)
+| workload | baseline | P1 | P2 | P3 | 最終 |
+|---|---|---|---|---|---|
+| plain | 1.11 | 1.04 | 0.91 | 0.87 | 0.94 |
+| colored + wide | 1.20 | 1.19 | 1.12 | 1.10 | 1.02 |
+| fullscreen | 1.05 | 1.05 | 1.07 | 1.03 | 0.95 |
+| vim-like SGR | 1.11 | 1.05 | 1.12 | 1.06 | 1.18 |
+| vim-like SGR(BSU/ESU) | 0.93 | 0.89 | 0.87 | 0.88 | 0.93 |
 
-出力が流れている間だけフレーム間隔を 8ms 以上に抑える(`FLUORITE_MIN_FRAME_MS`、0 で無効)。静かな時の遅延は変わらない。
+最終の追加 2 回: fullscreen 1.08 / 1.45、vim-like 1.03 / 1.37。0.05〜0.1 程度の差は判断できない。
 
-## フェーズ別
-- **Phase 1 push 型 damage**: 物理行ごとの dirty を Screen が記録、隣接 dirty 行は 1 矩形に。e2e には効かず(SGR の主因は描画フレーム数とパーサ)。旧 pull 型を oracle にしたランダムテスト付き。
-- **Phase 2 CSI fast-path + 一括 UTF-8**: vim-like SGR を 4.3 → 2.4 倍にしたのはこれ(状態機械を通さない CSI dispatch、SGR 色パラメータのクロージャ割り当て除去)。simdutf v9.5.1 を `c/` にベンダリング、`build.sbt` の `cppObjects` が clang++ -std=c++17 で .o を作ってリンク(SN の compileOptions は nativelib の .c にも掛かるため)。20 万ケースの差分テストで 1 バイトずつ処理と同一。
-- **Phase 3 行キャッシュ**: 行内容ハッシュで quad を再利用(カーソル行・選択行・オーバーレイ中は除外、アトラス追い出し/パレット変更で破棄)。llvmpipe では blit/swap が支配的で wall time はほぼ動かず、実 GPU での効果は未計測。
-- **Phase 4 GC**: 初期ヒープ 128 MiB / 上限 1 GiB を埋め込み(環境変数が優先)。`GC_FREE_SPACE_DIVISOR`・`GC_MARKERS` は A/B で有意差なし。ヒープ設定を変えたら `rm -rf target/out` が必要。
-- **Phase 5 idle swap スキップ**: `Renderer.frame` が既に満たしていた(既存テストあり)ため追加実装なし。
+## frame pacing(`--smoke`、読み取り→swap)
+baseline p50 8ms / p99 100ms、P1 7 / 41、P3 6 / 42、最終 8 / 100(p99 は 1 フレームの外れ値)。M12 の 6 / 41 を下回る明確な改善は出ていない。最終の pacer: cost EMA 3.2ms、interval 8ms。
 
-## 指示書外の変更
-- 8ms の描画間引き(上記)
-- 部分更新の行クリアを scissor+clear からクリア色の矩形に変更。実 GPU(radeonsi)で scissor 付き `glClear` のあと 1px 古い色が残り、damage テストが間欠的に落ちていた(baseline 1/12、途中ビルド約 50% → 修正後 0/30)
-- `FLUORITE_FRAME_STATS` に時間の内訳を追加
+## Phase
+- **P1** present を全画面 quad(gl_VertexID の 4 頂点ストリップ)へ。`glBlitFramebuffer` は削除。llvmpipe では差がほぼ出ない。
+- **P2** `eglSwapBuffersWithDamage`(KHR 優先、無ければ EXT)を `c/fluorite_egl.cpp` の shim 経由で実行時検出。buffer age は swap 直前に記録。GLFW は EGL コンテキストを先に試す。部分更新の出力で swap の約 2/3 が damage 付き。`FLUORITE_SWAP_DAMAGE=0` / `FLUORITE_NATIVE_CONTEXT=1` で無効化。
+- **P3** atlas の eviction をフレーム末尾へ。今のフレームで使ったグリフは対象外。予約 `capacity/4`(上限 256)で足りなければ従来のフレーム内 eviction にフォールバック。小さい atlas と大きい atlas の出力が同一であることをテスト。
+- **P4** `FramePacer`: clamp(コスト EMA × 2, `FLUORITE_MIN_FRAME_MS` 既定 8, `FLUORITE_MAX_FRAME_MS` 既定 32)。1 MiB 以上の未処理出力で下限へ。llvmpipe ではコスト約 3ms で下限に張り付き、固定 8ms との差は出ない。
 
-## 残課題
-- vim-like SGR 1.24 倍、colored + wide 1.25 倍。残りは主に llvmpipe の描画コスト。実 GPU での再測定が必要。
+## 未確認
+- 実 GPU(radeonsi)での present / swap の効果
+- Wayland(EXT 版)での動作
+- バックログは FIONREAD でなく読んだバイト数で近似
