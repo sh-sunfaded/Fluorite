@@ -14,7 +14,6 @@ object Posix:
   def write(fd: CInt, buf: CVoidPtr, count: CSize): CSSize = extern
   def read(fd: CInt, buf: CVoidPtr, count: CSize): CSSize = extern
   def close(fd: CInt): CInt = extern
-  def getpid(): CInt = extern
 
   // PTY
   def posix_openpt(flags: CInt): CInt = extern
@@ -40,7 +39,3 @@ object Posix:
   def poll(fds: Ptr[PollFd], nfds: CUnsignedLongInt, timeout: CInt): CInt = extern
 
   // termios(構造体は不透明バッファとして扱う。Linux の sizeof(struct termios) = 60)
-  def isatty(fd: CInt): CInt = extern
-  def tcgetattr(fd: CInt, termios: Ptr[Byte]): CInt = extern
-  def tcsetattr(fd: CInt, optionalActions: CInt, termios: Ptr[Byte]): CInt = extern
-  def cfmakeraw(termios: Ptr[Byte]): Unit = extern

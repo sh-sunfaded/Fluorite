@@ -224,6 +224,13 @@ object RenderSelfTest:
       // セルが変わった行 1 と、カーソルが動いた(行 1 → 1)ぶん。旧カーソル行 1 も同じ行
       eq("rows", rows(d), Vector(1))
     }
+    test("damage: adding a zero-width character to a cell dirties its row") {
+      val (g, d) = mk("abc\r\ndef")
+      d.update(g)
+      new VtParser(g).advance("\u0301".getBytes(UTF_8))
+      d.update(g)
+      eq("rows", rows(d), Vector(1))
+    }
     test("damage: moving the cursor dirties the old and the new row") {
       val (g, d) = mk("abc")
       d.update(g)
@@ -307,6 +314,15 @@ object RenderSelfTest:
           // カーソルは次の行(行 1)の先頭にあるので行 0 は純粋なテキスト
           checkCell(g, x, 0, ch.toInt, 1, DefFg, DefBg)
           x += 1
+      }
+    }
+    test("render: zero-width characters are drawn over their cell (combining marks)") {
+      withGfx(4, 2) { g =>
+        g.feed("\u001b[?25le\r\ne\u0308").draw()
+        val plain = inkCount(g, 0, 0, 1, DefBg)
+        val marked = inkCount(g, 0, 1, 1, DefBg)
+        yes(s"marked $marked > plain $plain", marked > plain)
+        eq("next cell blank", inkCount(g, 1, 1, 1, DefBg), 0)
       }
     }
     test("render: blank cells carry no ink") {

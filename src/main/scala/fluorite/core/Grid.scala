@@ -4,7 +4,8 @@ import java.nio.charset.StandardCharsets
 import scala.collection.mutable.ArrayBuffer
 
 /** セル 1 個のスナップショット(テスト・描画用。内部は並列配列で保持する)。 */
-final case class Cell(cp: Int, fg: Int, bg: Int, flags: Int, ul: Int, link: Int)
+/** zw はセルに付いた幅 0 の文字(結合文字など。無ければ空文字列)。 */
+final case class Cell(cp: Int, fg: Int, bg: Int, flags: Int, ul: Int, link: Int, zw: String = "")
 
 /**
  * 端末の意味層(M3)。VtParser のイベント(TermHandler)を受けて、グリッド(セル配列 + リング式スクロールバック)、
@@ -77,7 +78,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   private var precedingChar = -1
 
   // キーボードモード(kitty)。M8 で入力側が使う。
-  private val kbdStack = ArrayBuffer.empty[Int]
+  private var kbdStack = ArrayBuffer.empty[Int]
+  /** 表示していない側の画面の kitty keyboard のスタック(alacritty と同じく、代替画面とメイン画面で別々に持つ)。 */
+  private var inactiveKbdStack = ArrayBuffer.empty[Int]
   var kbdMode = 0
 
   // ハイパーリンク(OSC 8): セルに入る link id は 1 起点
@@ -100,9 +103,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def isAltScreen: Boolean = inAlt
   def historySize: Int = scr.histLen
   def currentFg: Int = cur.fg
-  def currentBg: Int = cur.bg
   def currentFlags: Int = cur.flags
-  def currentUl: Int = cur.ul
   def isTabStop(x: Int): Boolean = x >= 0 && x < cols && tabs(x)
   def keyboardStack: Vector[Int] = kbdStack.toVector
   def titleStackDepth: Int = titleStack.size
@@ -112,7 +113,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     if x < 0 || x >= cols || !scr.validRow(y) then Cell(0, 0, 0, 0, 0, 0)
     else
       val i = scr.idx(x, y)
-      Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i), scr.ul(i), scr.link(i))
+      val e = scr.extraAt(i)
+      if e == null then Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i), 0, 0)
+      else Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i) & ~F.Extra, e.ul, e.link, if e.zw == null then "" else e.zw)
 
   def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrapped(scr.lineIdx(y))
 
@@ -127,6 +130,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         val f = scr.fl(i)
         if (f & (F.WideSpacer | F.LeadingSpacer)) == 0 then
           sb.appendCodePoint(if scr.cp(i) == 0 then ' ' else scr.cp(i))
+          val z = scr.zwAt(i)
+          if z != null then sb.append(z)
         x += 1
       var end = sb.length
       while end > 0 && sb.charAt(end - 1) == ' ' do end -= 1
@@ -243,9 +248,10 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         System.arraycopy(a.fg, a.base(y), ns.fg, ns.base(y), n)
         System.arraycopy(a.bg, a.base(y), ns.bg, ns.base(y), n)
         System.arraycopy(a.fl, a.base(y), ns.fl, ns.base(y), n)
-        System.arraycopy(a.ul, a.base(y), ns.ul, ns.base(y), n)
-        System.arraycopy(a.link, a.base(y), ns.link, ns.base(y), n)
-        System.arraycopy(a.img, a.base(y), ns.img, ns.base(y), n)
+        var k = 0
+        while k < n do
+          ns.copyExtraFrom(a, a.base(y) + k, ns.base(y) + k)
+          k += 1
         ns.wrapped(ns.lineIdx(y)) = a.wrapped(a.lineIdx(y)) && newCols == oldCols
         y += 1
       ns.cursor.copyFrom(a.cursor)
@@ -294,12 +300,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     cur.x = math.min(math.max(col, 0), cols - 1)
     cur.wrapPending = false
 
-  /** 絶対行 y(画面座標)へ相対移動する。DECOM ならリージョン内にクランプ。 */
-  private def moveToAbsRow(y: Int): Unit =
-    val (lo, hi) = if originMode then (regTop, regBot) else (0, rows - 1)
-    cur.y = math.max(math.min(y, hi), lo)
-    cur.wrapPending = false
-
   private def erase(y: Int, x0: Int, x1: Int): Unit =
     if x1 > x0 then
       scr.clearRange(y, x0, x1, cur.bg)
@@ -330,6 +330,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       else if x > 0 then
         scr.cp(i - 1) = 0
         scr.fl(i - 1) = scr.fl(i - 1) & ~F.Wide
+        scr.setZw(i - 1, null)
       if x <= 1 && scr.validRow(cur.y - 1) then
         val pl = scr.idx(cols - 1, cur.y - 1)
         scr.fl(pl) = scr.fl(pl) & ~F.LeadingSpacer
@@ -337,10 +338,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.cp(i) = cpv
     scr.fg(i) = cur.fg
     scr.bg(i) = cur.bg
-    scr.fl(i) = cur.flags | extra
-    scr.ul(i) = cur.ul
-    scr.link(i) = cur.link
-    scr.img(i) = 0
+    scr.fl(i) = cur.flags | extra // Extra ビットも消える
+    if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, 0, null)
 
   private def mapCharset(cp: Int): Int =
     if cur.charsets(cur.activeCharset) == 1 then Grid.decGraphics(cp) else cp
@@ -348,9 +347,10 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   /** alacritty の Term::input。 */
   private def input(c0: Int): Unit =
     val width = CharWidth.of(c0)
-    // 制御文字相当(unicode-width が None)と幅 0(結合文字等: セルに載せる場所が無いので捨てる。M4 以降で検討)は書かない
+    // 幅 0(結合文字など)は直前のセルに付ける(alacritty の push_zerowidth)。制御文字相当(unicode-width が None)は書かない。
     // 全角が 1 桁の端末には載らないので捨てる
-    if width > 0 && width <= cols then
+    if width == 0 then pushZeroWidth(c0)
+    else if width > 0 && width <= cols then
       val c = mapCharset(c0)
       if cur.wrapPending then wrapline()
       if insertMode && cur.x + width < cols then
@@ -378,26 +378,71 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         if cur.x + 1 < cols then cur.x += 1 else cur.wrapPending = true
         if insertMode then scr.sanitizeRow(cur.y)
 
+  /** 幅 0 の文字を直前のセル(折り返し待ちならカーソルのセル、全角のスペーサならその頭)に付ける。 */
+  private def pushZeroWidth(c: Int): Unit =
+    var x = cur.x
+    if !cur.wrapPending then x = math.max(x - 1, 0)
+    if (scr.fl(scr.idx(x, cur.y)) & F.WideSpacer) != 0 then x = math.max(x - 1, 0)
+    val i = scr.idx(x, cur.y)
+    val z = scr.zwAt(i)
+    // 異常な入力(結合文字の延々とした連続)でセルが際限なく伸びないよう、1 セル 32 文字(UTF-16)で打ち切る
+    if z == null then scr.setZw(i, new String(Character.toChars(c)))
+    else if z.length < Grid.MaxZeroWidth then scr.setZw(i, z + new String(Character.toChars(c)))
+
   /** セルの中身を dst へ移す(src は呼び出し側が後で上書きする前提のスワップ相当)。 */
   private def shiftCell(src: Int, dst: Int): Unit =
     scr.cp(dst) = scr.cp(src)
     scr.fg(dst) = scr.fg(src)
     scr.bg(dst) = scr.bg(src)
     scr.fl(dst) = scr.fl(src)
-    scr.ul(dst) = scr.ul(src)
-    scr.link(dst) = scr.link(src)
-    scr.img(dst) = scr.img(src)
+    scr.copyExtra(src, dst)
 
   private def blankCell(i: Int): Unit =
     scr.cp(i) = 0
     scr.fg(i) = 0
     scr.bg(i) = cur.bg
-    scr.fl(i) = 0
-    scr.ul(i) = 0
-    scr.link(i) = 0
-    scr.img(i) = 0
+    scr.fl(i) = 0 // Extra ビットも消える(下線色・リンク・画像・幅 0 の文字もなくなる)
 
   // ------------------------------------------------------------------ TermHandler
+
+  /**
+   * 印字可能な ASCII の連続(M10)。挿入モードでなく、G0 が ASCII なら行ごとにまとめて書く。それ以外は 1 文字ずつ print と同じ。
+   * 全角セルを上書きする時など、普通のセル以外に当たった時は putCell(相方の後始末込み)に任せる。
+   */
+  override def printAscii(bytes: Array[Byte], from: Int, until: Int): Unit =
+    if insertMode || cur.charsets(cur.activeCharset) != 0 then super.printAscii(bytes, from, until)
+    else
+      var i = from
+      while i < until do
+        if cur.wrapPending then wrapline()
+        val y = cur.y
+        val b = scr.base(y)
+        val fg = cur.fg
+        val bg = cur.bg
+        val flags = cur.flags
+        val ul = cur.ul
+        val link = cur.link
+        val hasExtra = ul != 0 || link != 0
+        // 行末に達するか(折り返し待ちになるか)、入力が尽きるまで、同じ行に書く
+        var rowDone = false
+        while i < until && !rowDone do
+          val x = cur.x
+          val c = bytes(i).toInt
+          val j = b + x
+          if (scr.fl(j) & (F.Wide | F.WideSpacer)) != 0 then putCell(x, c, 0)
+          else
+            if x == cols - 1 then scr.wrapped(scr.lineIdx(y)) = false
+            scr.cp(j) = c
+            scr.fg(j) = fg
+            scr.bg(j) = bg
+            scr.fl(j) = flags // Extra ビットも消える
+            if hasExtra then scr.setExtra(j, ul, link, 0, null)
+          i += 1
+          if x + 1 < cols then cur.x = x + 1
+          else
+            cur.wrapPending = true
+            rowDone = true
+      precedingChar = bytes(until - 1).toInt
 
   override def print(codePoint: Int): Unit =
     input(codePoint)
@@ -413,19 +458,18 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 0x0d =>
         cur.x = 0
         cur.wrapPending = false
-      case 0x0a | 0x0b | 0x0c =>
-        linefeed()
-        if lineFeedNewLine then
-          cur.x = 0
-          cur.wrapPending = false
+      case 0x0a | 0x0b | 0x0c => linefeed() // LNM が立っていても CR はしない(alacritty は LF を常に linefeed として扱う)
       case 0x07 => bellCount += 1
       case 0x0f => cur.activeCharset = 0
       case 0x0e => cur.activeCharset = 1
       case _ => ()
 
+  /** alacritty の put_tab(1): 空白のセルにはタブ文字を書いてから(コピー時にタブとして戻る)、次のタブ位置へ進む。 */
   private def putTab(): Unit =
     if cur.wrapPending then wrapline()
     else
+      val i = scr.idx(cur.x, cur.y)
+      if scr.cp(i) == 0 || scr.cp(i) == ' ' then scr.cp(i) = '\t'
       var done = false
       while !done do
         if cur.x + 1 == cols then done = true
@@ -519,6 +563,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     titleStack.clear()
     title = None
     kbdStack.clear()
+    inactiveKbdStack.clear()
     kbdMode = 0
     insertMode = false
     lineFeedNewLine = false
@@ -550,99 +595,131 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case Some('>') => reply(s"\u001b[>0;${Grid.VersionNumber};1c")
       case _ => ()
 
+  /** CSI の数値引数: トップレベルの i 番目の先頭値。無い / 0 なら default(alacritty の next_param_or)。 */
+  private def arg(params: Params, i: Int, default: Int): Int =
+    if i < params.count && params.value(i) != 0 then params.value(i) else default
+
+  /**
+   * CSI。intermediates(private marker 込み)は 0〜2 バイトを 1 つの Int(1 バイト目 | 2 バイト目 << 8)にして分岐する。
+   * 割り当てを避けるため、パラメータは Params から直接読む(M10)。
+   */
   override def csiDispatch(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
     if ignore || intermediates.length > 2 then ()
     else
-      val ps = params.toVector
-      def arg(i: Int, default: Int): Int = if i < ps.length && ps(i)(0) != 0 then ps(i)(0) else default
-      val inter = new String(intermediates, StandardCharsets.ISO_8859_1)
-      (action, inter) match
-        case ('@', "") => insertBlank(arg(0, 1))
-        case ('A', "") => moveToAbsRow(cur.y - arg(0, 1))
-        case ('B', "") | ('e', "") => moveToAbsRow(cur.y + arg(0, 1))
-        case ('b', "") =>
-          if precedingChar >= 0 then
-            var k = arg(0, 1)
-            val c = precedingChar
-            while k > 0 do
-              input(c)
-              k -= 1
-        case ('C', "") | ('a', "") =>
-          cur.x = math.min(cur.x + arg(0, 1), cols - 1)
-          cur.wrapPending = false
-        case ('c', _) =>
-          if arg(0, 0) == 0 then identify(inter.headOption)
-        case ('D', "") =>
-          cur.x = math.max(cur.x - arg(0, 1), 0)
-          cur.wrapPending = false
-        case ('d', "") => goto(arg(0, 1) - 1, cur.x)
-        case ('E', "") =>
-          moveToAbsRow(cur.y + arg(0, 1))
-          cur.x = 0
-        case ('F', "") =>
-          moveToAbsRow(cur.y - arg(0, 1))
-          cur.x = 0
-        case ('G', "") | ('`', "") =>
-          cur.x = math.min(arg(0, 1) - 1, cols - 1)
-          cur.wrapPending = false
-        case ('g', "") =>
-          arg(0, 0) match
-            case 0 => tabs(cur.x) = false
-            case 3 => java.util.Arrays.fill(tabs, false)
-            case _ => ()
-        case ('H', "") | ('f', "") => goto(arg(0, 1) - 1, arg(1, 1) - 1)
-        case ('h', "") => ps.foreach(p => setMode(p(0), on = true))
-        case ('l', "") => ps.foreach(p => setMode(p(0), on = false))
-        case ('h', "?") => ps.foreach(p => setPrivateMode(p(0), on = true))
-        case ('l', "?") => ps.foreach(p => setPrivateMode(p(0), on = false))
-        case ('I', "") => forwardTabs(arg(0, 1))
-        case ('J', "") => clearScreenMode(arg(0, 0))
-        case ('K', "") => clearLineMode(arg(0, 0))
-        case ('L', "") => insertBlankLines(arg(0, 1))
-        case ('M', "") => deleteLines(arg(0, 1))
-        case ('m', "") => sgr(ps)
-        case ('n', "") =>
-          arg(0, 0) match
-            case 5 => reply("\u001b[0n")
-            case 6 => reply(s"\u001b[${cur.y + 1};${cur.x + 1}R")
-            case _ => ()
-        case ('P', "") => deleteChars(arg(0, 1))
-        case ('p', "$") => reportMode(arg(0, 0))
-        case ('p', "?$") => reportPrivateMode(arg(0, 0))
-        case ('q', " ") => setCursorStyle(arg(0, 0))
-        case ('r', "") =>
-          val top = arg(0, 1)
-          val bottom = if ps.length > 1 && ps(1)(0) != 0 then ps(1)(0) else rows
-          setScrollingRegion(top, bottom)
-        case ('S', "") => scrollUp(arg(0, 1))
-        case ('s', "") => scr.saved.copyFrom(cur)
-        case ('T', "") => scrollDown(arg(0, 1))
-        case ('t', "") =>
-          arg(0, 1) match
-            case 18 => reply(s"\u001b[8;$rows;${cols}t")
-            case 22 => pushTitle()
-            case 23 => popTitle()
-            case _ => () // alacritty が拒否する値(1-13, 15, 19-21, 24 など)は無視
-        case ('u', "?") => reply(s"\u001b[?${kbdMode}u")
-        case ('u', "=") =>
-          val mode = arg(0, 0) & 0x1f
-          kbdMode = arg(1, 1) match
+      val ik =
+        if intermediates.length == 0 then 0
+        else if intermediates.length == 1 then intermediates(0) & 0xff
+        else (intermediates(0) & 0xff) | ((intermediates(1) & 0xff) << 8)
+      if action == 'c' then
+        // DA は intermediates によらない(先頭の 1 文字で種類を決める)
+        if arg(params, 0, 0) == 0 then identify(if ik == 0 then None else Some((ik & 0xff).toChar))
+      else if ik == 0 then csiPlain(params, action)
+      else if ik == '?' then
+        action match
+          case 'h' => setPrivateModes(params, on = true)
+          case 'l' => setPrivateModes(params, on = false)
+          case 'u' => reply(s"\u001b[?${kbdMode}u")
+          case _ => ()
+      else if ik == '$' then
+        if action == 'p' then reportMode(arg(params, 0, 0))
+      else if ik == ('?' | ('$' << 8)) then
+        if action == 'p' then reportPrivateMode(arg(params, 0, 0))
+      else if ik == ' ' then
+        if action == 'q' then setCursorStyle(arg(params, 0, 0))
+      else if action == 'u' then
+        if ik == '=' then
+          val mode = arg(params, 0, 0) & 0x1f
+          kbdMode = arg(params, 1, 1) match
             case 3 => kbdMode & ~mode
             case 2 => kbdMode | mode
             case _ => mode
           if kbdStack.nonEmpty then kbdStack(kbdStack.size - 1) = kbdMode
-        case ('u', ">") =>
+        else if ik == '>' then
           if kbdStack.size >= 16 then kbdStack.remove(0)
-          kbdStack += (arg(0, 0) & 0x1f)
+          kbdStack += (arg(params, 0, 0) & 0x1f)
           kbdMode = kbdStack.last
-        case ('u', "<") =>
-          val n = arg(0, 1)
+        else if ik == '<' then
+          val n = arg(params, 0, 1)
           kbdStack.dropRightInPlace(n)
           kbdMode = kbdStack.lastOption.getOrElse(0)
-        case ('u', "") => cur.copyFrom(scr.saved)
-        case ('X', "") => eraseChars(arg(0, 1))
-        case ('Z', "") => backwardTabs(arg(0, 1))
-        case _ => ()
+
+  private def setPrivateModes(params: Params, on: Boolean): Unit =
+    var i = 0
+    while i < params.count do
+      setPrivateMode(params.value(i), on)
+      i += 1
+
+  /** intermediates の無い CSI。 */
+  private def csiPlain(params: Params, action: Char): Unit =
+    (action: @scala.annotation.switch) match
+      case '@' => insertBlank(arg(params, 0, 1))
+      // CUU/CUD/CNL/CPL は alacritty と同じく goto(現在行 ± n): DECOM 中はリージョンの先頭が二重に足される(alacritty の挙動)
+      case 'A' => goto(cur.y - arg(params, 0, 1), cur.x)
+      case 'B' | 'e' => goto(cur.y + arg(params, 0, 1), cur.x)
+      case 'b' =>
+        if precedingChar >= 0 then
+          var k = arg(params, 0, 1)
+          val c = precedingChar
+          while k > 0 do
+            input(c)
+            k -= 1
+      case 'C' | 'a' =>
+        cur.x = math.min(cur.x + arg(params, 0, 1), cols - 1)
+        cur.wrapPending = false
+      case 'D' =>
+        cur.x = math.max(cur.x - arg(params, 0, 1), 0)
+        cur.wrapPending = false
+      case 'd' => goto(arg(params, 0, 1) - 1, cur.x)
+      case 'E' => goto(cur.y + arg(params, 0, 1), 0)
+      case 'F' => goto(cur.y - arg(params, 0, 1), 0)
+      case 'G' | '`' =>
+        cur.x = math.min(arg(params, 0, 1) - 1, cols - 1)
+        cur.wrapPending = false
+      case 'g' =>
+        arg(params, 0, 0) match
+          case 0 => tabs(cur.x) = false
+          case 3 => java.util.Arrays.fill(tabs, false)
+          case _ => ()
+      case 'H' | 'f' => goto(arg(params, 0, 1) - 1, arg(params, 1, 1) - 1)
+      case 'h' =>
+        var i = 0
+        while i < params.count do
+          setMode(params.value(i), on = true)
+          i += 1
+      case 'l' =>
+        var i = 0
+        while i < params.count do
+          setMode(params.value(i), on = false)
+          i += 1
+      case 'I' => forwardTabs(arg(params, 0, 1))
+      case 'J' => clearScreenMode(arg(params, 0, 0))
+      case 'K' => clearLineMode(arg(params, 0, 0))
+      case 'L' => insertBlankLines(arg(params, 0, 1))
+      case 'M' => deleteLines(arg(params, 0, 1))
+      case 'm' => sgr(params)
+      case 'n' =>
+        arg(params, 0, 0) match
+          case 5 => reply("\u001b[0n")
+          case 6 => reply(s"\u001b[${cur.y + 1};${cur.x + 1}R")
+          case _ => ()
+      case 'P' => deleteChars(arg(params, 0, 1))
+      case 'r' =>
+        val top = arg(params, 0, 1)
+        val bottom = if params.count > 1 && params.value(1) != 0 then params.value(1) else rows
+        setScrollingRegion(top, bottom)
+      case 'S' => scrollUp(arg(params, 0, 1))
+      case 's' => scr.saved.copyFrom(cur)
+      case 'T' => scrollDown(arg(params, 0, 1))
+      case 't' =>
+        arg(params, 0, 1) match
+          case 18 => reply(s"\u001b[8;$rows;${cols}t")
+          case 22 => pushTitle()
+          case 23 => popTitle()
+          case _ => () // alacritty が拒否する値(1-13, 15, 19-21, 24 など)は無視
+      case 'u' => cur.copyFrom(scr.saved)
+      case 'X' => eraseChars(arg(params, 0, 1))
+      case 'Z' => backwardTabs(arg(params, 0, 1))
+      case _ => ()
 
   // ---- 編集
 
@@ -688,6 +765,26 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 2 => erase(cur.y, 0, cols)
       case _ => ()
 
+  /** 画面で最後の「空でない」セルを含む行(無ければ -1)。空の判定は alacritty の Cell::is_empty と同じ。 */
+  private def lastNonEmptyRow(): Int =
+    var y = rows - 1
+    var found = -1
+    while y >= 0 && found < 0 do
+      if scr.wrapped(scr.lineIdx(y)) then found = y // 折り返し(WRAPLINE)の付いた行末は空ではない
+      else
+        val b = scr.base(y)
+        var x = cols - 1
+        while x >= 0 && found < 0 do
+          if !isEmptyCell(b + x) then found = y
+          x -= 1
+      y -= 1
+    found
+
+  private def isEmptyCell(i: Int): Boolean =
+    val c = scr.cp(i)
+    (c == 0 || c == ' ' || c == '\t') && scr.bg(i) == 0 && scr.fg(i) == 0 && scr.zwAt(i) == null && scr.imgAt(i) == 0 &&
+      (scr.fl(i) & (F.Inverse | F.AllUnderlines | F.Strike | F.WideSpacer | F.LeadingSpacer)) == 0
+
   private def clearScreenMode(mode: Int): Unit =
     mode match
       case 0 =>
@@ -703,11 +800,12 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           y += 1
         erase(cur.y, 0, math.min(cur.x + 1, cols))
       case 2 =>
-        // xterm 方式: 画面を消すだけで履歴には積まない(alacritty は非空行を履歴へ送る点が異なる)
-        var y = 0
-        while y < rows do
-          scr.clearRow(y, cur.bg)
-          y += 1
+        // alacritty と同じ: メイン画面では、最後の空でない行までを履歴へ送ってから画面を消す(clear_viewport)。
+        // 代替画面は消すだけ
+        if !inAlt then
+          val positions = lastNonEmptyRow() + 1
+          if positions > 0 then scr.scrollUp(0, rows - 1, positions, cur.bg)
+        scr.clearScreen(cur.bg)
       case 3 =>
         scr.clearHistory()
         setDisplayOffset(0)
@@ -746,9 +844,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 7 => autoWrap = on
       case 12 => cursorBlinking = on
       case 25 => showCursor = on
-      case 47 => if on then enterAlt(saveCursor = false) else leaveAlt(clear = false, restoreCursor = false)
-      case 1047 => if on then enterAlt(saveCursor = false) else leaveAlt(clear = true, restoreCursor = false)
-      case 1049 => if on then enterAlt(saveCursor = true) else leaveAlt(clear = false, restoreCursor = true)
+      case 1049 => if on then enterAlt() else leaveAlt()
       case 1000 =>
         mouseClick = on
         if on then
@@ -777,20 +873,28 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 2026 => syncDepth = if on then math.min(syncDepth + 1, 64) else math.max(syncDepth - 1, 0)
       case _ => () // 未知のモードは無視(alacritty と同じ)
 
-  private def enterAlt(saveCursor: Boolean): Unit =
+  private def enterAlt(): Unit =
     if !inAlt then
       altScreen.cursor.copyFrom(primary.cursor)
-      if saveCursor then primary.saved.copyFrom(primary.cursor)
+      primary.saved.copyFrom(primary.cursor)
       altScreen.clearScreen(altScreen.cursor.bg)
       scr = altScreen
       inAlt = true
+      swapKeyboardStacks()
 
-  private def leaveAlt(clear: Boolean, restoreCursor: Boolean): Unit =
+  private def leaveAlt(): Unit =
     if inAlt then
-      if clear then altScreen.clearScreen(altScreen.cursor.bg)
       scr = primary
       inAlt = false
-      if restoreCursor then primary.cursor.copyFrom(primary.saved)
+      primary.cursor.copyFrom(primary.saved)
+      swapKeyboardStacks()
+
+  /** alacritty の swap_alt: 画面を切り替えたら、その画面の kitty keyboard のスタックに入れ替えてモードを取り直す。 */
+  private def swapKeyboardStacks(): Unit =
+    val t = kbdStack
+    kbdStack = inactiveKbdStack
+    inactiveKbdStack = t
+    kbdMode = kbdStack.lastOption.getOrElse(0)
 
   private def modeState(on: Boolean): Int = if on then 1 else 2
 
@@ -808,7 +912,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 7 => modeState(autoWrap)
       case 12 => modeState(cursorBlinking)
       case 25 => modeState(showCursor)
-      case 47 | 1047 | 1049 => modeState(inAlt)
+      case 1049 => modeState(inAlt)
       case 1000 => modeState(mouseClick)
       case 1002 => modeState(mouseDrag)
       case 1003 => modeState(mouseMotion)
@@ -843,56 +947,88 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   // ---- SGR
 
-  private def sgr(ps: Vector[Vector[Int]]): Unit =
+  /** SGR。Params から直接読む(割り当てなし)。`;` 区切りと `:` 区切りの色の読み方は alacritty と同じ。 */
+  private def sgr(p: Params): Unit =
+    val n = p.count
     var i = 0
-    while i < ps.length do
-      val p = ps(i)
+    while i < n do
+      val idx = i
+      val v0 = p.value(idx)
       i += 1
-      p.length match
-        case 1 =>
-          p(0) match
-            case 0 => cur.resetAttrs()
-            case 1 => cur.flags |= F.Bold
-            case 2 => cur.flags |= F.Dim
-            case 3 => cur.flags |= F.Italic
-            case 4 => setUnderline(F.Underline)
-            case 5 | 6 => cur.flags |= F.Blink
-            case 7 => cur.flags |= F.Inverse
-            case 8 => cur.flags |= F.Hidden
-            case 9 => cur.flags |= F.Strike
-            case 21 => cur.flags &= ~F.Bold // alacritty: 21 は CancelBold(二重下線ではない)
-            case 22 => cur.flags &= ~(F.Bold | F.Dim)
-            case 23 => cur.flags &= ~F.Italic
-            case 24 => cur.flags &= ~F.AllUnderlines
-            case 25 => cur.flags &= ~F.Blink
-            case 27 => cur.flags &= ~F.Inverse
-            case 28 => cur.flags &= ~F.Hidden
-            case 29 => cur.flags &= ~F.Strike
-            case n if n >= 30 && n <= 37 => cur.fg = Color.indexed(n - 30)
-            case 39 => cur.fg = Color.Default
-            case n if n >= 40 && n <= 47 => cur.bg = Color.indexed(n - 40)
-            case 49 => cur.bg = Color.Default
-            case n if n >= 90 && n <= 97 => cur.fg = Color.indexed(n - 90 + 8)
-            case n if n >= 100 && n <= 107 => cur.bg = Color.indexed(n - 100 + 8)
-            case 59 => cur.ul = Color.Default
-            case 38 | 48 | 58 =>
-              // `;` 区切り: 後続のパラメータ(各グループの先頭値)から色を読む。失敗しても読んだ分は消費する
-              val (color, used) = parseSemicolonColor(ps, i)
-              i += used
-              color.foreach(c => applyColor(p(0), c))
-            case _ => ()
-        case _ =>
-          p(0) match
-            case 4 =>
-              p(1) match
-                case 0 => cur.flags &= ~F.AllUnderlines
-                case 2 => setUnderline(F.DoubleUnderline)
-                case 3 => setUnderline(F.Undercurl)
-                case 4 => setUnderline(F.DottedUnderline)
-                case 5 => setUnderline(F.DashedUnderline)
-                case _ => setUnderline(F.Underline)
-            case 38 | 48 | 58 => parseColonColor(p.drop(1)).foreach(c => applyColor(p(0), c))
-            case _ => ()
+      if p.subCount(idx) == 1 then
+        v0 match
+          case 0 => cur.resetAttrs()
+          case 1 => cur.flags |= F.Bold
+          case 2 => cur.flags |= F.Dim
+          case 3 => cur.flags |= F.Italic
+          case 4 => setUnderline(F.Underline)
+          case 5 | 6 => cur.flags |= F.Blink
+          case 7 => cur.flags |= F.Inverse
+          case 8 => cur.flags |= F.Hidden
+          case 9 => cur.flags |= F.Strike
+          case 21 => cur.flags &= ~F.Bold // alacritty: 21 は CancelBold(二重下線ではない)
+          case 22 => cur.flags &= ~(F.Bold | F.Dim)
+          case 23 => cur.flags &= ~F.Italic
+          case 24 => cur.flags &= ~F.AllUnderlines
+          case 25 => cur.flags &= ~F.Blink
+          case 27 => cur.flags &= ~F.Inverse
+          case 28 => cur.flags &= ~F.Hidden
+          case 29 => cur.flags &= ~F.Strike
+          case 39 => cur.fg = Color.Default
+          case 49 => cur.bg = Color.Default
+          case 59 => cur.ul = Color.Default
+          case 38 | 48 | 58 =>
+            // `;` 区切り: 後続のパラメータ(各グループの先頭値)から色を読む。失敗しても読んだ分は消費する
+            var pos = i
+            var color = 0
+            var ok = false
+            def byteAt(): Int =
+              if pos < n then
+                val v = p.value(pos)
+                pos += 1
+                if v <= 255 then v else -1
+              else -1
+            val kind =
+              if pos < n then
+                val k = p.value(pos)
+                pos += 1
+                k
+              else -1
+            if kind == 2 then
+              val r = byteAt()
+              if r >= 0 then
+                val g = byteAt()
+                if g >= 0 then
+                  val b = byteAt()
+                  if b >= 0 then
+                    color = Color.rgb(r, g, b)
+                    ok = true
+            else if kind == 5 then
+              val c = byteAt()
+              if c >= 0 then
+                color = Color.indexed(c)
+                ok = true
+            i = pos
+            if ok then applyColor(v0, color)
+          case v =>
+            if v >= 30 && v <= 37 then cur.fg = Color.indexed(v - 30)
+            else if v >= 40 && v <= 47 then cur.bg = Color.indexed(v - 40)
+            else if v >= 90 && v <= 97 then cur.fg = Color.indexed(v - 90 + 8)
+            else if v >= 100 && v <= 107 then cur.bg = Color.indexed(v - 100 + 8)
+      else
+        v0 match
+          case 4 =>
+            p.sub(idx, 1) match
+              case 0 => cur.flags &= ~F.AllUnderlines
+              case 2 => setUnderline(F.DoubleUnderline)
+              case 3 => setUnderline(F.Undercurl)
+              case 4 => setUnderline(F.DottedUnderline)
+              case 5 => setUnderline(F.DashedUnderline)
+              case _ => setUnderline(F.Underline)
+          case 38 | 48 | 58 =>
+            val c = colonColor(p, idx)
+            if c != -1 then applyColor(v0, c)
+          case _ => ()
 
   private def setUnderline(flag: Int): Unit =
     cur.flags = (cur.flags & ~F.AllUnderlines) | flag
@@ -903,35 +1039,29 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 48 => cur.bg = c
       case _ => cur.ul = c
 
-  /** `38;5;n` / `38;2;r;g;b`。戻り値は (色, 消費したグループ数)。 */
-  private def parseSemicolonColor(ps: Vector[Vector[Int]], from: Int): (Option[Int], Int) =
-    var pos = from
-    def next(): Option[Int] =
-      if pos < ps.length then
-        val v = ps(pos)(0)
-        pos += 1
-        Some(v)
-      else None
-    def byte(): Option[Int] = next().filter(v => v >= 0 && v <= 255)
-    val color: Option[Int] = next() match
-      case Some(2) =>
-        for r <- byte(); g <- byte(); b <- byte() yield Color.rgb(r, g, b)
-      case Some(5) =>
-        for n <- byte() yield Color.indexed(n)
-      case _ => None
-    (color, pos - from)
-
-  /** `38:5:n` / `38:2:r:g:b` / `38:2::r:g:b`(色空間 id 付き)。引数は先頭の 38 を除いたサブパラメータ列。 */
-  private def parseColonColor(rest: Vector[Int]): Option[Int] =
-    if rest.isEmpty then None
+  /**
+   * `38:5:n` / `38:2:r:g:b` / `38:2::r:g:b`(色空間 id 付き)。idx はトップレベルのパラメータの番号(先頭が 38 など)。
+   * 読めなければ -1(色の値は常に 0 以上)。
+   */
+  private def colonColor(p: Params, idx: Int): Int =
+    val restLen = p.subCount(idx) - 1 // 先頭の 38 を除いた数
+    if restLen <= 0 then -1
     else
-      val rgbStart = if rest.length > 4 then 2 else 1
-      val seq = rest.head +: rest.drop(rgbStart)
-      def byte(i: Int): Option[Int] = if i < seq.length && seq(i) >= 0 && seq(i) <= 255 then Some(seq(i)) else None
+      val rgbStart = if restLen > 4 then 2 else 1
+      // seq(0) = rest(0)(色の種類)、seq(m) = rest(rgbStart + m - 1)
+      val seqLen = 1 + math.max(restLen - rgbStart, 0)
+      def seq(m: Int): Int = if m == 0 then p.sub(idx, 1) else p.sub(idx, 1 + rgbStart + m - 1)
+      def byte(m: Int): Int = if m < seqLen && seq(m) <= 255 then seq(m) else -1
       seq(0) match
-        case 2 => for r <- byte(1); g <- byte(2); b <- byte(3) yield Color.rgb(r, g, b)
-        case 5 => for n <- byte(1) yield Color.indexed(n)
-        case _ => None
+        case 2 =>
+          val r = byte(1)
+          val g = byte(2)
+          val b = byte(3)
+          if r >= 0 && g >= 0 && b >= 0 then Color.rgb(r, g, b) else -1
+        case 5 =>
+          val c = byte(1)
+          if c >= 0 then Color.indexed(c) else -1
+        case _ => -1
 
   // ---- OSC
 
@@ -1040,7 +1170,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     sixel = null
     if action == 'q' && intermediates.isEmpty && !ignore then
       // P2: 1 と 2 は背景を塗らない(透過)。0 や省略は、描かれなかった画素を端末の背景色で塗る
-      val p2 = params.toVector.lift(1).flatMap(_.headOption).getOrElse(0)
+      val p2 = if params.count > 1 then params.value(1) else 0
       sixel = new SixelDecoder(sixelMaxWidth, sixelMaxHeight, dynamicColor(1), transparentBg = p2 == 1 || p2 == 2)
 
   override def put(b: Int): Unit =
@@ -1083,16 +1213,21 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def viewImageAt(x: Int, yView: Int): Int = imageAt(x, yView - displayOffset)
 
   def imageAt(x: Int, y: Int): Int =
-    if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.img(scr.idx(x, y))
+    if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.imgAt(scr.idx(x, y))
 
   private def usedImageIds(): java.util.BitSet =
     val used = new java.util.BitSet(Grid.MaxImages + 1)
+    // 有効な行(履歴 + 画面)だけを見る。ED 3 などで捨てた履歴の行に残ったタイルは参照に数えない
     for s <- Seq(primary, altScreen) do
-      var i = 0
-      val a = s.img
-      while i < a.length do
-        if a(i) != 0 then used.set(Grid.tileId(a(i)))
-        i += 1
+      var y = -s.histLen
+      while y < s.rows do
+        var i = s.base(y)
+        val end = i + s.cols
+        while i < end do
+          val t = s.imgAt(i)
+          if t != 0 then used.set(Grid.tileId(t))
+          i += 1
+        y += 1
     used
 
   /** 参照されなくなった画像を捨てる。 */
@@ -1131,7 +1266,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           erase(cur.y, x0, x1)
           var tx = 0
           while x0 + tx < x1 do
-            scr.img(scr.idx(x0 + tx, cur.y)) = Grid.tile(id, tx, ty)
+            scr.setImg(scr.idx(x0 + tx, cur.y), Grid.tile(id, tx, ty))
             tx += 1
           // 画像の最終行の右端のセルより右は、折り返しの印を付けない
           linefeed()
@@ -1143,6 +1278,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 final case class PlacedImage(image: SixelImage, cellW: Int, cellH: Int)
 
 object Grid:
+  /** 1 セルに付ける幅 0 の文字の上限(UTF-16 の長さ)。 */
+  final val MaxZeroWidth = 32
   /** sixel の最大サイズ(ピクセル)の既定。 */
   final val SixelMaxWidth = 4096
   final val SixelMaxHeight = 4096

@@ -94,8 +94,11 @@ object GridSelfTest:
     test("print: LF keeps column") {
       eq("text", new Term().feed("ab\ncd").text.take(2), Vector("ab", "  cd"))
     }
-    test("print: LNM (mode 20) makes LF return to column 0") {
-      eq("text", new Term().feed(s"$E[20hab\ncd").text.take(2), Vector("ab", "cd"))
+    test("print: LNM (mode 20) is recorded but LF does not return to column 0 (alacritty uses linefeed only)") {
+      val t = new Term().feed(s"$E[20hab\ncd")
+      eq("text", t.text.take(2), Vector("ab", "  cd"))
+      t.feed(s"$E[20$$p")
+      eq("DECRQM still reports set", t.replies.toVector, Vector(s"$E[20;1$$y"))
     }
     test("print: LNM reset restores plain LF") {
       eq("text", new Term().feed(s"$E[20h$E[20lab\ncd").text.take(2), Vector("ab", "  cd"))
@@ -113,8 +116,28 @@ object GridSelfTest:
       yes("not pending", !t.g.cursorWrapPending)
       eq("x", t.g.cursorX, 8)
     }
-    test("print: HT goes to column 8") {
-      eq("line", new Term().feed("a\tb").line(0), "a       b")
+    test("print: HT goes to column 8 and leaves a tab character in the blank cell (alacritty put_tab)") {
+      val t = new Term().feed("a\tb")
+      eq("line", t.line(0), "a\t      b")
+      eq("tab cell", t.at(1, 0).cp, '\t'.toInt)
+      eq("cells after the tab stay blank", t.at(2, 0).cp, 0)
+    }
+    test("print: HT does not overwrite text that is already in the cell") {
+      val t = new Term().feed("abc\r\t")
+      eq("line", t.line(0), "abc")
+      eq("x", t.g.cursorX, 8)
+    }
+    test("print: HT with a wrap pending writes no tab") {
+      val t = new Term().feed("abcdefghij\t")
+      eq("line", t.line(0), "abcdefghij")
+    }
+    test("print: copying a tab gives the tab back and skips the blanks up to the next tab stop (alacritty line_to_string)") {
+      val t = new Term(20, 3).feed("a\tb\tc")
+      eq("copy", Selection.extract(t.g, SelRange(0, 0, 19, 0, block = false)), "a\tb\tc")
+    }
+    test("print: text written over the blanks after a tab is copied") {
+      val t = new Term(20, 3).feed("a\tb\r\u001b[4Cx")
+      eq("copy", Selection.extract(t.g, SelRange(0, 0, 19, 0, block = false)), "a\tx   b")
     }
     test("print: HT stops at last column") {
       eq("x", new Term().feed("\t\t\t").g.cursorX, 9)
@@ -298,8 +321,36 @@ object GridSelfTest:
       eq("text", t.text, blank)
       eq("pos", t.pos, (4, 2))
     }
-    test("erase: ED 2 does not push lines into the history (xterm style)") {
-      eq("history", new Term().fill().feed(s"$E[2J").g.historySize, 0)
+    test("erase: ED 2 pushes the screen into the history (alacritty clear_viewport)") {
+      val t = new Term().fill().feed(s"$E[2J")
+      eq("history", t.g.historySize, 5)
+      eq("screen", t.text, blank)
+      eq("history keeps the text", t.line(-5), "AAAAAAAAAA")
+      eq("cursor stays", t.pos, (9, 4))
+    }
+    test("erase: ED 2 pushes only up to the last non-empty line") {
+      val t = new Term().feed("a\r\nb\r\n\r\n")
+      t.feed(s"$E[2J")
+      eq("history", t.g.historySize, 2)
+      eq("oldest", t.line(-2), "a")
+      eq("newest", t.line(-1), "b")
+    }
+    test("erase: ED 2 on an empty screen pushes nothing") {
+      eq("history", new Term().feed(s"$E[2J").g.historySize, 0)
+    }
+    test("erase: ED 2 counts a colored blank as content but not a bold blank") {
+      eq("bg", new Term().feed(s"$E[3;1H$E[41m $E[0m$E[2J").g.historySize, 3)
+      eq("bold", new Term().feed(s"$E[3;1H$E[1m $E[0m$E[2J").g.historySize, 0)
+    }
+    test("erase: ED 2 in the alternate screen does not touch the history") {
+      val t = new Term().fill().feed(s"$E[?1049hxyz$E[2J")
+      eq("history", t.g.historySize, 0)
+      t.feed(s"$E[?1049l")
+      eq("main kept", t.line(0), "AAAAAAAAAA")
+    }
+    test("erase: ED 2 fills the screen with the current background") {
+      val t = new Term().fill().feed(s"$E[44m$E[2J")
+      eq("bg", t.at(3, 2).bg, Color.indexed(4))
     }
     test("erase: ED 3 clears the scrollback") {
       val t = new Term().fill().feed("\r\n\r\n").feed(s"$E[3J")
@@ -440,10 +491,17 @@ object GridSelfTest:
       eq("cup", t.feed(s"$E[1;1H").pos, (0, 1))
       eq("clamp", t.feed(s"$E[99;1H").pos, (0, 3))
     }
-    test("region: DECOM clamps relative moves to the region") {
-      val t = new Term().feed(s"$E[2;4r$E[?6h$E[99B")
-      eq("down", t.g.cursorY, 3)
-      eq("up", t.feed(s"$E[99A").g.cursorY, 1)
+    test("region: DECOM CUD/CUU go through goto and add the region top again (alacritty move_down/move_up)") {
+      val t = new Term().feed(s"$E[2;4r$E[?6h")
+      eq("home", t.g.cursorY, 1)
+      eq("CUD 1 lands two rows lower", t.feed(s"$E[B").g.cursorY, 3)
+      eq("down clamps to the region bottom", t.feed(s"$E[99B").g.cursorY, 3)
+      eq("up clamps to the screen top, not the region top", t.feed(s"$E[99A").g.cursorY, 0)
+    }
+    test("region: DECOM CNL/CPL also go through goto") {
+      val t = new Term().feed(s"$E[2;4r$E[?6h$E[3C$E[E")
+      eq("CNL", t.pos, (0, 3))
+      eq("CPL", t.feed(s"$E[3C$E[F").pos, (0, 3))
     }
     test("region: DECOM off restores absolute addressing") {
       val t = new Term().feed(s"$E[2;4r$E[?6h$E[?6l$E[1;1H")
@@ -623,10 +681,67 @@ object GridSelfTest:
       val t = new Term().feed("Ａ")
       eq("cursor", t.pos, (2, 0))
     }
-    test("wide: combining marks take no cell (dropped)") {
-      val t = new Term().feed("éx")
-      eq("text", t.line(0), "ex")
+    test("wide: combining marks join the previous cell (alacritty push_zerowidth)") {
+      val t = new Term().feed("e\u0301x")
+      eq("text", t.line(0), "e\u0301x")
       eq("cursor", t.pos, (2, 0))
+      eq("cell", (t.at(0, 0).cp, t.at(0, 0).zw), ('e'.toInt, "\u0301"))
+      eq("next cell", t.at(1, 0).zw, "")
+    }
+    test("wide: several zero-width characters stack on one cell") {
+      val t = new Term().feed("a\u0301\u0308\u200b")
+      eq("zw", t.at(0, 0).zw, "\u0301\u0308\u200b")
+    }
+    test("wide: a zero-width character after a wide character joins the wide cell, not the spacer") {
+      val t = new Term().feed("\u4e2d\u0301")
+      eq("head", t.at(0, 0).zw, "\u0301")
+      eq("spacer", t.at(1, 0).zw, "")
+    }
+    test("wide: with a wrap pending a zero-width character joins the last cell") {
+      val t = new Term().feed("abcdefghij\u0301")
+      eq("last", t.at(9, 0).zw, "\u0301")
+      eq("still pending", t.g.cursorWrapPending, true)
+    }
+    test("wide: a zero-width character at the start of a line joins the first cell") {
+      val t = new Term().feed("\u0301")
+      eq("first", t.at(0, 0).zw, "\u0301")
+      eq("cursor", t.pos, (0, 0))
+    }
+    test("wide: overwriting a cell drops its zero-width characters") {
+      val t = new Term().feed("e\u0301\rx")
+      eq("zw", t.at(0, 0).zw, "")
+      eq("text", t.line(0), "x")
+    }
+    test("wide: zero-width characters move with the cell (ICH / DCH / scrolling / reflow)") {
+      val t = new Term().feed("e\u0301f\r\u001b[2@")
+      eq("ich", t.at(2, 0).zw, "\u0301")
+      t.feed("\u001b[2P")
+      eq("dch", t.at(0, 0).zw, "\u0301")
+      t.feed("\u001b[5;1H\n")
+      eq("scrolled into history", t.g.cellAt(0, -1).zw, "\u0301")
+      t.g.resize(4, 5)
+      yes("kept after reflow", (-t.g.historySize until 5).exists(y => t.g.cellAt(0, y).zw == "\u0301"))
+    }
+    test("wide: erasing a cell drops its zero-width characters") {
+      val t = new Term().feed("e\u0301\u001b[1K")
+      eq("zw", t.at(0, 0).zw, "")
+    }
+    test("wide: a cell keeps at most 32 UTF-16 units of zero-width characters") {
+      val t = new Term().feed("a" + "\u0301" * 100)
+      eq("len", t.at(0, 0).zw.length, Grid.MaxZeroWidth)
+    }
+    test("wide: the width table is unicode-width 0.2 (what alacritty uses)") {
+      eq("soft hyphen is zero width", CharWidth.of(0xad), 0)
+      eq("variation selector 16", CharWidth.of(0xfe0f), 0)
+      eq("zero width space", CharWidth.of(0x200b), 0)
+      eq("emoji", CharWidth.of(0x1f600), 2)
+      eq("width-3 Khmer sign counts as wide", CharWidth.of(0x17d8), 2)
+      eq("hangul jamo medial is zero width", CharWidth.of(0x1160), 0)
+      eq("C1 control", CharWidth.of(0x85), -1)
+      eq("unassigned is narrow", CharWidth.of(0x378), 1)
+      eq("plane 2 ideograph", CharWidth.of(0x20000), 2)
+      eq("tag character", CharWidth.of(0xe0041), 0)
+      eq("out of range", CharWidth.of(0x110000), -1)
     }
     test("wide: width of ordinary characters") {
       eq("ascii", CharWidth.of('a'.toInt), 1)
@@ -895,16 +1010,26 @@ object GridSelfTest:
       val t = new Term().feed(s"$E[3;4H$E[?1049h$E[1;1H$E[?1049l")
       eq("pos", t.pos, (3, 2))
     }
-    test("alt: 47 switches without touching the saved cursor") {
-      val t = new Term().feed(s"main$E[?47hALT$E[?47l")
-      yes("back on main", !t.g.isAltScreen)
-      eq("main", t.line(0), "main")
+    test("alt: 47 and 1047 are ignored like other unknown modes (alacritty only has 1049)") {
+      val t = new Term().feed(s"main$E[?47hALT")
+      yes("47 stays on main", !t.g.isAltScreen)
+      t.feed(s"$E[?1047hX")
+      yes("1047 stays on main", !t.g.isAltScreen)
+      eq("main", t.line(0), "mainALTX")
+      t.feed(s"$E[?47$$p$E[?1047$$p")
+      eq("DECRQM: not recognized", t.replies.toVector, Vector(s"$E[?47;0$$y", s"$E[?1047;0$$y"))
     }
-    test("alt: 1047 clears the alt screen when leaving") {
-      val t = new Term().feed(s"main$E[?1047hALT$E[?1047l")
-      eq("main", t.line(0), "main")
-      t.feed(s"$E[?47h")
-      eq("alt content was cleared", t.line(0), "")
+    test("alt: the main and the alternate screen have their own kitty keyboard stack (alacritty swap_alt)") {
+      val t = new Term().feed(s"$E[>1u")
+      eq("main", t.g.kbdMode, 1)
+      t.feed(s"$E[?1049h")
+      eq("alt starts empty", (t.g.kbdMode, t.g.keyboardStack), (0, Vector()))
+      t.feed(s"$E[>4u")
+      eq("alt push", t.g.kbdMode, 4)
+      t.feed(s"$E[?1049l")
+      eq("main restored", (t.g.kbdMode, t.g.keyboardStack), (1, Vector(1)))
+      t.feed(s"$E[?1049h")
+      eq("alt restored", (t.g.kbdMode, t.g.keyboardStack), (4, Vector(4)))
     }
     test("alt: scrolling in the alt screen does not touch the main screen") {
       val t = new Term().fill().feed(s"$E[?1049h")

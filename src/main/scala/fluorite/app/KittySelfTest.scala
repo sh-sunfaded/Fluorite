@@ -376,7 +376,7 @@ object KittySelfTest:
       val g = gridWith(10, 4)
       var i = 0
       while i < 300 do
-        feed(g, dcs(solid(10, 6)) + s"$E[2J$E[H")
+        feed(g, dcs(solid(10, 6)) + s"$E[2J$E[3J$E[H") // ED 2 は履歴へ送るので(alacritty と同じ)、ED 3 で履歴も消す
         i += 1
       yes(s"count ${g.imageCount}", g.imageCount <= Grid.ImageGcThreshold + 1)
       feed(g, dcs(solid(10, 6)))

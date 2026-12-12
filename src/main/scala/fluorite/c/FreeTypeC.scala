@@ -11,7 +11,6 @@ private[c] object FtX:
   def FT_Set_Pixel_Sizes(face: Ptr[Byte], w: CUnsignedInt, h: CUnsignedInt): CInt = extern
   def FT_Get_Char_Index(face: Ptr[Byte], cp: Long): CUnsignedInt = extern
   def FT_Load_Glyph(face: Ptr[Byte], index: CUnsignedInt, flags: CInt): CInt = extern
-  def FT_Load_Char(face: Ptr[Byte], cp: Long, flags: CInt): CInt = extern
 
 /**
  * FreeType の安全なラッパ(x86_64 Linux の構造体レイアウトを直読みする。fluorite.c に閉じ込めてある)。

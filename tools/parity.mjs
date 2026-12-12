@@ -4,6 +4,7 @@
 //   node tools/parity.mjs --visual        + Xvfb 上で実 alacritty と fluorite を起動してスクリーンショットをピクセル比較
 //   node tools/parity.mjs --perf          + スループット計測(fluorite --bench と、Xvfb 上での端末の実行時間の比較)
 //   --out FILE                            結果を Markdown で書く(既定: stdout だけ)
+//   --save-dumps DIR                      バッテリの入力とダンプを DIR に保存する(変更前後の比較用)
 // 必要なもの: ビルド済みの fluorite-out、(--visual / --perf) nix・alacritty・ImageMagick(import)・xdotool。無ければその項目は SKIP と報告する。
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from "node:fs";
@@ -17,6 +18,8 @@ const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : un
 const VISUAL = flag("--visual") || flag("--perf");
 const PERF = flag("--perf");
 const OUT = opt("--out");
+// --save-dumps DIR: 各バッテリの入力(<name>.bin)と 80x24 のダンプ(<name>.dump)を DIR に書く(回帰比較用)
+const SAVE = opt("--save-dumps");
 
 const E = "\x1b";
 const work = join(tmpdir(), `fluorite-parity-${process.pid}`);
@@ -145,6 +148,7 @@ for (const b of batteries) {
     if (join_(wide) !== join_(narrow) || join_(wide).length !== 160) problems.push("text differs between 80 and 40 columns");
   }
   b.dump = a.out;
+  if (SAVE) { mkdirSync(SAVE, { recursive: true }); writeFileSync(join(SAVE, `${b.name}.bin`), b.bytes); writeFileSync(join(SAVE, `${b.name}.dump`), a.out); }
   const ok = problems.length === 0;
   results.push({ name: b.name, text: ok });
   log(`| ${b.name} | ${ok ? "PASS" : "FAIL"} | ${ok ? b.note : problems.join("; ")} |`);

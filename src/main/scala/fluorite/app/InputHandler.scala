@@ -355,8 +355,6 @@ final class InputHandler(
     lastMotion = (-1, -1)
     clicks.reset()
 
-  def isDragging: Boolean = dragging
-
   def currentCell: (Int, Int) = (curCol, curRow)
 
 /**

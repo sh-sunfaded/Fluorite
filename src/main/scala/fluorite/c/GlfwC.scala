@@ -16,7 +16,6 @@ private[c] object GlfwX:
   def glfwPollEvents(): Unit = extern
   def glfwGetFramebufferSize(win: Ptr[Byte], w: Ptr[CInt], h: Ptr[CInt]): Unit = extern
   def glfwWindowShouldClose(win: Ptr[Byte]): CInt = extern
-  def glfwSetWindowShouldClose(win: Ptr[Byte], value: CInt): Unit = extern
   def glfwSetKeyCallback(win: Ptr[Byte], cb: CFuncPtr5[Ptr[Byte], CInt, CInt, CInt, CInt, Unit]): CVoidPtr = extern
   def glfwSetCharCallback(win: Ptr[Byte], cb: CFuncPtr2[Ptr[Byte], CUnsignedInt, Unit]): CVoidPtr = extern
   def glfwSetMouseButtonCallback(win: Ptr[Byte], cb: CFuncPtr4[Ptr[Byte], CInt, CInt, CInt, Unit]): CVoidPtr = extern
@@ -38,16 +37,6 @@ private[c] object GlfwX:
 object GlfwC:
   import GlfwX.*
 
-  final val GLFW_PRESS = 1
-  final val GLFW_REPEAT = 2
-  final val GLFW_KEY_ESCAPE = 256
-  final val GLFW_KEY_ENTER = 257
-  final val GLFW_KEY_TAB = 258
-  final val GLFW_KEY_BACKSPACE = 259
-  final val GLFW_KEY_RIGHT = 262
-  final val GLFW_KEY_LEFT = 263
-  final val GLFW_KEY_DOWN = 264
-  final val GLFW_KEY_UP = 265
   private val GLFW_CONTEXT_VERSION_MAJOR = 0x22002
   private val GLFW_CONTEXT_VERSION_MINOR = 0x22003
   private val GLFW_OPENGL_PROFILE = 0x22008
@@ -119,7 +108,6 @@ object GlfwC:
   def swapBuffers(h: Long): Unit = glfwSwapBuffers(ptr(h))
   def pollEvents(): Unit = glfwPollEvents()
   def shouldClose(h: Long): Boolean = glfwWindowShouldClose(ptr(h)) != 0
-  def setShouldClose(h: Long, v: Boolean): Unit = glfwSetWindowShouldClose(ptr(h), if v then 1 else 0)
 
   /** (幅, 高さ) のピクセル数。 */
   def framebufferSize(h: Long): (Int, Int) =

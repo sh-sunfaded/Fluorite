@@ -60,15 +60,6 @@ object Search:
           n += 1
     out.result()
 
-  /** 論理行の中の、点 (x, y) を含む文字の添字。 */
-  def textIndexAt(l: Line, x: Int, y: Int): Option[Int] =
-    var i = 0
-    var r: Option[Int] = None
-    while r.isEmpty && i < l.text.length do
-      if l.ys(i) == y && x >= l.xs(i) && x < l.xs(i) + l.widths(i) then r = Some(i)
-      i += 1
-    r
-
 /**
  * 検索の状態(M7)。クエリ(正規表現。大文字を含まなければ大文字小文字を区別しない)、一致の一覧、フォーカス中の一致。
  * 方向は「Enter が進む向き」。ラップする(端まで行ったら反対側の端へ)。

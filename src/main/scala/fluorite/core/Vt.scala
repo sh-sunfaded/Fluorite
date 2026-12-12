@@ -35,6 +35,9 @@ final class Params:
   private val subs = new Array[Int](Params.Max)
   private var curSub = 0
   private var n = 0
+  /** トップレベルのパラメータの先頭位置(count を最初に呼んだ時に作る。-1 = 未作成)。 */
+  private val tops = new Array[Int](Params.Max)
+  private var topN = -1
 
   /** パラメータ + サブパラメータの総数。 */
   def length: Int = n
@@ -44,18 +47,50 @@ final class Params:
   private[core] def clear(): Unit =
     curSub = 0
     n = 0
+    topN = -1
 
   private[core] def push(item: Int): Unit =
     subs(n - curSub) = curSub + 1
     vals(n) = item
     curSub = 0
     n += 1
+    topN = -1
 
   private[core] def extend(item: Int): Unit =
     subs(n - curSub) = curSub + 1
     vals(n) = item
     curSub += 1
     n += 1
+    topN = -1
+
+  // ---- 割り当てなしの読み出し(M10: ホットパスで toVector を作らないため)
+
+  /** トップレベルのパラメータの数(toVector.length と同じ)。 */
+  def count: Int =
+    if topN < 0 then
+      var i = 0
+      var k = 0
+      while i < n do
+        tops(k) = i
+        k += 1
+        i += subs(i)
+      topN = k
+    topN
+
+  /** トップレベルのパラメータ i の先頭の値(toVector(i)(0) と同じ)。i は count 未満。 */
+  def value(i: Int): Int =
+    count: Unit
+    vals(tops(i))
+
+  /** トップレベルのパラメータ i の値の数(サブパラメータ込み。toVector(i).length と同じ)。 */
+  def subCount(i: Int): Int =
+    count: Unit
+    subs(tops(i))
+
+  /** トップレベルのパラメータ i の j 番目の値(toVector(i)(j) と同じ)。 */
+  def sub(i: Int, j: Int): Int =
+    count: Unit
+    vals(tops(i) + j)
 
   /** トップレベルのパラメータごとの値(サブパラメータ込み)。 */
   def toVector: Vector[Vector[Int]] =
@@ -80,6 +115,16 @@ trait TermHandler:
   /** 表示可能な文字(コードポイント)。DEL(0x7F)も vte と同様に print で届く。 */
   def print(codePoint: Int): Unit = ()
 
+  /**
+   * 印字可能な ASCII(0x20-0x7E)の連続 bytes[from, until)。既定は 1 文字ずつ print する。
+   * まとめて書けるハンドラ(Grid)は上書きして速くする。結果は print を順に呼んだ時と同じでなければならない。
+   */
+  def printAscii(bytes: Array[Byte], from: Int, until: Int): Unit =
+    var i = from
+    while i < until do
+      print(bytes(i).toInt)
+      i += 1
+
   /** C0(0x00-0x1F)、C1(0x80-0x9F)の制御機能。 */
   def execute(b: Int): Unit = ()
 
@@ -103,12 +148,16 @@ trait TermHandler:
 /** バイト列状態機械。単スレッド前提。 */
 final class VtParser(handler: TermHandler):
   import ParserState.*
+  import VtParser.*
 
   private val MaxIntermediates = 2
   private val MaxOscParams = 16
   private val MaxOscRaw = 1 << 20
 
-  var state: ParserState = Ground
+  /** 状態は Int で持つ(enum の比較より分岐が速い)。値は ParserState の ordinal。 */
+  private var st: Int = Ground.ordinal
+  def state: ParserState = ParserState.fromOrdinal(st)
+  def state_=(s: ParserState): Unit = st = s.ordinal
 
   private val intermediates = new Array[Byte](MaxIntermediates)
   private var intermediateIdx = 0
@@ -130,10 +179,10 @@ final class VtParser(handler: TermHandler):
   private var utf8Hi = 0xbf
 
   /** どのシーケンスの途中でもなく、UTF-8 の途中でもない。 */
-  def isIdle: Boolean = state == Ground && utf8Count == 0
+  def isIdle: Boolean = st == SGround && utf8Count == 0
 
   def reset(): Unit =
-    state = Ground
+    st = SGround
     utf8Count = 0
     resetParams()
     oscLen = 0
@@ -148,8 +197,16 @@ final class VtParser(handler: TermHandler):
     var i = off
     val end = off + len
     while i < end do
-      step(bytes(i) & 0xff)
-      i += 1
+      val b = bytes(i) & 0xff
+      if st == SGround && utf8Count == 0 && b >= 0x20 && b < 0x7f then
+        // 印字可能な ASCII の連続はまとめて渡す(1 文字ずつの print と同じ結果になる)
+        var j = i + 1
+        while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
+        handler.printAscii(bytes, i, j)
+        i = j
+      else
+        step(b)
+        i += 1
 
   /** handler.terminated が true になったら止まる。処理したバイト数を返す。 */
   def advanceUntilTerminated(bytes: Array[Byte], off: Int, len: Int): Int =
@@ -160,7 +217,7 @@ final class VtParser(handler: TermHandler):
     i
 
   private def step(b: Int): Unit =
-    if state == Ground then ground(b) else nonGround(b)
+    if st == SGround then ground(b) else nonGround(b)
 
   // ---------------------------------------------------------------- Ground / UTF-8
 
@@ -184,7 +241,7 @@ final class VtParser(handler: TermHandler):
     if pending then
       if b < 0x80 then
         if b == 0x1b then
-          state = Escape
+          st = SEscape
           resetParams()
         else if b < 0x20 then handler.execute(b)
         else handler.print(b)
@@ -211,21 +268,21 @@ final class VtParser(handler: TermHandler):
   // ---------------------------------------------------------------- 非 Ground
 
   private def nonGround(b: Int): Unit =
-    state match
-      case CsiEntry => csiEntry(b)
-      case CsiIgnore => csiIgnore(b)
-      case CsiIntermediate => csiIntermediate(b)
-      case CsiParam => csiParam(b)
-      case DcsEntry => dcsEntry(b)
-      case DcsIgnore => anywhere(b)
-      case DcsIntermediate => dcsIntermediate(b)
-      case DcsParam => dcsParam(b)
-      case DcsPassthrough => dcsPassthrough(b)
-      case Escape => esc(b)
-      case EscapeIntermediate => escIntermediate(b)
-      case OscString => oscString(b)
-      case SosPmApcString => anywhere(b)
-      case Ground => ground(b)
+    (st: @scala.annotation.switch) match
+      case SCsiEntry => csiEntry(b)
+      case SCsiIgnore => csiIgnore(b)
+      case SCsiIntermediate => csiIntermediate(b)
+      case SCsiParam => csiParam(b)
+      case SDcsEntry => dcsEntry(b)
+      case SDcsIgnore => anywhere(b)
+      case SDcsIntermediate => dcsIntermediate(b)
+      case SDcsParam => dcsParam(b)
+      case SDcsPassthrough => dcsPassthrough(b)
+      case SEscape => esc(b)
+      case SEscapeIntermediate => escIntermediate(b)
+      case SOscString => oscString(b)
+      case SSosPmApcString => anywhere(b)
+      case _ => ground(b)
 
   private def isC0Execute(b: Int): Boolean =
     (b >= 0x00 && b <= 0x17) || b == 0x19 || (b >= 0x1c && b <= 0x1f)
@@ -233,42 +290,42 @@ final class VtParser(handler: TermHandler):
   private def anywhere(b: Int): Unit =
     if b == 0x18 || b == 0x1a then
       handler.execute(b)
-      state = Ground
+      st = SGround
     else if b == 0x1b then
       resetParams()
-      state = Escape
+      st = SEscape
 
   private def csiEntry(b: Int): Unit =
     if isC0Execute(b) then handler.execute(b)
     else if b >= 0x20 && b <= 0x2f then
       collect(b)
-      state = CsiIntermediate
+      st = SCsiIntermediate
     else if b >= 0x30 && b <= 0x39 then
       paramNext(b)
-      state = CsiParam
+      st = SCsiParam
     else if b == 0x3a then
       subparam()
-      state = CsiParam
+      st = SCsiParam
     else if b == 0x3b then
       nextParam()
-      state = CsiParam
+      st = SCsiParam
     else if b >= 0x3c && b <= 0x3f then
       collect(b)
-      state = CsiParam
+      st = SCsiParam
     else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
     else anywhere(b)
 
   private def csiIgnore(b: Int): Unit =
     if isC0Execute(b) then handler.execute(b)
     else if b >= 0x20 && b <= 0x3f then ()
-    else if b >= 0x40 && b <= 0x7e then state = Ground
+    else if b >= 0x40 && b <= 0x7e then st = SGround
     else if b == 0x7f then ()
     else anywhere(b)
 
   private def csiIntermediate(b: Int): Unit =
     if isC0Execute(b) then handler.execute(b)
     else if b >= 0x20 && b <= 0x2f then collect(b)
-    else if b >= 0x30 && b <= 0x3f then state = CsiIgnore
+    else if b >= 0x30 && b <= 0x3f then st = SCsiIgnore
     else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
     else anywhere(b)
 
@@ -276,11 +333,11 @@ final class VtParser(handler: TermHandler):
     if isC0Execute(b) then handler.execute(b)
     else if b >= 0x20 && b <= 0x2f then
       collect(b)
-      state = CsiIntermediate
+      st = SCsiIntermediate
     else if b >= 0x30 && b <= 0x39 then paramNext(b)
     else if b == 0x3a then subparam()
     else if b == 0x3b then nextParam()
-    else if b >= 0x3c && b <= 0x3f then state = CsiIgnore
+    else if b >= 0x3c && b <= 0x3f then st = SCsiIgnore
     else if b >= 0x40 && b <= 0x7e then csiDispatch(b)
     else if b == 0x7f then ()
     else anywhere(b)
@@ -289,19 +346,19 @@ final class VtParser(handler: TermHandler):
     if isC0Execute(b) then ()
     else if b >= 0x20 && b <= 0x2f then
       collect(b)
-      state = DcsIntermediate
+      st = SDcsIntermediate
     else if b >= 0x30 && b <= 0x39 then
       paramNext(b)
-      state = DcsParam
+      st = SDcsParam
     else if b == 0x3a then
       subparam()
-      state = DcsParam
+      st = SDcsParam
     else if b == 0x3b then
       nextParam()
-      state = DcsParam
+      st = SDcsParam
     else if b >= 0x3c && b <= 0x3f then
       collect(b)
-      state = DcsParam
+      st = SDcsParam
     else if b >= 0x40 && b <= 0x7e then hookAction(b)
     else if b == 0x7f then ()
     else anywhere(b)
@@ -309,7 +366,7 @@ final class VtParser(handler: TermHandler):
   private def dcsIntermediate(b: Int): Unit =
     if isC0Execute(b) then ()
     else if b >= 0x20 && b <= 0x2f then collect(b)
-    else if b >= 0x30 && b <= 0x3f then state = DcsIgnore
+    else if b >= 0x30 && b <= 0x3f then st = SDcsIgnore
     else if b >= 0x40 && b <= 0x7e then hookAction(b)
     else if b == 0x7f then ()
     else anywhere(b)
@@ -318,11 +375,11 @@ final class VtParser(handler: TermHandler):
     if isC0Execute(b) then ()
     else if b >= 0x20 && b <= 0x2f then
       collect(b)
-      state = DcsIntermediate
+      st = SDcsIntermediate
     else if b >= 0x30 && b <= 0x39 then paramNext(b)
     else if b == 0x3a then subparam()
     else if b == 0x3b then nextParam()
-    else if b >= 0x3c && b <= 0x3f then state = DcsIgnore
+    else if b >= 0x3c && b <= 0x3f then st = SDcsIgnore
     else if b >= 0x40 && b <= 0x7e then hookAction(b)
     else if b == 0x7f then ()
     else anywhere(b)
@@ -332,38 +389,38 @@ final class VtParser(handler: TermHandler):
     else if b == 0x18 || b == 0x1a then
       handler.unhook()
       handler.execute(b)
-      state = Ground
+      st = SGround
     else if b == 0x1b then
       handler.unhook()
       resetParams()
-      state = Escape
+      st = SEscape
     else if b == 0x9c then
       handler.unhook()
-      state = Ground
+      st = SGround
     // 0x7f とその他の 0x80 以上は無視
 
   private def esc(b: Int): Unit =
     if isC0Execute(b) then handler.execute(b)
     else if b >= 0x20 && b <= 0x2f then
       collect(b)
-      state = EscapeIntermediate
+      st = SEscapeIntermediate
     else if b == 0x50 then
       resetParams()
-      state = DcsEntry
-    else if b == 0x58 || b == 0x5e || b == 0x5f then state = SosPmApcString
+      st = SDcsEntry
+    else if b == 0x58 || b == 0x5e || b == 0x5f then st = SSosPmApcString
     else if b == 0x5b then
       resetParams()
-      state = CsiEntry
+      st = SCsiEntry
     else if b == 0x5d then
       oscLen = 0
       oscNum = 0
-      state = OscString
+      st = SOscString
     else if (b >= 0x30 && b <= 0x7e) then
       // 0x30-0x4f, 0x51-0x57, 0x59-0x5a, 0x5c, 0x60-0x7e(上で個別処理した 0x50/0x58/0x5b/0x5d/0x5e/0x5f を除く)
       escDispatch(b)
     else if b == 0x18 || b == 0x1a then
       handler.execute(b)
-      state = Ground
+      st = SGround
     // 0x1b(Escape のまま)、0x7f、0x80 以上は無視
 
   private def escIntermediate(b: Int): Unit =
@@ -377,15 +434,15 @@ final class VtParser(handler: TermHandler):
     if (b >= 0x00 && b <= 0x06) || (b >= 0x08 && b <= 0x17) || b == 0x19 || (b >= 0x1c && b <= 0x1f) then ()
     else if b == 0x07 then
       oscFinish(b)
-      state = Ground
+      st = SGround
     else if b == 0x18 || b == 0x1a then
       oscFinish(b)
       handler.execute(b)
-      state = Ground
+      st = SGround
     else if b == 0x1b then
       oscFinish(b)
       resetParams()
-      state = Escape
+      st = SEscape
     else if b == 0x3b then oscPutParam()
     else oscPut(b)
 
@@ -421,21 +478,28 @@ final class VtParser(handler: TermHandler):
       param = math.min(param * 10, 0xffff)
       param = math.min(param + (b - '0'), 0xffff)
 
-  private def currentIntermediates(): Array[Byte] = java.util.Arrays.copyOf(intermediates, intermediateIdx)
+  /**
+   * intermediates の配列。ハンドラが保持してよい約束なので、0 個と 1 個の時は使い回しの配列(中身を変えない)を渡し、
+   * 2 個の時だけ新しく作る(CSI ごとの割り当てを無くす)。
+   */
+  private def currentIntermediates(): Array[Byte] =
+    if intermediateIdx == 0 then VtParser.NoIntermediates
+    else if intermediateIdx == 1 then VtParser.OneIntermediate(intermediates(0) & 0xff)
+    else java.util.Arrays.copyOf(intermediates, intermediateIdx)
 
   private def csiDispatch(b: Int): Unit =
     if params.isFull then ignoring = true else params.push(param)
     handler.csiDispatch(params, currentIntermediates(), ignoring, b.toChar)
-    state = Ground
+    st = SGround
 
   private def hookAction(b: Int): Unit =
     if params.isFull then ignoring = true else params.push(param)
     handler.hook(params, currentIntermediates(), ignoring, b.toChar)
-    state = DcsPassthrough
+    st = SDcsPassthrough
 
   private def escDispatch(b: Int): Unit =
     handler.escDispatch(currentIntermediates(), ignoring, b)
-    state = Ground
+    st = SGround
 
   private def oscPut(b: Int): Unit =
     if oscLen < MaxOscRaw then
@@ -465,3 +529,23 @@ final class VtParser(handler: TermHandler):
     handler.oscDispatch(out, terminator == 0x07)
     oscLen = 0
     oscNum = 0
+
+object VtParser:
+  // 状態の番号(ParserState の ordinal と同じ順)
+  private final val SGround = 0
+  private final val SEscape = 1
+  private final val SEscapeIntermediate = 2
+  private final val SCsiEntry = 3
+  private final val SCsiParam = 4
+  private final val SCsiIntermediate = 5
+  private final val SCsiIgnore = 6
+  private final val SDcsEntry = 7
+  private final val SDcsParam = 8
+  private final val SDcsIntermediate = 9
+  private final val SDcsPassthrough = 10
+  private final val SDcsIgnore = 11
+  private final val SOscString = 12
+  private final val SSosPmApcString = 13
+
+  private[core] val NoIntermediates: Array[Byte] = new Array[Byte](0)
+  private[core] val OneIntermediate: Array[Array[Byte]] = Array.tabulate(256)(b => Array(b.toByte))

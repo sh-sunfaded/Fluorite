@@ -4,7 +4,6 @@ package fluorite.app
 object Cli:
   final case class Options(
       selftest: Boolean = false,
-      relay: Boolean = false,
       smoke: Boolean = false,
       /** stdin(または FILE)のバイト列を Grid に流して、画面をテキストでダンプする(M9)。 */
       dump: Boolean = false,
@@ -33,7 +32,6 @@ object Cli:
       |      --working-directory <DIR>     Start the shell in the specified working directory
       |  -e, --command <COMMAND>...        Command and args to execute (must be the last argument)
       |      --selftest                    Run the built-in self tests
-      |      --relay                       Relay a shell through stdin/stdout (no window)
       |      --smoke                       Open the window for a few loop iterations and exit
       |      --dump [FILE]                 Feed FILE (or stdin) to the terminal model and print the screen as text
       |      --size <COLSxROWS>            Terminal size for --dump (default 80x24)
@@ -65,7 +63,6 @@ object Cli:
       val (name, inline) = if eqIdx > 0 then (a.substring(0, eqIdx), Some(a.substring(eqIdx + 1))) else (a, None)
       name match
         case "--selftest" => o = o.copy(selftest = true)
-        case "--relay" => o = o.copy(relay = true)
         case "--smoke" => o = o.copy(smoke = true)
         case "--dump" => o = o.copy(dump = true)
         case "--bench" => o = o.copy(bench = true)
