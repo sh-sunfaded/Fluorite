@@ -50,7 +50,7 @@ object Gui:
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
     val command = if opts.command.nonEmpty then opts.command else cfg.shell.map(s => s.program +: s.args).getOrElse(Vector.empty)
-    val cwd = opts.workingDirectory.orElse(cfg.workingDirectory)
+    val cwd = Apply.workingDirectory(opts, cfg)
     try pty.open(cols, rows, command, cwd, cfg.env)
     catch
       case e: java.io.IOException =>
