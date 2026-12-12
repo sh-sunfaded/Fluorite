@@ -39,7 +39,7 @@ object Dump:
     line(s"modes: appCursor=${g.appCursor} appKeypad=${g.appKeypad} autoWrap=${g.autoWrap} origin=${g.originMode} insert=${g.insertMode} lnm=${g.lineFeedNewLine} bracketedPaste=${g.bracketedPaste}")
     line(s"mouse: click=${g.mouseClick} drag=${g.mouseDrag} motion=${g.mouseMotion} sgr=${g.sgrMouse} utf8=${g.utf8Mouse} focus=${g.focusInOut} altScroll=${g.alternateScroll}")
     line(s"sync: depth=${g.syncDepth} kitty: flags=${g.kbdMode} stack=${g.keyboardStack.mkString("[", ",", "]")}")
-    line(s"images: live=${g.imageCount} placed=${g.imagesPlaced} bell=${g.bellCount}")
+    line(s"bell=${g.bellCount}")
     line(s"replies: ${replies.size}")
     replies.foreach(r => line("  " + esc(new String(r, java.nio.charset.StandardCharsets.UTF_8))))
     line(s"-- scrollback (${g.historySize}) --")

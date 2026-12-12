@@ -35,8 +35,6 @@ object Gui:
     val (fbW, fbH) = GlfwC.framebufferSize(win)
     val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
     val grid = Apply.newGrid(cfg, cols, rows)
-    grid.cellPxW = font.cellWidth
-    grid.cellPxH = font.cellHeight
     var renderer = Apply.newRenderer(cfg, font, fbW, fbH)
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
@@ -134,8 +132,6 @@ object Gui:
                 renderer = nr
                 font = nf
                 fontPt = next
-                grid.cellPxW = nf.cellWidth
-                grid.cellPxH = nf.cellHeight
                 val (c, r) = Apply.gridSize(cfg2, nf, fw, fh)
                 if session.resize(c, r) then smokeResizes += 1
                 session.input.geometry = geometryFor(fw)
@@ -208,12 +204,7 @@ object Gui:
               in.charEvent('1')
             case 50 =>
               smokeM7 += s"hint copy -> system clipboard='${GlfwC.clipboard(win)}'"
-            case 52 =>
-              // M8: sixel(赤い 40x24 の画像)を実ウィンドウの Grid に通す
-              session.feed(s"\u001b[2J\u001b[H\u001bP0;1q#1;2;100;0;0" + ("!40~-" * 3) + "!40~\u001b\\")
-              smokeM7 += s"sixel placed=${grid.imagesPlaced} images=${grid.imageCount} error=${grid.lastSixelError} cell=${grid.cellPxW}x${grid.cellPxH}"
             case 54 =>
-              smokeM7 += s"sixel texture uploaded=${renderer.imageTextures}"
               smokeFrames = frames
               session.feed("\u001b[?2026h\u001b[2J\u001b[Hheld output")
             case 57 =>

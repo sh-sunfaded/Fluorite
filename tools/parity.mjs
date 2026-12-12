@@ -84,15 +84,6 @@ const batteries = [
     visual: true,
   },
   {
-    name: "sixel",
-    note: "sixel 画像(alacritty は未対応のため、画像部分の差は想定内)",
-    bytes: `before\r\n${E}Pq#1;2;100;0;0!40~-!40~-!40~${E}\\#after\r\n`,
-    expect: ["images: live=1 placed=1"],
-    visual: true,
-    sixelRows: [1, 2, 3],
-    alacrittyLacks: "sixel",
-  },
-  {
     name: "kitty-sync",
     note: "kitty keyboard / 同期出力の送出(画面には出ない: モードが正しく記録され、描画が崩れないこと)",
     bytes: `${E}[>1u${E}[?2026hsync block${E}[?2026l\r\n${E}[=8;2u${E}[?u${E}[<u\r\nafter\r\n`,
@@ -225,7 +216,7 @@ async function runTerminal(kind, b, env, cfgFile) {
 
 function compare(a, f, b, cell) {
   const w = Math.min(a.w, f.w), h = Math.min(a.h, f.h);
-  const classes = { cursor: 0, image: 0, glyph: 0, background: 0 };
+  const classes = { cursor: 0, glyph: 0, background: 0 };
   let strict = 0, tolerant = 0, total = w * h;
   const lastRow = b.ignoreLastRow ? Math.floor(h / cell.h) - 1 : -1;
   const cur = (b.dump.match(/cursor: x=(\d+) y=(\d+)/) ?? []).slice(1).map(Number);
@@ -241,8 +232,7 @@ function compare(a, f, b, cell) {
       if (d > 32) {
         tolerant++;
         const col = Math.floor(x / cell.w);
-        const kind = (cur.length === 2 && col === cur[0] && row === cur[1]) ? "cursor"
-          : (b.sixelRows?.includes(row) ? "image" : null);
+        const kind = (cur.length === 2 && col === cur[0] && row === cur[1]) ? "cursor" : null;
         const k = kind ?? `${col},${row}`;
         maxDiffByCell.set(k, (maxDiffByCell.get(k) ?? 0) + 1);
         if (kind) classes[kind]++;
@@ -294,9 +284,8 @@ if (VISUAL) {
         const cell = { w: Math.round(F.geo.w / 80), h: Math.round(F.geo.h / 24) };
         const r = compare(ca, cf, b, cell);
         const geomSame = A.geo.w === F.geo.w && A.geo.h === F.geo.h;
-        // 判定: 画像のないバッテリは許容差分が 1% 以下、sixel は画像部分を除いて 1% 以下
-        const nonImage = r.tolerant - r.classes.image;
-        const pass = geomSame && nonImage / r.total <= 0.01;
+        // 判定: 許容差分が 1% 以下
+        const pass = geomSame && r.tolerant / r.total <= 0.01;
         const cls = Object.entries(r.classes).filter(([, v]) => v > 0).map(([k, v]) => `${k}=${v}`).join(", ") || "-";
         results.push({ name: b.name, visual: pass });
         visualRows.push({ b, r, geomSame });

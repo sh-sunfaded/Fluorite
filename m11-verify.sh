@@ -24,7 +24,10 @@ if [ -n "$BASE" ]; then
   : >"$OUT/dumps.diff"
   for f in "$OUT"/dumps/*.dump; do
     n=$(basename "$f")
-    if [ -f "$BASE/dumps/$n" ]; then cmp -s "$f" "$BASE/dumps/$n" && echo "same  $n" || { echo "DIFF  $n"; diff "$BASE/dumps/$n" "$f" >>"$OUT/dumps.diff"; }
+    # M11 で sixel を削除したため、旧ダンプの "images: live=N placed=M bell=K" 行は "bell=K" へ正規化して比べる
+    if [ -f "$BASE/dumps/$n" ]; then sed -E 's/^images: live=[0-9]+ placed=[0-9]+ (bell=)/\1/' "$BASE/dumps/$n" >"$OUT/.base.dump"
+      cmp -s "$f" "$OUT/.base.dump" && echo "same  $n" || { echo "DIFF  $n"; diff "$OUT/.base.dump" "$f" >>"$OUT/dumps.diff"; }
     else echo "new   $n (no baseline)"; fi
   done | tee "$OUT/dumps.cmp"
+  for f in "$BASE"/dumps/*.dump; do [ -f "$OUT/dumps/$(basename "$f")" ] || echo "gone  $(basename "$f") (battery removed)"; done | tee -a "$OUT/dumps.cmp"
 fi

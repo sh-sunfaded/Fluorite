@@ -6,7 +6,7 @@ v0.1.0 は alacritty 0.17.0 との機能パリティを目標にした最初の�
 
 ## 機能(v0.1.0)
 
-- **端末**: vte 相当の VT パーサ、グリッド(リング、スクロールバック、代替画面、リサイズの折り返し再配置、全角・結合文字)、DEC/xterm の主要なモード、bracketed paste、マウス報告(SGR など)、フォーカス報告(1004)、OSC(タイトル・色・OSC 8 リンク・OSC 52 クリップボードなど)、DECSCUSR、同期出力(2026)、sixel 画像、kitty keyboard protocol
+- **端末**: vte 相当の VT パーサ、グリッド(リング、スクロールバック、代替画面、リサイズの折り返し再配置、全角・結合文字)、DEC/xterm の主要なモード、bracketed paste、マウス報告(SGR など)、フォーカス報告(1004)、OSC(タイトル・色・OSC 8 リンク・OSC 52 クリップボードなど)、DECSCUSR、同期出力(2026)、kitty keyboard protocol
 - **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅
 - **設定**: alacritty.toml 互換(自前の TOML パーサ。import、`[env]`、colors、font、window、cursor、selection、keyboard/mouse bindings、hints)。`--config-file` で明示も可
 - **入力**: alacritty 既定のキーバインド、vi モード、検索(自前の Pike VM 正規表現)、ヒント、選択(単語・行・ブロック・セマンティック)、クリップボード、OSC 8 リンクのクリックで開く、実行時のフォントサイズ変更(Ctrl+= / Ctrl+- / Ctrl+0)
@@ -27,10 +27,10 @@ install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/
 - **PRIMARY 選択(部分対応)**: GLFW にはクリップボード(CLIPBOARD)しかなく、X11/Wayland の primary selection は未対応。選択はアプリ内の primary として保持し、中ボタンの貼り付けは fluorite 内で完結する(他アプリとは共有しない)
 - **太字の合成(しない)**: 太字の face が見つからないフォントでは、通常の face のまま描く(alacritty と同じ。太字で色だけ明るくする設定は別)
 - **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
-- **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する。sixel 画像は大きさ変更で位置・大きさがずれる(画像は置いた時点のセル寸法で保持)
+- **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する
 - **処理量**: パーサ + グリッドは alacritty よりかなり遅い(`tools/parity-report.md` の測定を参照。最適化は v0.2 以降)
 - **描画の差**: グリフのラスタライズ(ヒンティング/アンチエイリアス)が alacritty と完全には一致しない。比較結果は `tools/parity-report.md`
-- sixel の DECSDM、画像の折り返し再配置、kitty graphics protocol、kitty keyboard の修飾キー単独イベントは未対応
+- 画像系(sixel / kitty graphics / OSC 1337)は alacritty 0.17.0 が未対応のため実装しない(DCS は記録して無視)。kitty keyboard の修飾キー単独イベントは未対応
 - macOS / Windows / BSD は v0.2 以降
 
 - 実装言語: Scala 3.9 LTS + Scala Native 0.5.13
@@ -76,7 +76,7 @@ nix develop path:. -c node tools/check.mjs                           # 静易チ
 - M2: VT パーサのゴールデンテスト。vte 0.15 のテストスイートからの移植、alacritty のエスケープ一覧
   (https://alacritty.org/misc-alacritty-escapes.html)の全エントリの照合、状態遷移の追加ケース。
   各ケースを一括 / 1 バイトずつ / あらゆる 2 分割で流し、結果が同一であることも確認する
-- M3〜M8: グリッド / 描画 / 設定 / 入力 / 検索・vi・ヒント / sixel・同期出力・kitty の各テスト
+- M3〜M8: グリッド / 描画 / 設定 / 入力 / 検索・vi・ヒント / DCS・同期出力・kitty の各テスト
 - M9: `--dump` の決定論性、フォーカス報告、フォントサイズ変更、太字・斜体の face、カーソル点滅、`[env]` の子プロセスへの反映、OSC 8 のクリック
 - M1: PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` の出力を master から読めること
 
@@ -91,4 +91,4 @@ nix develop path:. -c node tools/check.mjs                           # 静易チ
 
 ## マイルストーン
 
-M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド ✅ → M4 GL レンダラ+フォント ✅ → M5 設定/キーバインド ✅ → M6 入力/マウス/クリップボード ✅ → M7 検索/ヒント/vi モード ✅ → M8 sixel/同期出力/kitty kbd ✅ → M9 総合パリティ検収 ✅ → v0.1 リリース(タグは未作成)
+M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド ✅ → M4 GL レンダラ+フォント ✅ → M5 設定/キーバインド ✅ → M6 入力/マウス/クリップボード ✅ → M7 検索/ヒント/vi モード ✅ → M8 同期出力/kitty kbd(sixel は M11 で削除) ✅ → M9 総合パリティ検収 ✅ → v0.1 リリース(タグは未作成)

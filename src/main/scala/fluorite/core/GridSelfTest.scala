@@ -1158,7 +1158,7 @@ object GridSelfTest:
       eq("text", t.line(0), "x")
     }
     test("report: DCS body is not printed") {
-      eq("text", new Term().feed(s"${E}P1pabc$E\\z").line(0), "z") // q は sixel(M8)なので p を使う
+      eq("text", new Term().feed(s"${E}P1pabc$E\\z").line(0), "z")
     }
     test("report: SOS / PM / APC strings are swallowed") {
       eq("text", new Term().feed(s"a${E}X junk $E\\b$E^pm$E\\c${E}_apc$E\\d").line(0), "abcd")

@@ -339,7 +339,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.fg(i) = cur.fg
     scr.bg(i) = cur.bg
     scr.fl(i) = cur.flags | extra // Extra ビットも消える
-    if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, 0, null)
+    if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, null)
 
   private def mapCharset(cp: Int): Int =
     if cur.charsets(cur.activeCharset) == 1 then Grid.decGraphics(cp) else cp
@@ -436,7 +436,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
             scr.fg(j) = fg
             scr.bg(j) = bg
             scr.fl(j) = flags // Extra ビットも消える
-            if hasExtra then scr.setExtra(j, ul, link, 0, null)
+            if hasExtra then scr.setExtra(j, ul, link, null)
           i += 1
           if x + 1 < cols then cur.x = x + 1
           else
@@ -582,8 +582,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     urgencyHints = false
     bracketedPaste = false
     syncDepth = 0
-    images.clear()
-    imageVersion += 1
     appKeypad = false
     cursorShape = defaultCursorShape
     cursorStyleDefault = true
@@ -782,7 +780,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   private def isEmptyCell(i: Int): Boolean =
     val c = scr.cp(i)
-    (c == 0 || c == ' ' || c == '\t') && scr.bg(i) == 0 && scr.fg(i) == 0 && scr.zwAt(i) == null && scr.imgAt(i) == 0 &&
+    (c == 0 || c == ' ' || c == '\t') && scr.bg(i) == 0 && scr.fg(i) == 0 && scr.zwAt(i) == null &&
       (scr.fl(i) & (F.Inverse | F.AllUnderlines | F.Strike | F.WideSpacer | F.LeadingSpacer)) == 0
 
   private def clearScreenMode(mode: Int): Unit =
@@ -1156,144 +1154,24 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     val b = rgb & 0xff
     reply(f"\u001b]$prefix;rgb:$r%02x$r%02x/$g%02x$g%02x/$b%02x$b%02x$terminator")
 
-  // ---- DCS: 記録 + sixel(DCS q)
+  // ---- DCS: alacritty と同じく記録して無視する(sixel などの画像系は未対応)
 
   var dcsHookCount = 0
   var dcsUnhookCount = 0
   var lastDcs: Option[(String, Char)] = None
 
-  private var sixel: SixelDecoder = null
-
   override def hook(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
     dcsHookCount += 1
     lastDcs = Some((new String(intermediates, StandardCharsets.ISO_8859_1), action))
-    sixel = null
-    if action == 'q' && intermediates.isEmpty && !ignore then
-      // P2: 1 と 2 は背景を塗らない(透過)。0 や省略は、描かれなかった画素を端末の背景色で塗る
-      val p2 = if params.count > 1 then params.value(1) else 0
-      sixel = new SixelDecoder(sixelMaxWidth, sixelMaxHeight, dynamicColor(1), transparentBg = p2 == 1 || p2 == 2)
 
-  override def put(b: Int): Unit =
-    if sixel != null then sixel.put(b)
+  override def put(b: Int): Unit = ()
 
   override def unhook(): Unit =
     dcsUnhookCount += 1
-    if sixel != null then
-      val d = sixel
-      sixel = null
-      d.finish() match
-        case Right(img) => placeImage(img)
-        case Left(e) => lastSixelError = Some(e)
-
-  // ---- sixel 画像(M8): セルごとのタイル参照(Screen.img)で持つので、スクロール・消去・上書きはセルと同じに動く
-
-  /** 画像 1 枚あたりの最大の大きさ(ピクセル)。超えた画像は捨てる。 */
-  var sixelMaxWidth = Grid.SixelMaxWidth
-  var sixelMaxHeight = Grid.SixelMaxHeight
-
-  /** 1 セルのピクセル寸法(画像をセルへ割り当てる基準)。描画側が設定する。 */
-  var cellPxW = 10
-  var cellPxH = 20
-
-  /** 直近の sixel のエラー(なければ None)。 */
-  var lastSixelError: Option[String] = None
-  var imagesPlaced = 0
-
-  private val images = scala.collection.mutable.HashMap.empty[Int, PlacedImage]
-  private var nextImageId = 1
-
-  /** 画像の追加・破棄のたびに増える(描画側のテクスチャ管理用)。 */
-  var imageVersion = 0L
-
-  def imageCount: Int = images.size
-  def image(id: Int): Option[PlacedImage] = images.get(id)
-  def imageIds: Iterable[Int] = images.keys
-
-  /** セル(表示座標)のタイル参照。0 = 画像なし。 */
-  def viewImageAt(x: Int, yView: Int): Int = imageAt(x, yView - displayOffset)
-
-  def imageAt(x: Int, y: Int): Int =
-    if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.imgAt(scr.idx(x, y))
-
-  private def usedImageIds(): java.util.BitSet =
-    val used = new java.util.BitSet(Grid.MaxImages + 1)
-    // 有効な行(履歴 + 画面)だけを見る。ED 3 などで捨てた履歴の行に残ったタイルは参照に数えない
-    for s <- Seq(primary, altScreen) do
-      var y = -s.histLen
-      while y < s.rows do
-        var i = s.base(y)
-        val end = i + s.cols
-        while i < end do
-          val t = s.imgAt(i)
-          if t != 0 then used.set(Grid.tileId(t))
-          i += 1
-        y += 1
-    used
-
-  /** 参照されなくなった画像を捨てる。 */
-  private def collectImages(): Unit =
-    val used = usedImageIds()
-    val dead = images.keys.filter(k => !used.get(k)).toVector
-    dead.foreach(images.remove)
-    if dead.nonEmpty then imageVersion += 1
-
-  private def allocImageId(): Int =
-    if images.size >= Grid.ImageGcThreshold then collectImages()
-    if images.size >= Grid.MaxImages then 0
-    else
-      while images.contains(nextImageId) do nextImageId = nextImageId % Grid.MaxImages + 1
-      val id = nextImageId
-      nextImageId = nextImageId % Grid.MaxImages + 1
-      id
-
-  /** カーソル位置から画像を置く。置いた後、カーソルは画像の下の行の左端へ。 */
-  private def placeImage(img: SixelImage): Unit =
-    val tw = (img.width + cellPxW - 1) / cellPxW
-    val th = (img.height + cellPxH - 1) / cellPxH
-    if tw > Grid.MaxTiles || th > Grid.MaxTiles then lastSixelError = Some(s"image needs ${tw}x$th cells (limit ${Grid.MaxTiles})")
-    else
-      val id = allocImageId()
-      if id == 0 then lastSixelError = Some("too many images")
-      else
-        lastSixelError = None
-        images(id) = PlacedImage(img, cellPxW, cellPxH)
-        imageVersion += 1
-        imagesPlaced += 1
-        val x0 = cur.x
-        var ty = 0
-        while ty < th do
-          val x1 = math.min(cols, x0 + tw)
-          erase(cur.y, x0, x1)
-          var tx = 0
-          while x0 + tx < x1 do
-            scr.setImg(scr.idx(x0 + tx, cur.y), Grid.tile(id, tx, ty))
-            tx += 1
-          // 画像の最終行の右端のセルより右は、折り返しの印を付けない
-          linefeed()
-          ty += 1
-        cur.x = 0
-        cur.wrapPending = false
-
-/** 置いた画像(元の画像と、置いた時のセル寸法)。 */
-final case class PlacedImage(image: SixelImage, cellW: Int, cellH: Int)
 
 object Grid:
   /** 1 セルに付ける幅 0 の文字の上限(UTF-16 の長さ)。 */
   final val MaxZeroWidth = 32
-  /** sixel の最大サイズ(ピクセル)の既定。 */
-  final val SixelMaxWidth = 4096
-  final val SixelMaxHeight = 4096
-
-  /** 画像 id は 1..MaxImages(11 ビット)。タイルは 列・行とも 0..1023。 */
-  final val MaxImages = 2047
-  final val MaxTiles = 1024
-  final val ImageGcThreshold = 64
-
-  def tile(id: Int, tx: Int, ty: Int): Int = (id << 20) | (tx << 10) | ty
-  def tileId(v: Int): Int = v >>> 20
-  def tileX(v: Int): Int = (v >> 10) & 0x3ff
-  def tileY(v: Int): Int = v & 0x3ff
-
   /** スクロールバックの既定上限(行)。 */
   final val DefaultScrollback = 10000
 

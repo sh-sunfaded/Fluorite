@@ -28,13 +28,10 @@ object Shader:
       |in vec2 v_uv;
       |in vec4 v_color;
       |uniform sampler2D u_tex;
-      |uniform sampler2D u_img;
       |out vec4 o_color;
       |void main() {
       |  if (v_uv.x < 0.0) {
       |    o_color = v_color;
-      |  } else if (v_uv.x >= 2.0) {
-      |    o_color = texture(u_img, vec2(v_uv.x - 2.0, v_uv.y));
       |  } else {
       |    o_color = vec4(v_color.rgb, v_color.a * texture(u_tex, v_uv).r);
       |  }
@@ -42,11 +39,11 @@ object Shader:
       |""".stripMargin
 
   /** コンパイル済みプログラムと uniform の場所。 */
-  final case class Program(id: Int, uSize: Int, uTex: Int, uImg: Int)
+  final case class Program(id: Int, uSize: Int, uTex: Int)
 
   def build(): Program =
     val id = Gl.buildProgram(VertexSource, FragmentSource)
-    Program(id, Gl.uniformLocation(id, "u_size"), Gl.uniformLocation(id, "u_tex"), Gl.uniformLocation(id, "u_img"))
+    Program(id, Gl.uniformLocation(id, "u_size"), Gl.uniformLocation(id, "u_tex"))
 
   /** 頂点バッファ(Float 配列)。クアッドを積んで、Renderer が転送・描画する。 */
   final class QuadBuffer:
