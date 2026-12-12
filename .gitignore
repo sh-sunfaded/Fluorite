@@ -5,4 +5,4 @@ target/
 .classpath/
 *.class
 *.log
-逐次report.md\n
+逐次report.md
