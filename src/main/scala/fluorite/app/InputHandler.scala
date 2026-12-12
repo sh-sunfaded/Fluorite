@@ -339,11 +339,8 @@ final class InputHandler(
         while i < n do
           send(MouseEvent(MouseKind.Wheel, if up then 0 else 1, curCol, curRow, mods))
           i += 1
-      else
-        MouseReport.wheelAsArrows(grid, up, n * scrollMultiplier) match
-          case Some(b) => write(b)
-          // 通常画面(レポートなし): 表示を履歴の方へスクロールする
-          case None => if !grid.isAltScreen then grid.scrollDisplay((if up then 1 else -1) * n * scrollMultiplier)
+      // 通常画面(レポートなし): 表示を履歴の方へスクロールする(1007 の代替スクロールは M16 で廃止)
+      else if !grid.isAltScreen then grid.scrollDisplay((if up then 1 else -1) * n * scrollMultiplier)
 
   /** ウィンドウのリサイズなど、座標の意味が変わった時: 選択と進行中のドラッグを捨てる。 */
   def reset(): Unit =

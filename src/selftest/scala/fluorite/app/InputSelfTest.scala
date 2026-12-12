@@ -582,12 +582,10 @@ object InputSelfTest:
       eq("col 222 (x=223)", lat(MouseReport.encode(g, ev(MouseKind.Press, 0, 222, 0))), Some(s"$E[M" + " \u00ff!"))
       eq("col 223 (x=224)", MouseReport.encode(g, ev(MouseKind.Press, 0, 223, 0)), None)
     }
-    test("mouse UTF-8 (1005): coordinates above 95 are UTF-8 encoded characters") {
+    test("mouse UTF-8 (1005) is ignored (M16): the legacy X10 encoding stays") {
       val g = modes(s"$E[?1000h$E[?1005h")
-      val b = MouseReport.encode(g, ev(MouseKind.Press, 0, 200, 0)).get
-      eq("bytes", b.map(_ & 0xff).toVector, Vector(0x1b, '['.toInt, 'M'.toInt, 32, 0xc3, 0xa9, 33))
-      eq("small coordinates stay one byte", lat(MouseReport.encode(g, ev(MouseKind.Press, 0, 0, 0))), Some(s"$E[M" + " !!"))
-      eq("too far", MouseReport.encode(g, ev(MouseKind.Press, 0, 2015, 0)), None)
+      eq("legacy", lat(MouseReport.encode(g, ev(MouseKind.Press, 0, 0, 0))), Some(s"$E[M" + " !!"))
+      eq("beyond 223", MouseReport.encode(g, ev(MouseKind.Press, 0, 223, 0)), None)
     }
     test("mouse modes: nothing is reported when no mode is on") {
       val g = modes("")
@@ -675,24 +673,11 @@ object InputSelfTest:
       r.input.scroll(-1.0)
       eq("one down", r.out, s"$E[<65;3;2M")
     }
-    test("mouse: on the alternate screen the wheel becomes arrow keys (1007), 3 lines per notch") {
+    test("mouse: 1007 is ignored (M16): the wheel on the alternate screen sends nothing without reporting") {
       val r = new Rig(20, 5)
       r.feed(s"$E[?1049h$E[?1007h")
       r.input.scroll(1.0)
-      eq("up", r.out, s"$E[A" * 3)
-      r.reset()
-      r.feed(s"$E[?1h")
-      r.input.scroll(-1.0)
-      eq("down in app cursor mode", r.out, s"${E}OB" * 3)
-    }
-    test("mouse: no arrow keys on the primary screen, with 1007 off, or while reporting") {
-      val r = new Rig(20, 5)
-      r.feed(s"$E[?1007h")
-      r.input.scroll(1.0)
-      eq("primary screen", r.out, "")
-      r.feed(s"$E[?1049h$E[?1007l")
-      r.input.scroll(1.0)
-      eq("1007 off", r.out, "")
+      eq("alt screen", r.out, "")
       r.feed(s"$E[?1007h$E[?1000h$E[?1006h")
       r.input.scroll(1.0)
       eq("reporting wins", r.out, s"$E[<64;1;1M")
@@ -727,26 +712,16 @@ object InputSelfTest:
       r.feed(s"$E]52;c;!!not base64!!\u0007")
       eq("clipboard", r.clip.content, "keep")
     }
-    test("osc52: a query is answered with the clipboard as base64") {
+    test("osc52: a query is never answered (write only, M16)") {
       val r = new Rig(20, 3)
       r.clip.content = "hello"
       r.feed(s"$E]52;c;?\u0007")
-      eq("reply", r.out, s"$E]52;c;${b64("hello")}$E\\")
-    }
-    test("osc52: set then query round-trips (including non-ASCII)") {
-      val r = new Rig(20, 3)
+      eq("no reply", r.out, "")
       r.feed(s"$E]52;c;${b64("往復 ok")}\u0007$E]52;c;?\u0007")
-      eq("reply", r.out, s"$E]52;c;${b64("往復 ok")}$E\\")
+      eq("set then query: still no reply", r.out, "")
+      eq("clipboard", r.clip.content, "往復 ok")
     }
-    test("osc52: each query is answered once, and an empty clipboard gives empty data") {
-      val r = new Rig(20, 3)
-      r.feed(s"$E]52;c;?\u0007$E]52;c;?\u0007")
-      eq("two replies", r.out, s"$E]52;c;$E\\" * 2)
-      r.reset()
-      r.feed("plain text") // 追加の問い合わせなし
-      eq("no new reply", r.out, "")
-    }
-    test("osc52: permissions (Disabled / OnlyCopy / OnlyPaste / CopyPaste)") {
+    test("osc52: permissions (Disabled blocks the write; every other mode only writes, M16)") {
       def run(m: Osc52Mode): (String, String) =
         val r = new Rig(20, 3, mode = m)
         r.clip.content = "old"
@@ -757,8 +732,8 @@ object InputSelfTest:
         (afterSet, r.out)
       eq("disabled", run(Osc52Mode.Disabled), ("old", ""))
       eq("only copy", run(Osc52Mode.OnlyCopy), ("new", ""))
-      eq("only paste", run(Osc52Mode.OnlyPaste), ("old", s"$E]52;c;${b64("old")}$E\\"))
-      eq("copy+paste", run(Osc52Mode.CopyPaste), ("new", s"$E]52;c;${b64("new")}$E\\"))
+      eq("only paste", run(Osc52Mode.OnlyPaste), ("old", ""))
+      eq("copy+paste", run(Osc52Mode.CopyPaste), ("new", ""))
     }
     test("osc52: the [terminal] osc52 setting is read from the config (default CopyPaste)") {
       eq("default", Config().terminal.osc52, Osc52Mode.CopyPaste)
@@ -840,11 +815,11 @@ object InputSelfTest:
       r.input.mouseButton(2, 1, 0) // 中ボタン
       eq("primary", r.out, "hello")
     }
-    test("session: OSC 52 set and query work through Session.feed end to end") {
+    test("session: OSC 52 set works (and the query stays silent) through Session.feed end to end") {
       val r = new Rig(20, 3)
       r.s.feed(s"$E]52;c;${b64("via session")}\u0007$E]52;c;?\u0007")
       eq("clipboard", r.clip.content, "via session")
-      eq("reply", r.out, s"$E]52;c;${b64("via session")}$E\\")
+      eq("no reply", r.out, "")
     }
 
   // ---- 応答の PTY 接続

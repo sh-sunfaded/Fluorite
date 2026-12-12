@@ -42,7 +42,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   // モード
   var insertMode = false // IRM (4)
-  var lineFeedNewLine = false // LNM (20)
   var appCursor = false // DECCKM (1)
   var originMode = false // DECOM (6)
   var autoWrap = true // DECAWM (7)
@@ -52,10 +51,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   var mouseDrag = false // 1002
   var mouseMotion = false // 1003
   var focusInOut = false // 1004
-  var utf8Mouse = false // 1005
   var sgrMouse = false // 1006
-  var alternateScroll = false // 1007
-  var urgencyHints = false // 1042
   var bracketedPaste = false // 2004
   /** 2026(同期出力)。BSU(h)で深さを 1 増やし、ESU(l)で 1 減らす。深さが 0 より大きい間は「保留中」(M8)。 */
   var syncDepth = 0
@@ -71,9 +67,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   var cwd: Option[String] = None
   var cursorShape = 0 // 0 = Block, 1 = Underline, 2 = Beam
   var cursorStyleDefault = true // DECSCUSR 0 / 未設定
-  var clipboardStore: Option[(Char, String)] = None // OSC 52(set): (対象, base64)
-  var clipboardLoadRequests = 0 // OSC 52(query)の回数
-  var lastClipboardLoad: Option[Char] = None
+  var clipboardStore: Option[(Char, String)] = None // OSC 52(set): (対象, base64)。query(?)は応答しないので記録もしない(M16)
   var bellCount = 0
   private var precedingChar = -1
 
@@ -360,9 +354,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.touch(cur.y, x + 1)
     if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, null)
 
-  private def mapCharset(cp: Int): Int =
-    if cur.charsets(cur.activeCharset) == 1 then Grid.decGraphics(cp) else cp
-
   /** alacritty の Term::input。 */
   private def input(c0: Int): Unit =
     val width = CharWidth.of(c0)
@@ -370,7 +361,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     // 全角が 1 桁の端末には載らないので捨てる
     if width == 0 then pushZeroWidth(c0)
     else if width > 0 && width <= cols then
-      val c = mapCharset(c0)
       if cur.wrapPending then wrapline()
       if insertMode && cur.x + width < cols then
         scr.touch(cur.y, cols)
@@ -380,7 +370,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           shiftCell(b + col, b + col + width)
           col -= 1
       var written = true
-      if width == 1 then putCell(cur.x, c, 0)
+      if width == 1 then putCell(cur.x, c0, 0)
       else
         if cur.x + 1 >= cols then
           if autoWrap then
@@ -391,7 +381,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
             cur.wrapPending = true
             written = false
         if written then
-          putCell(cur.x, c, F.Wide)
+          putCell(cur.x, c0, F.Wide)
           cur.x += 1
           putCell(cur.x, 0, F.WideSpacer)
       if written then
@@ -431,7 +421,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
    * 全角セルを上書きする時など、普通のセル以外に当たった時は putCell(相方の後始末込み)に任せる。
    */
   override def printAscii(bytes: Array[Byte], from: Int, until: Int): Unit =
-    if insertMode || cur.charsets(cur.activeCharset) != 0 then super.printAscii(bytes, from, until)
+    if insertMode then super.printAscii(bytes, from, until)
     else
       var i = from
       while i < until do
@@ -480,7 +470,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       if cp >= 0x20 && cp < 0x7f then
         var j = i + 1
         while j < until && { val c = cps(j); c >= 0x20 && c < 0x7f } do j += 1
-        if j - i == 1 || insertMode || cur.charsets(cur.activeCharset) != 0 then
+        if j - i == 1 || insertMode then
           var k = i
           while k < j do
             print(cps(k))
@@ -514,8 +504,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         cur.wrapPending = false
       case 0x0a | 0x0b | 0x0c => linefeed() // LNM が立っていても CR はしない(alacritty は LF を常に linefeed として扱う)
       case 0x07 => bellCount += 1
-      case 0x0f => cur.activeCharset = 0
-      case 0x0e => cur.activeCharset = 1
+      case 0x0e | 0x0f => () // SO / SI: 文字セットの切替はレガシーなので無視(M16)
       case _ => ()
 
   /** alacritty の put_tab(1): 空白のセルにはタブ文字を書いてから(コピー時にタブとして戻る)、次のタブ位置へ進む。 */
@@ -562,16 +551,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   override def escDispatch(intermediates: Array[Byte], ignore: Boolean, byte: Int): Unit =
     val inter = new String(intermediates, StandardCharsets.ISO_8859_1)
-    def charsetIndex: Int =
-      inter match
-        case "(" => 0
-        case ")" => 1
-        case "*" => 2
-        case "+" => 3
-        case _ => -1
     (byte.toChar, inter) match
-      case ('B', _) => if charsetIndex >= 0 then cur.charsets(charsetIndex) = 0
-      case ('0', _) => if charsetIndex >= 0 then cur.charsets(charsetIndex) = 1
       case ('D', "") => linefeed()
       case ('E', "") =>
         linefeed()
@@ -583,23 +563,10 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case ('Z', "") => identify(None)
       case ('c', "") => reset()
       case ('7', "") => scr.saved.copyFrom(cur)
-      case ('8', "#") => decaln()
       case ('8', "") => cur.copyFrom(scr.saved)
       case ('=', "") => appKeypad = true
       case ('>', "") => appKeypad = false
       case _ => ()
-
-  private def decaln(): Unit =
-    var y = 0
-    while y < rows do
-      scr.clearRow(y, 0)
-      val b = scr.base(y)
-      scr.touch(y, cols)
-      var x = 0
-      while x < cols do
-        scr.cp(b + x) = 'E'
-        x += 1
-      y += 1
 
   /** RIS(ESC c)相当。 */
   def reset(): Unit =
@@ -623,7 +590,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     inactiveKbdStack.clear()
     kbdMode = 0
     insertMode = false
-    lineFeedNewLine = false
     appCursor = false
     originMode = false
     autoWrap = true
@@ -633,10 +599,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     mouseDrag = false
     mouseMotion = false
     focusInOut = false
-    utf8Mouse = false
     sgrMouse = false
-    alternateScroll = false
-    urgencyHints = false
     bracketedPaste = false
     syncDepth = 0
     appKeypad = false
@@ -886,21 +849,11 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   private def setMode(mode: Int, on: Boolean): Unit =
     mode match
       case 4 => insertMode = on
-      case 20 => lineFeedNewLine = on
       case _ => ()
 
   private def setPrivateMode(mode: Int, on: Boolean): Unit =
     mode match
       case 1 => appCursor = on
-      case 3 =>
-        // DECCOLM: 桁数は変えず、リージョン解除 + 画面消去 + ホーム(alacritty の deccolm)
-        regTop = 0
-        regBot = rows - 1
-        var y = 0
-        while y < rows do
-          scr.clearRow(y, cur.bg)
-          y += 1
-        goto(0, 0)
       case 6 =>
         originMode = on
         if on then goto(0, 0)
@@ -924,14 +877,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           mouseClick = false
           mouseDrag = false
       case 1004 => focusInOut = on
-      case 1005 =>
-        utf8Mouse = on
-        if on then sgrMouse = false
-      case 1006 =>
-        sgrMouse = on
-        if on then utf8Mouse = false
-      case 1007 => alternateScroll = on
-      case 1042 => urgencyHints = on
+      case 1006 => sgrMouse = on
       case 2004 => bracketedPaste = on
       case 2026 => syncDepth = if on then math.min(syncDepth + 1, 64) else math.max(syncDepth - 1, 0)
       case _ => () // 未知のモードは無視(alacritty と同じ)
@@ -964,7 +910,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   private def reportMode(mode: Int): Unit =
     val state = mode match
       case 4 => modeState(insertMode)
-      case 20 => modeState(lineFeedNewLine)
       case _ => 0
     reply(s"\u001b[$mode;$state$$y")
 
@@ -980,10 +925,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 1002 => modeState(mouseDrag)
       case 1003 => modeState(mouseMotion)
       case 1004 => modeState(focusInOut)
-      case 1005 => modeState(utf8Mouse)
       case 1006 => modeState(sgrMouse)
-      case 1007 => modeState(alternateScroll)
-      case 1042 => modeState(urgencyHints)
       case 2004 => modeState(bracketedPaste)
       case 2026 => 2 // alacritty と同じく常に Reset を返す(同期更新はパーサ側で扱う)
       case _ => 0
@@ -1192,10 +1134,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           if params.length >= 3 then
             val clip = if params(1).isEmpty then 'c' else params(1)(0).toChar
             val data = str(params(2))
-            if data == "?" then
-              clipboardLoadRequests += 1
-              lastClipboardLoad = Some(clip)
-            else clipboardStore = Some((clip, data))
+            if data != "?" then clipboardStore = Some((clip, data)) // read(?)には応答しない(OnlyCopy 相当)
         case "104" =>
           if params.length == 1 || params(1).isEmpty then java.util.Arrays.fill(paletteOverride, -1)
           else params.drop(1).foreach(p => Grid.parseNumber(str(p)).foreach(i => paletteOverride(i) = -1))
@@ -1245,43 +1184,6 @@ object Grid:
 
   /** Secondary DA の version(alacritty 0.17.0 → 1700 相当)。 */
   final val VersionNumber = 1700
-
-  /** DEC 特殊文字(罫線)への変換(alacritty の StandardCharset::SpecialCharacterAndLineDrawing)。 */
-  def decGraphics(cp: Int): Int =
-    cp match
-      case 0x5f => ' '
-      case 0x60 => 0x25c6
-      case 0x61 => 0x2592
-      case 0x62 => 0x2409
-      case 0x63 => 0x240c
-      case 0x64 => 0x240d
-      case 0x65 => 0x240a
-      case 0x66 => 0xb0
-      case 0x67 => 0xb1
-      case 0x68 => 0x2424
-      case 0x69 => 0x240b
-      case 0x6a => 0x2518
-      case 0x6b => 0x2510
-      case 0x6c => 0x250c
-      case 0x6d => 0x2514
-      case 0x6e => 0x253c
-      case 0x6f => 0x23ba
-      case 0x70 => 0x23bb
-      case 0x71 => 0x2500
-      case 0x72 => 0x23bc
-      case 0x73 => 0x23bd
-      case 0x74 => 0x251c
-      case 0x75 => 0x2524
-      case 0x76 => 0x2534
-      case 0x77 => 0x252c
-      case 0x78 => 0x2502
-      case 0x79 => 0x2264
-      case 0x7a => 0x2265
-      case 0x7b => 0x3c0
-      case 0x7c => 0x2260
-      case 0x7d => 0xa3
-      case 0x7e => 0xb7
-      case _ => cp
 
   private val ansi16: Array[Int] = Array(
     0x181818, 0xac4242, 0x90a959, 0xf4bf75, 0x6a9fb5, 0xaa759f, 0x75b5aa, 0xd8d8d8,
