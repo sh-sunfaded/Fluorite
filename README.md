@@ -63,6 +63,19 @@ nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#boehmgc nixpkgs#boehmgc.
 
 M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
 
+## 推奨環境変数(GC)
+
+Boehm GC の挙動は環境変数で調整できる(起動前に設定する)。大量の出力を流すとき(`cat` で巨大ファイルなど)に効く。
+
+```bash
+export GC_INITIAL_HEAP_SIZE=64M      # 起動時に確保するヒープ(拡張のたびの GC を減らす)
+export GC_MAXIMUM_HEAP_SIZE=1G       # ヒープの上限(暴走の保険)
+export GC_FREE_SPACE_DIVISOR=3       # 既定 3。小さくすると回収の頻度が減ってスループット向き(メモリは増える。試験的)
+export GC_MARKERS=1                  # マーキングのスレッドを増やさない(スレッドを作らない方針に合わせる)
+```
+
+値は M10 の `--bench` と `tools/parity.mjs --perf` で確かめること。
+
 ## 動作確認
 
 ```bash
