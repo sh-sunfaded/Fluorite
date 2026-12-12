@@ -99,8 +99,13 @@ object Gui:
     val buf = new Array[Byte](65536)
     // M12: PTY が出力を流し続けている間は、前回の転送から minFrameMs 経つまで読み取りを続けてから描く(= 描画 + 転送の間隔を抑える)。
     // 出力が止まれば(poll がデータ無し)待たずに描くので、静かな時の遅延は増えない。0 で無効(FLUORITE_MIN_FRAME_MS で変えられる)
-    val minFrameMs = sys.env.get("FLUORITE_MIN_FRAME_MS").flatMap(_.toIntOption).getOrElse(8).toLong
+    // M13: 間隔は固定でなく、直近フレームのコスト(描画 + swap)の EMA から決める: clamp(コスト × 2, 下限, 上限)。
+    // 下限 = FLUORITE_MIN_FRAME_MS(既定 8、0 で間引きなし)、上限 = FLUORITE_MAX_FRAME_MS(既定 32)。未処理の出力が多いとき(1 MiB 以上)は下限まで弱める
+    val minFrameMs = math.max(0, sys.env.get("FLUORITE_MIN_FRAME_MS").flatMap(_.toIntOption).getOrElse(8))
+    val maxFrameMs = math.max(minFrameMs, sys.env.get("FLUORITE_MAX_FRAME_MS").flatMap(_.toIntOption).getOrElse(32))
+    val pacer = new FramePacer(minFrameMs, maxFrameMs)
     var lastPresentMs = 0L
+    var bytesSincePresent = 0L
     // FLUORITE_FRAME_STATS=1: PTY 読み取り → swapBuffers の遅延のヒストグラムを終了時に stderr へ出す(M11)
     val frameStats = if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then new FrameStats else null
     var frames = 0
@@ -118,9 +123,10 @@ object Gui:
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
         var ready = pty.poll(-1, 16)
         var rounds = 0
-        while !done && (ready & 1) != 0 && (rounds < 16 || (minFrameMs > 0 && nowMs() - lastPresentMs < minFrameMs)) do
+        while !done && (ready & 1) != 0 && (rounds < 16 || (minFrameMs > 0 && nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent))) do
           val n = pty.read(buf)
           if n > 0 then
+            bytesSincePresent += n
             if frameStats != null then
               val t0 = System.nanoTime()
               frameStats.onRead(t0)
@@ -177,6 +183,7 @@ object Gui:
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         val tr0 = if frameStats != null then System.nanoTime() else 0L
+        val tFrame0 = System.nanoTime()
         val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
         if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
@@ -196,6 +203,8 @@ object Gui:
             val tn = System.nanoTime()
             frameStats.addSwap(tn - ts0)
             frameStats.onPresent(tn)
+          pacer.observe((System.nanoTime() - tFrame0) / 1e6)
+          bytesSincePresent = 0L
           lastW = w
           lastH = h
           lastPresentMs = tNow
@@ -273,7 +282,7 @@ object Gui:
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
     if frameStats != null then
-      frameStats.eglInfo = s"egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps"
+      frameStats.eglInfo = s"pacer: min=${pacer.minMs}ms max=${pacer.maxMs}ms cost-ema=${f"${pacer.costEma}%.2f"}ms interval=${pacer.adaptiveMs}ms; egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps"
       frameStats.rendererSplit = f"damage=${renderer.damageNs / 1e6}%.0fms build=${renderer.buildNs / 1e6}%.0fms (cache hit/miss ${renderer.cacheHits}/${renderer.cacheMisses}) gl-flush=${renderer.glNs / 1e6}%.0fms blit=${renderer.blitNs / 1e6}%.0fms"
       System.err.print(frameStats.report())
     if maxFrames > 0 then

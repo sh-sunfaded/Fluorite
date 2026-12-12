@@ -80,7 +80,7 @@ M12 で `GC_FREE_SPACE_DIVISOR`(1 / 2 / 6)と `GC_MARKERS=1` を `--bench` で A
 
 ### 描画の間引き(M12)
 
-PTY が出力を流し続けている間は、描画 + 転送を 8 ms 以上の間隔に抑える(読み取りとパースは止めない)。出力が止まれば待たずに描く。環境変数 `FLUORITE_MIN_FRAME_MS`(0 で無効)で変えられる。
+PTY が出力を流し続けている間は、描画 + 転送の間隔を抑える(読み取りとパースは止めない)。間隔は直近フレームのコスト(描画 + swap)の EMA × 2 を `FLUORITE_MIN_FRAME_MS`(下限、既定 8、0 で間引きなし)と `FLUORITE_MAX_FRAME_MS`(上限、既定 32)で挟んだ値。未処理の出力が 1 MiB 以上たまっているときは下限まで弱める。出力が止まれば待たずに描く。EGL コンテキストで `EGL_*_swap_buffers_with_damage` があれば、変わった行だけを `eglSwapBuffersWithDamage` に渡す(`FLUORITE_SWAP_DAMAGE=0` で全面 swap、`FLUORITE_NATIVE_CONTEXT=1` で GLX など既定のコンテキスト)。
 
 値は M10 の `--bench` と `tools/parity.mjs --perf` で確かめること。
 
