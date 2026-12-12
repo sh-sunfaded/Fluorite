@@ -43,6 +43,7 @@ object Gui:
     var curInterval = baseInterval
     GlfwC.swapInterval(baseInterval)
     // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する。FLUORITE_SWAP_DAMAGE=0 で damage を使わない(全面 swap)
+    if sys.env.get("FLUORITE_DEBUG_EGL").contains("1") then System.err.println(s"egl display=${GlfwC.eglDisplay()} surface=${GlfwC.eglSurface(win)} glfw-error='${GlfwC.lastError}'")
     fluorite.c.EglSwapC.init(GlfwC.eglDisplay(), GlfwC.eglSurface(win))
     val useDamage = !sys.env.get("FLUORITE_SWAP_DAMAGE").contains("0")
     var damageSwaps = 0
