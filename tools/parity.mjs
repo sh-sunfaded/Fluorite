@@ -366,18 +366,7 @@ if (PERF) {
       log(`| ${label} | ${(a.ms / 1000).toFixed(2)} s (exit ${a.code}) | ${(f.ms / 1000).toFixed(2)} s (exit ${f.code}) | ${(f.ms / a.ms).toFixed(2)} |`);
     }
     log();
-    // frame pacing: --smoke を FLUORITE_FRAME_STATS=1 で走らせ、「PTY 読み取り → swapBuffers」の遅延のヒストグラムを取る
-    log("Frame pacing (`FLUORITE_FRAME_STATS=1 fluorite --smoke` with the vim-like SGR stream looping in the PTY; software GL, so absolute numbers are pessimistic):");
-    log();
-    for (const [label, file] of [["vim-like SGR frames", vimFile], ["same, in BSU/ESU", syncFile]]) {
-      const r = spawnSync(BIN, ["--config-file", cfgFile, "--smoke", "-e", "sh", "-c", `while :; do cat '${file}'; done`], { env: { ...env, FLUORITE_FRAME_STATS: "1" }, encoding: "utf8", timeout: 120000 });
-      log(`${label}:`);
-      log();
-      log("```");
-      log(((r.stderr ?? "").split("\n").filter((l) => l.startsWith("frame stats") || l.startsWith("  ")).join("\n") || `(no frame stats; exit ${r.status})`).trim());
-      log("```");
-      log();
-    }
+    // M16: frame pacing の自前計装(FLUORITE_FRAME_STATS)はリリースから除去した(M11〜M14 の計測は git 履歴を参照)
   } else {
     log("End-to-end comparison: SKIP (no Xvfb).");
     log();
