@@ -224,10 +224,10 @@ final class Renderer(
       glyphBuf.clear()
       decoBuf.clear()
       atlas.nextBatch()
-      if full then
-        Gl.disable(Gl.GL_SCISSOR_TEST)
-        Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
-      else Gl.enable(Gl.GL_SCISSOR_TEST)
+      // 全面なら glClear。部分更新の行は、scissor + clear ではなくクリア色の不透明な矩形を背景の先頭に積む
+      // (実 GPU のドライバで、scissor 付きの clear のあと 1px だけ古い色が残ることがあった: RenderSelfTest の damage テスト)
+      Gl.disable(Gl.GL_SCISSOR_TEST)
+      if full then Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
       val t1 = if timing then System.nanoTime() else 0L
       var y = 0
       var drawn = 0
@@ -240,8 +240,7 @@ final class Renderer(
           var y1 = y
           if !full then
             while y1 + 1 < grid.rows && damage.dirty(y1 + 1) do y1 += 1
-            Gl.scissor(0, height - (padY + (y1 + 1) * ch), width, (y1 - y + 1) * ch)
-            Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
+            bgBuf.rect(0, padY + y * ch, width, padY + (y1 + 1) * ch, bg)
             damageRects += 1
           var yy = y
           while yy <= y1 do
@@ -251,7 +250,6 @@ final class Renderer(
             yy += 1
           y = y1
         y += 1
-      Gl.disable(Gl.GL_SCISSOR_TEST)
       val t2 = if timing then System.nanoTime() else 0L
       flush()
       if timing then
