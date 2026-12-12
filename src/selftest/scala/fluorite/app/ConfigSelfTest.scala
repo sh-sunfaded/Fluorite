@@ -721,6 +721,21 @@ object ConfigSelfTest:
         pty.terminate()
         pty.close()
     }
+    test("pty: the cwd resolved from --working-directory / config reaches the child (CLI wins over config)") {
+      def cwdOf(args: Seq[String], c: Config): Option[String] = Apply.workingDirectory(Cli.parse(args.toArray).toOption.get, c)
+      val withCfg = cfg("[general]\nworking_directory = \"/usr\"\n")
+      eq("config only", cwdOf(Nil, withCfg), Some("/usr"))
+      eq("cli wins", cwdOf(Seq("--working-directory", "/tmp"), withCfg), Some("/tmp"))
+      eq("cli only", cwdOf(Seq("--working-directory=/tmp"), Config()), Some("/tmp"))
+      eq("neither", cwdOf(Nil, Config()), None)
+      for (args, c, want) <- Seq((Seq("--working-directory", "/tmp"), withCfg, "/tmp\r\n"), (Seq.empty[String], withCfg, "/usr\r\n")) do
+        val pty = new Pty
+        pty.open(80, 24, Vector("pwd"), cwdOf(args, c))
+        try yes(s"pwd $want", readUntil(pty, want, 10000).isDefined)
+        finally
+          pty.terminate()
+          pty.close()
+    }
     test("pty: a working directory that does not exist makes the command fail, not hang") {
       val pty = new Pty
       pty.open(80, 24, Vector("echo", "SHOULD_NOT_RUN"), Some("/definitely/not/a/dir"))
