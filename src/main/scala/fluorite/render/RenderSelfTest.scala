@@ -764,7 +764,7 @@ object RenderSelfTest:
                 x0 = math.min(x0, xx); x1 = math.max(x1, xx); y0 = math.min(y0, yy); y1 = math.max(y1, yy)
               k += 1
             val k0 = (y0 * g.width + x0) * 4
-            throw new Fail(s"DIAG after step '${s.replace(E, "ESC")}': $cnt px differ, bbox x=$x0..$x1 y=$y0..$y1 size=${g.width}x${g.height} cell=${g.cw}x${g.ch} incremental=${(0 until 3).map(i => px(k0 + i) & 0xff)} fresh=${(0 until 3).map(i => fr(k0 + i) & 0xff)}")
+            throw new Fail(s"DIAG after step '${s.replace(E, "ESC")}': $cnt px differ, bbox x=$x0..$x1 y=$y0..$y1 size=${g.width}x${g.height} cell=${g.cw}x${g.ch} incremental=${(0 until 3).map(i => px(k0 + i) & 0xff)} fresh=${(0 until 3).map(i => fr(k0 + i) & 0xff)} rasterized-a-coverage=${font.rasterize('a'.toInt, 1, 0)(y0 * g.cw + x0) & 0xff}")
           yes(s"after ${s.replace(E, "ESC")}", true)
       }
     }

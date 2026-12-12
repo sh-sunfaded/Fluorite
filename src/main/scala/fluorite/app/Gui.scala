@@ -92,7 +92,7 @@ object Gui:
     GlfwC.onFramebufferSize = (w, h) => pendingFb = Some((w, h))
 
     val buf = new Array[Byte](65536)
-    // M12: PTY が出力を流し続けている間は、描画 + 転送を minFrameMs 以上の間隔に抑える(読み取りとパースは止めない)。
+    // M12: PTY が出力を流し続けている間は、前回の転送から minFrameMs 経つまで読み取りを続けてから描く(= 描画 + 転送の間隔を抑える)。
     // 出力が止まれば(poll がデータ無し)待たずに描くので、静かな時の遅延は増えない。0 で無効(FLUORITE_MIN_FRAME_MS で変えられる)
     val minFrameMs = sys.env.get("FLUORITE_MIN_FRAME_MS").flatMap(_.toIntOption).getOrElse(8).toLong
     var lastPresentMs = 0L
@@ -113,7 +113,7 @@ object Gui:
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
         var ready = pty.poll(-1, 16)
         var rounds = 0
-        while !done && (ready & 1) != 0 && rounds < 16 do
+        while !done && (ready & 1) != 0 && (rounds < 16 || (minFrameMs > 0 && nowMs() - lastPresentMs < minFrameMs)) do
           val n = pty.read(buf)
           if n > 0 then
             if frameStats != null then
@@ -172,8 +172,7 @@ object Gui:
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         val tr0 = if frameStats != null then System.nanoTime() else 0L
-        val busy = (ready & 1) != 0 && minFrameMs > 0 && tNow - lastPresentMs < minFrameMs && w == lastW && h == lastH
-        val presented = !busy && renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
+        val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
         if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
           val ts0 = if frameStats != null then System.nanoTime() else 0L
