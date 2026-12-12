@@ -30,11 +30,17 @@ object Gui:
       font.close()
       GlfwC.terminate()
       return 1
-    GlfwC.swapInterval(1)
+    // M14: swap interval(既定 1)。Wayland の eglSwapBuffers は interval 1 だと vsync(約 16ms)でブロックし、単スレッドの PTY 読み取りも止まる。
+    // 出力のバックログが大きい間(FramePacer の backlogBytes 以上)は実行時に 0 へ落とし、捌けたら baseInterval へ戻す。FLUORITE_SWAP_ADAPT=0 で適応しない
+    val baseInterval = sys.env.get("FLUORITE_SWAP_INTERVAL").flatMap(_.toIntOption).filter(_ >= 0).getOrElse(1)
+    val swapAdapt = !sys.env.get("FLUORITE_SWAP_ADAPT").contains("0")
+    var curInterval = baseInterval
+    GlfwC.swapInterval(baseInterval)
     // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する。FLUORITE_SWAP_DAMAGE=0 で damage を使わない(全面 swap)
     fluorite.c.EglSwapC.init(GlfwC.eglDisplay(), GlfwC.eglSurface(win))
     val useDamage = !sys.env.get("FLUORITE_SWAP_DAMAGE").contains("0")
     var damageSwaps = 0
+    var intervalChanges = 0
     var fullSwaps = 0
 
     val (fbW, fbH) = GlfwC.framebufferSize(win)
@@ -188,6 +194,12 @@ object Gui:
         if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
           val ts0 = if frameStats != null then System.nanoTime() else 0L
+          if swapAdapt && baseInterval > 0 then
+            val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
+            if want != curInterval then
+              GlfwC.swapInterval(want)
+              curInterval = want
+              intervalChanges += 1
           val nd = renderer.takeDamage()
           if fluorite.c.EglSwapC.available then
             if useDamage && nd > 0 && w == renderer.width && h == renderer.height then
@@ -282,7 +294,7 @@ object Gui:
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
     if frameStats != null then
-      frameStats.eglInfo = s"pacer: min=${pacer.minMs}ms max=${pacer.maxMs}ms cost-ema=${f"${pacer.costEma}%.2f"}ms interval=${pacer.adaptiveMs}ms; egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps"
+      frameStats.eglInfo = s"pacer: min=${pacer.minMs}ms max=${pacer.maxMs}ms cost-ema=${f"${pacer.costEma}%.2f"}ms interval=${pacer.adaptiveMs}ms; egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps swap-interval=$baseInterval(now $curInterval, changes $intervalChanges)"
       frameStats.rendererSplit = f"damage=${renderer.damageNs / 1e6}%.0fms build=${renderer.buildNs / 1e6}%.0fms (cache hit/miss ${renderer.cacheHits}/${renderer.cacheMisses}) gl-flush=${renderer.glNs / 1e6}%.0fms blit=${renderer.blitNs / 1e6}%.0fms"
       System.err.print(frameStats.report())
     if maxFrames > 0 then
