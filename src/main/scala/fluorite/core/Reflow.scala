@@ -9,7 +9,7 @@ object Reflow:
   /** 再配置の結果。cursorWrapPending は「カーソルが行末の文字の直後にいる」状態。 */
   final class Result(val screen: Screen, val cursorX: Int, val cursorY: Int, val cursorWrapPending: Boolean)
 
-  /** 6 チャンネルのセルを溜める伸長バッファ。 */
+  /** 7 チャンネル(+ 幅 0 の文字)のセルを溜める伸長バッファ。 */
   private final class Buf(var cap: Int):
     var cp = new Array[Int](cap)
     var fg = new Array[Int](cap)
@@ -17,6 +17,7 @@ object Reflow:
     var fl = new Array[Int](cap)
     var ul = new Array[Int](cap)
     var link = new Array[Int](cap)
+    var zw = new Array[String](cap)
     var len = 0
 
     private def grow(need: Int): Unit =
@@ -28,12 +29,14 @@ object Reflow:
         fl = java.util.Arrays.copyOf(fl, n)
         ul = java.util.Arrays.copyOf(ul, n)
         link = java.util.Arrays.copyOf(link, n)
+        zw = java.util.Arrays.copyOf(zw, n)
         cap = n
 
     def reserve(extra: Int): Unit = grow(len + extra)
 
-    def push(c: Int, f: Int, b: Int, fls: Int, u: Int, l: Int): Unit =
+    def push(c: Int, f: Int, b: Int, fls: Int, u: Int, l: Int, z: String = null): Unit =
       grow(len + 1)
+      zw(len) = z
       cp(len) = c
       fg(len) = f
       bg(len) = b
@@ -42,7 +45,7 @@ object Reflow:
       link(len) = l
       len += 1
 
-    def isBlank(i: Int): Boolean = cp(i) == 0 && fg(i) == 0 && bg(i) == 0 && fl(i) == 0 && ul(i) == 0 && link(i) == 0
+    def isBlank(i: Int): Boolean = cp(i) == 0 && fg(i) == 0 && bg(i) == 0 && fl(i) == 0 && ul(i) == 0 && link(i) == 0 && zw(i) == null
 
   /** 論理行 1 本: セル列(Buf の [from, to))。 */
   private final case class Logical(from: Int, to: Int)
@@ -69,7 +72,7 @@ object Reflow:
       var x = 0
       while x < old.cols do
         val i = b + x
-        if (old.fl(i) & CellFlags.LeadingSpacer) == 0 then src.push(old.cp(i), old.fg(i), old.bg(i), old.fl(i), old.ul(i), old.link(i))
+        if (old.fl(i) & CellFlags.LeadingSpacer) == 0 then src.push(old.cp(i), old.fg(i), old.bg(i), old.fl(i) & ~CellFlags.Extra, old.ulAt(i), old.linkAt(i), old.zwAt(i))
         x += 1
       if !old.wrapped(old.lineIdx(y)) || y == old.rows - 1 then
         var end = src.len
@@ -139,6 +142,7 @@ object Reflow:
             out.fl(o) = src.fl(i + k)
             out.ul(o) = src.ul(i + k)
             out.link(o) = src.link(i + k)
+            out.zw(o) = src.zw(i + k)
             k += 1
           col += w
           i += w
@@ -176,8 +180,11 @@ object Reflow:
         System.arraycopy(out.fg, o, s.fg, d, newCols)
         System.arraycopy(out.bg, o, s.bg, d, newCols)
         System.arraycopy(out.fl, o, s.fl, d, newCols)
-        System.arraycopy(out.ul, o, s.ul, d, newCols)
-        System.arraycopy(out.link, o, s.link, d, newCols)
+        var k = 0
+        while k < newCols do
+          if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zw(o + k) != null then
+            s.setExtra(d + k, out.ul(o + k), out.link(o + k), 0, out.zw(o + k))
+          k += 1
         s.wrapped(s.lineIdx(yy)) = wrappedOut(srcRow) && yy < newRows - 1
       r += 1
     new Result(s, newCurCol, newCurRow - top, newPending)

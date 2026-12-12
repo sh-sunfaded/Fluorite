@@ -22,7 +22,6 @@ object PtyC:
   private val EINTR = 4
   private val EAGAIN = 11
   private val WNOHANG = 1
-  private val TCSANOW = 0
 
   /** read/write の戻り値: データ無しで再試行すべき場合(EINTR/EAGAIN)。 */
   val Retry: Int = -2
@@ -181,24 +180,3 @@ object PtyC:
   def kill(pid: Int, sig: Int): Int = Posix.kill(pid, sig)
   val SIGHUP: Int = 1
   val SIGKILL: Int = 9
-
-  // ---- 端末の raw モード(標準入力が tty のときの中継用) ----
-  private val savedTermios: Ptr[Byte] = stdlib.malloc(128.toUSize)
-  private var rawActive = false
-
-  def isTty(fd: Int): Boolean = Posix.isatty(fd) == 1
-
-  /** fd を raw モードにする。tty でない / 失敗時は false。 */
-  def enterRaw(fd: Int): Boolean =
-    if !isTty(fd) || Posix.tcgetattr(fd, savedTermios) != 0 then false
-    else
-      val work = stackalloc[Byte](128)
-      Posix.tcgetattr(fd, work)
-      Posix.cfmakeraw(work)
-      rawActive = Posix.tcsetattr(fd, TCSANOW, work) == 0
-      rawActive
-
-  def restoreTty(fd: Int): Unit =
-    if rawActive then
-      Posix.tcsetattr(fd, TCSANOW, savedTermios)
-      rawActive = false

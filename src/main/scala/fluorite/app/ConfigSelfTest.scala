@@ -265,14 +265,12 @@ object ConfigSelfTest:
       eq("dimensions", (c.window.columns, c.window.lines), (0, 0))
       eq("padding", (c.window.paddingX, c.window.paddingY), (0, 0))
       eq("title", c.window.title, "Alacritty")
-      eq("decorations", c.window.decorations, "Full")
       eq("history", c.scrolling.history, 10000)
       eq("multiplier", c.scrolling.multiplier, 3)
       eq("history = Grid's default", c.scrolling.history, Grid.DefaultScrollback)
       eq("shape", c.cursor.shape, CursorShape.Block)
       eq("blinking", c.cursor.blinking, CursorBlinking.Off)
       eq("thickness", c.cursor.thickness, 0.15)
-      eq("unfocused hollow", c.cursor.unfocusedHollow, true)
       eq("blink interval", c.cursor.blinkIntervalMs, 750)
     }
 
@@ -326,14 +324,13 @@ object ConfigSelfTest:
       eq("warnings", l.warnings.length, 2)
       yes("mentions the key", l.warnings.exists(_.contains("colors.primary.background")))
     }
-    test("config: [window] dimensions, padding, title, decorations") {
-      val w = cfg("[window]\ntitle = \"My Term\"\ndecorations = \"None\"\ndimensions = { columns = 120, lines = 40 }\npadding = { x = 6, y = 4 }\nopacity = 0.9\ndynamic_title = false\n").window
+    test("config: [window] dimensions, padding, title; decorations / opacity / dynamic_title are read silently") {
+      val l = loaded("[window]\ntitle = \"My Term\"\ndecorations = \"None\"\ndimensions = { columns = 120, lines = 40 }\npadding = { x = 6, y = 4 }\nopacity = 0.9\ndynamic_title = false\n")
+      val w = l.config.window
       eq("dims", (w.columns, w.lines), (120, 40))
       eq("padding", (w.paddingX, w.paddingY), (6, 4))
       eq("title", w.title, "My Term")
-      eq("decorations", w.decorations, "None")
-      eq("opacity", w.opacity, 0.9)
-      eq("dynamic title", w.dynamicTitle, false)
+      eq("no warnings", l.warnings, Vector())
     }
     test("config: [window.dimensions] as a table header works the same as inline") {
       val w = cfg("[window.dimensions]\ncolumns = 90\nlines = 25\n").window
@@ -348,12 +345,13 @@ object ConfigSelfTest:
       eq("zero", cfg("[scrolling]\nhistory = 0\n").scrolling.history, 0)
     }
     test("config: [cursor] style table (shape + blinking) and thickness") {
-      val c = cfg("[cursor]\nthickness = 0.4\nunfocused_hollow = false\nblink_interval = 500\n[cursor.style]\nshape = \"Beam\"\nblinking = \"Always\"\n").cursor
+      val l = loaded("[cursor]\nthickness = 0.4\nunfocused_hollow = false\nblink_interval = 500\n[cursor.style]\nshape = \"Beam\"\nblinking = \"Always\"\n")
+      eq("unfocused_hollow is read silently", l.warnings, Vector())
+      val c = l.config.cursor
       eq("shape", c.shape, CursorShape.Beam)
       eq("blinking", c.blinking, CursorBlinking.Always)
       eq("blinks", c.blinking.blinks, true)
       eq("thickness", c.thickness, 0.4)
-      eq("hollow", c.unfocusedHollow, false)
       eq("interval", c.blinkIntervalMs, 500)
     }
     test("config: [cursor] style as a plain string, case-insensitive, and every shape") {
@@ -611,7 +609,6 @@ object ConfigSelfTest:
       val c = l.config
       eq("size", c.font.size, 10.0)
       eq("shape", c.cursor.shape, CursorShape.Underline)
-      eq("opacity", c.window.opacity, 0.95)
       eq("shell", c.shell, Some(ShellConfig("/bin/bash", Vector("--login"))))
       eq("binding", c.keyboardBindings, Vector(KeyBinding("Return", "Shift", "", None, Some("\n"), None, Vector())))
       eq("colors default", c.colors, ColorsConfig())
@@ -657,9 +654,9 @@ object ConfigSelfTest:
       yes("-T", cli("-T").isLeft)
       yes("-e", cli("-e").left.exists(_.contains("requires a command")))
     }
-    test("cli: --selftest / --relay / --smoke / --help / --version") {
+    test("cli: --selftest / --smoke / --help / --version (--relay was removed)") {
       eq("selftest", cli("--selftest").map(_.selftest), Right(true))
-      eq("relay", cli("--relay").map(_.relay), Right(true))
+      yes("relay removed", cli("--relay").isLeft)
       eq("smoke", cli("--smoke").map(_.smoke), Right(true))
       eq("help", cli("-h").map(_.help), Right(true))
       eq("help long", cli("--help").map(_.help), Right(true))

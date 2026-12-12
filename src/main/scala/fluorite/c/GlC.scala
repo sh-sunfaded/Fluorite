@@ -46,6 +46,9 @@ private[c] object GlX:
 
   def glGenTextures(n: CInt, out: Ptr[CInt]): Unit = extern
   def glDeleteTextures(n: CInt, in: Ptr[CInt]): Unit = extern
+  def glDeleteBuffers(n: CInt, in: Ptr[CInt]): Unit = extern
+  def glDeleteVertexArrays(n: CInt, in: Ptr[CInt]): Unit = extern
+  def glDeleteFramebuffers(n: CInt, in: Ptr[CInt]): Unit = extern
   def glBindTexture(target: CInt, tex: CInt): Unit = extern
   def glActiveTexture(unit: CInt): Unit = extern
   def glTexParameteri(target: CInt, name: CInt, value: CInt): Unit = extern
@@ -170,6 +173,15 @@ object GlC:
     val out = stackalloc[CInt](1)
     f(out)
     !out
+
+  private def delete1(id: Int, f: Ptr[CInt] => Unit): Unit =
+    val p = stackalloc[CInt](1)
+    !p = id
+    f(p)
+
+  def deleteBuffer(id: Int): Unit = delete1(id, p => glDeleteBuffers(1, p))
+  def deleteVertexArray(id: Int): Unit = delete1(id, p => glDeleteVertexArrays(1, p))
+  def deleteFramebuffer(id: Int): Unit = delete1(id, p => glDeleteFramebuffers(1, p))
 
   def genVertexArray(): Int = gen1(p => glGenVertexArrays(1, p))
   def bindVertexArray(vao: Int): Unit = glBindVertexArray(vao)

@@ -63,7 +63,6 @@ final class Renderer(
   /** 同期出力(DEC 2026)で保留中なら true。present はウィンドウへ転送しない(FBO への描画は続く)。 */
   private var holdV = false
   def hold: Boolean = holdV
-  def setHold(on: Boolean): Unit = holdV = on
   /** 保留が解けた(または保留なしだった)時に present で実際に転送した回数(テスト用)。 */
   var presented = 0
   /** present が呼ばれたが保留で止めた回数(テスト用)。 */
@@ -311,6 +310,15 @@ final class Renderer(
         if c.cp > 0x20 && (flags & F.Hidden) == 0 then
           val e = atlas.lookup(c.cp, span, (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0))
           glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
+        if c.zw.nonEmpty && (flags & F.Hidden) == 0 then
+          // 幅 0 の文字(結合文字など)は同じセルに重ねて描く(alacritty と同じ)
+          val style = (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0)
+          var k = 0
+          while k < c.zw.length do
+            val zc = c.zw.codePointAt(k)
+            val e = atlas.lookup(zc, span, style)
+            glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
+            k += Character.charCount(zc)
         decorate(grid, c, px, py, span, if block then fg else resolve(grid, c.fg, isFg = true))
       if onCursor && !block then
         val col = grid.cursorColorOverride.getOrElse(resolve(grid, c.fg, isFg = true))
@@ -517,3 +525,9 @@ final class Renderer(
     imgTex.clear()
     atlas.close()
     Gl.deleteTexture(fboTex)
+    // 実行時のフォントサイズ変更(M9)でレンダラを作り直すので、GL のオブジェクトもすべて返す
+    Gl.deleteFramebuffer(fbo)
+    Gl.deleteBuffer(vbo)
+    Gl.deleteBuffer(ebo)
+    Gl.deleteVertexArray(vao)
+    Gl.deleteProgram(program.id)

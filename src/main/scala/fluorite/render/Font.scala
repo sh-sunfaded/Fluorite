@@ -57,8 +57,6 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
   def hasGlyph(cp: Int): Boolean = lookup(cp)._2 != 0
 
   /** フォールバックチェーンの face 数(先頭を含む)。 */
-  def chainLength: Int = faces.length
-
   /** 空白として何も描かない文字。 */
   def isBlank(cp: Int): Boolean = cp == 0 || cp == 0x20 || cp == 0xa0
 

@@ -170,9 +170,17 @@ object Selection:
       val xb = if r.block then r.x1 else if y == r.y1 then r.x1 else g.cols - 1
       val rowStart = sb.length
       var x = xa
+      // HT が書いたタブ文字の後ろは、次のタブ位置か空白以外のセルまで飛ばす(alacritty の line_to_string)
+      var tabMode = false
       while x <= xb do
         val c = g.cellAt(x, y)
-        if (c.flags & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 then sb.appendCodePoint(if c.cp == 0 then ' ' else c.cp)
+        val blank = c.cp == 0 || c.cp == ' '
+        if tabMode && (g.isTabStop(x) || !blank) then tabMode = false
+        if !tabMode then
+          if c.cp == '\t' then tabMode = true
+          if (c.flags & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 then
+            sb.appendCodePoint(if c.cp == 0 then ' ' else c.cp)
+            sb.append(c.zw)
         x += 1
       val continues = !r.block && g.isWrapped(y) && y < r.y1
       if !continues then

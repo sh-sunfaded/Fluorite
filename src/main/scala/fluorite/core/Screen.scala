@@ -22,6 +22,11 @@ object CellFlags:
   final val WideSpacer = 0x2000
   /** 行末に全角文字が収まらず折り返した時に、行末へ置く穴埋めセル。 */
   final val LeadingSpacer = 0x4000
+  /**
+   * 内部用: セルが Screen の副表(CellExtra: 下線色・リンク・画像タイル・幅 0 の文字)を持っている。
+   * Grid の外(cellAt の Cell など)には出さない。
+   */
+  final val Extra = 0x8000
 
 /**
  * 色の表現(Int)。上位 8bit が種別、下位 24bit が値。
@@ -82,6 +87,13 @@ final class Cursor:
     link = 0
 
 /**
+ * 滅多に使わないセルの属性(M10)。普段のセルは cp / fg / bg / fl の 4 つの Int だけで済ませ、
+ * これらを持つセルだけ fl の Extra ビットを立てて Screen の副表に入れる(alacritty の CellExtra と同じ考え方)。
+ * 不変なので、セルのコピーでは同じオブジェクトを共有してよい。
+ */
+final class CellExtra(val ul: Int, val link: Int, val img: Int, val zw: String)
+
+/**
  * 1 画面分のセル格納(リングバッファ)。画面 rows 行 + スクロールバック maxHistory 行を 1 本のリングで持つ。
  * 行の物理位置は `lineIdx(y)`。y = 0 が画面の先頭行、y < 0 がスクロールバック(-1 が一番新しい履歴)。
  * 全ゼロのセルが「空白(デフォルト色・属性なし)」。
@@ -93,10 +105,45 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   val fg = new Array[Int](cap * cols)
   val bg = new Array[Int](cap * cols)
   val fl = new Array[Int](cap * cols)
-  val ul = new Array[Int](cap * cols)
-  val link = new Array[Int](cap * cols)
-  /** sixel 画像のタイル(0 = なし。上位 11 ビットが画像 id、次の 10 ビットが列、下位 10 ビットが行。M8)。 */
-  val img = new Array[Int](cap * cols)
+  /**
+   * 副表: セルの位置 → CellExtra。fl に Extra ビットがあるセルだけが意味を持つ(ビットの無いセルの古い項目は無視する。
+   * 消去のたびに表を掃除しないための約束)。下線色(ul)、OSC 8 のリンク id(link)、
+   * sixel 画像のタイル(img: 上位 11 ビットが画像 id、次の 10 ビットが列、下位 10 ビットが行。M8)、
+   * 幅 0 の文字(zw: 結合文字など。alacritty の Cell の zerowidth)。
+   */
+  private val extras = new java.util.HashMap[Integer, CellExtra]()
+
+  def extraAt(i: Int): CellExtra = if (fl(i) & CellFlags.Extra) == 0 then null else extras.get(i)
+  def ulAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.ul }
+  def linkAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.link }
+  def imgAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.img }
+  def zwAt(i: Int): String = { val e = extraAt(i); if e == null then null else e.zw }
+
+  /** セル i の副表を置き換える(すべて空なら Extra ビットを下ろす)。fl の他のビットは変えない。 */
+  def setExtra(i: Int, ul: Int, link: Int, img: Int, zw: String): Unit =
+    if ul == 0 && link == 0 && img == 0 && zw == null then
+      if (fl(i) & CellFlags.Extra) != 0 then
+        fl(i) &= ~CellFlags.Extra
+        extras.remove(i)
+    else
+      fl(i) |= CellFlags.Extra
+      extras.put(i, new CellExtra(ul, link, img, zw))
+
+  def setImg(i: Int, v: Int): Unit =
+    val e = extraAt(i)
+    if e == null then setExtra(i, 0, 0, v, null) else setExtra(i, e.ul, e.link, v, e.zw)
+
+  def setZw(i: Int, z: String): Unit =
+    val e = extraAt(i)
+    if e == null then setExtra(i, 0, 0, 0, z) else setExtra(i, e.ul, e.link, e.img, z)
+
+  /** fl(dst) を fl(src) からコピーした後に呼ぶ: 副表も dst へ写す(Extra ビットは fl と一緒に写っている)。 */
+  def copyExtra(src: Int, dst: Int): Unit =
+    if (fl(src) & CellFlags.Extra) != 0 then extras.put(dst, extras.get(src))
+
+  /** 別の Screen のセル si の副表を、このセル di へ写す(fl は呼び出し側がコピー済み)。 */
+  def copyExtraFrom(o: Screen, si: Int, di: Int): Unit =
+    if (o.fl(si) & CellFlags.Extra) != 0 then extras.put(di, o.extras.get(si))
   /** その行が次の行へ折り返されている(自動折り返しで継続している)。 */
   val wrapped = new Array[Boolean](cap)
 
@@ -111,8 +158,17 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   val saved = new Cursor
 
   def lineIdx(y: Int): Int =
-    val v = (top + y) % cap
-    if v < 0 then v + cap else v
+    // 普段の y(-cap < top + y < 2 * cap)は引き算 1 回で済ませ、剰余(除算)はそれ以外の時だけにする
+    var v = top + y
+    if v >= cap then
+      v -= cap
+      if v >= cap then v %= cap
+    else if v < 0 then
+      v += cap
+      if v < 0 then
+        v %= cap
+        if v < 0 then v += cap
+    v
 
   def base(y: Int): Int = lineIdx(y) * cols
 
@@ -122,17 +178,14 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def validRow(y: Int): Boolean = y >= -histLen && y < rows
 
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
-    val b = base(y)
-    var x = x0
-    while x < x1 do
-      cp(b + x) = 0
-      fg(b + x) = 0
-      bg(b + x) = bgColor
-      fl(b + x) = 0
-      ul(b + x) = 0
-      link(b + x) = 0
-      img(b + x) = 0
-      x += 1
+    if x1 > x0 then
+      // 配列ごとにまとめて埋める(1 セルずつ 8 配列を回るより速い)
+      val from = base(y) + x0
+      val to = from + (x1 - x0)
+      java.util.Arrays.fill(cp, from, to, 0)
+      java.util.Arrays.fill(fg, from, to, 0)
+      java.util.Arrays.fill(bg, from, to, bgColor)
+      java.util.Arrays.fill(fl, from, to, 0) // Extra ビットも消える(副表の古い項目は無視される)
 
   def clearRow(y: Int, bgColor: Int): Unit =
     clearRange(y, 0, cols, bgColor)
@@ -145,9 +198,11 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     System.arraycopy(fg, s, fg, d, cols)
     System.arraycopy(bg, s, bg, d, cols)
     System.arraycopy(fl, s, fl, d, cols)
-    System.arraycopy(ul, s, ul, d, cols)
-    System.arraycopy(link, s, link, d, cols)
-    System.arraycopy(img, s, img, d, cols)
+    if !extras.isEmpty then
+      var x = 0
+      while x < cols do
+        copyExtra(s + x, d + x)
+        x += 1
     wrapped(lineIdx(dstY)) = wrapped(lineIdx(srcY))
 
   /** 画面全体を消去(履歴は残す)。 */
@@ -213,7 +268,9 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       if (f & CellFlags.WideSpacer) != 0 && (x == 0 || (fl(b + x - 1) & CellFlags.Wide) == 0) then
         cp(b + x) = 0
         fl(b + x) = f & ~CellFlags.WideSpacer
+        setZw(b + x, null)
       else if (f & CellFlags.Wide) != 0 && (x == cols - 1 || (fl(b + x + 1) & CellFlags.WideSpacer) == 0) then
         cp(b + x) = 0
         fl(b + x) = f & ~CellFlags.Wide
+        setZw(b + x, null)
       x += 1

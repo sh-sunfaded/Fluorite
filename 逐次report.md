@@ -429,3 +429,286 @@ gui smoke: 30 loop iterations, 3 frames presented, window 936x1071 (104x59 cells
 
 ## 未対応・次の候補
 ビューポートのスクロールと履歴の表示、vi モード / 検索(M7)、フォーカス報告、フォントサイズの実行時変更、URL(OSC 8)のクリック、PRIMARY selection。
+
+---
+
+# M7 レポート: 検索 / ヒント / vi モード / スクロールバック表示
+
+## 実装したこと
+- **ビューポート**(`Grid`): 表示オフセット `displayOffset`(`Screen.scrolled` から遅延計算)。末尾では出力に追従し、上にスクロールすると動かず、末尾へ戻ると再び追従する。`scrollDisplay` / `scrollDisplayToTop` / `ToBottom` / `scrollToRow` / `viewCellAt`。`resize`・`reset`・ED 3 で末尾へ戻る。代替画面ではオフセット 0。描画(`Damage` / `Renderer`)は行をオフセット分ずらし、選択の再描画もオフセットを考慮する。選択は `scrollEpoch` で履歴上の同じテキストに留まる。
+- **スクロール操作**: Shift+PageUp/Down、Ctrl+Shift+Home/End(先頭 / 末尾)、Ctrl+Shift+Up/Down(1 行)、ホイール(レポートなし・主画面)。キー入力・貼り付けで末尾へ戻る(割り当て済みのキーでは戻らない)。マウス選択はオフセットを考慮。
+- **正規表現エンジン**(`core/Regex.scala`): Pike VM(線形時間、バックトラックなし)。`^ $ \b \B \d \w \s`(大文字は否定)、`[..]`(範囲・否定・クラス内の `\d` など)、`( )` `(?: )`、`|`、`* + ? {n} {n,} {n,m}` と lazy 版、エスケープ(`\n \t \xHH \uHHHH` など)、大文字小文字の無視とスマートケース。後方参照・先読みは明示的なエラー。プログラムは 20000 命令まで。
+- **検索**(`core/Search.scala`): 折り返しでつながった行を 1 つの論理行として履歴ごと検索。全角は 2 セル幅の一致。`SearchState`(クエリ・一致一覧・フォーカス・ラップ)。Ctrl+Shift+F(前向き)/ Ctrl+Shift+B(後ろ向き)、Enter = 次、Shift+Enter = 前、Backspace、Ctrl+U、Esc で終了。一致へ表示を移動。出力があれば一致を更新。最下行に入力欄 `/query  [n/m]`。
+- **vi モード**(`core/ViMode.scala`): Ctrl+Shift+Space で切り替え。h j k l / 矢印、w W b B e E、0 ^ $、gg G、H M L、{ }、Ctrl+d/u/f/b、回数指定、v / V / Ctrl+v(選択)と y(ヤンク)、/ ? n N(検索連携)、i q Esc で抜ける。カーソルは出力でスクロールしてもテキストに追従。`mode = "Vi"` の設定バインドが優先。
+- **ヒント**(`core/Hints.scala`): 表示範囲から URL とパスを検出(URL の末尾の句読点・対応のない閉じ括弧を除去、URL 内のパスは除外)。ラベルは下から 1–9, a–z(最大 35)。ラベルキー / クリックでクリップボードへコピー、Ctrl+ラベル / Ctrl+クリックで開く。開く動作は `PtyC.runDetached`(fork/exec で `sh -c '"$@" &'` を起動して xdg-open)。
+- **オーバーレイ**(`core/Overlay.scala` + `Renderer`): 一致の強調(通常 / フォーカス)、ヒントのラベル、vi カーソル(反転)、最下行の入力欄。オーバーレイの `version` が変わると全行を再描画。
+- **設定 / バインド**: 新アクション `ToggleViMode` / `SearchForward` / `SearchBackward` / `StartHint`(config 名 `Hint` も可)。
+
+## ファイル
+| 種別 | ファイル |
+|---|---|
+| 新規 | `core/Regex.scala` `core/Search.scala` `core/ViMode.scala` `core/Hints.scala` `core/Overlay.scala` `app/SearchSelfTest.scala` |
+| 変更 | `core/Grid.scala`(ビューポート)`core/KeyBindings.scala` `render/Damage.scala` `render/Renderer.scala` `app/InputHandler.scala` `app/Gui.scala` `app/Main.scala` `c/PtyC.scala`(`runDetached`) |
+
+## テスト結果(実出力)
+`--selftest`(nix develop の外)の順序は M2 → M3 → M4 → M5 → M6 → M7 → M1:
+```
+PASS: M2 vt parser: 304 cases
+PASS: M3 grid: 221 cases
+PASS: M4 render: 83 cases
+PASS: M5 config: 115 cases
+PASS: M6 input: 139 cases
+PASS: M7 search: 141 cases
+PASS: saw FLUORITE_M1_OK
+```
+`nix develop path:. -c node tools/check.mjs` → `ALL OK`。M7 の 141 ケースの内訳: 正規表現 約 27(各構文・アンカー・繰り返し・クラス・エスケープ・大文字小文字・スマートケース・エラー・線形時間 3 種)、検索 約 22、ビューポート 約 20、vi 約 55、ヒント 約 17、GL 描画 7(オフスクリーンで readPixels)。
+
+## `--smoke`(Wayland の実ウィンドウ、合成入力で実 Session を駆動)
+```
+gui smoke M7: history=85
+gui smoke M7: wheel->offset=3
+gui smoke M7: search matches=11 prompt='/line 7  [1/11]' offset=85
+gui smoke M7: search closed=true ctrl+shift+home->offset=85
+gui smoke M7: vi active=true cursor=(0,35) status='-- VI --  line 121/123, col 1'
+gui smoke M7: hints=https://smoke.example/path
+gui smoke M7: hint copy -> system clipboard='https://smoke.example/path'
+```
+実際のキーボード / マウス操作は、この環境から送れないので実機では試していない(ロジックは GLFW 非依存の `InputHandler` に対するテストで確認)。`--smoke` のフレーム数は 30 → 60 に増やした。
+
+## 制約の確認
+- `unsafe` / `scalanative` / `@extern` は `fluorite.c` のみ(新規の外部呼び出しは `PtyC.runDetached` で `fluorite.c` 内)。
+- スレッドは作っていない(`Regex` 内の `Threads` は Pike VM の状態集合の名前で OS スレッドではない)。
+- `-Werror` で警告 0(ビルド成功)。
+- M1〜M6 のコードへの変更は最小(`Grid` のビューポート追加、`Renderer` / `Damage` のオフセット対応、`InputHandler` のモード分岐、`Main` のテスト登録)。M2〜M6・M1 は全て PASS。
+- **`git commit` / `git push` / `git add` は実行していない。** 変更は作業ツリーにあり、`逐次report.md` は未追跡のまま。
+
+## 判断した点・alacritty との違い
+1. 正規表現の `^` `$` は論理行(折り返しでつながった行)の先頭・末尾。`.` は改行にマッチしない。
+2. 最下行の入力欄は ASCII 前提(1 文字 1 セル)で、全角のクエリは崩れる可能性がある。
+3. vi の `w` `b` `e` は、改行を空白として扱い、空行は飛ばさず空白として通過する(簡略化)。
+4. ヒントの候補は表示範囲のみ。「開く」は Ctrl+ラベル / Ctrl+クリック、通常はコピー。xdg-open が無い環境では何も起きない(エラーは握りつぶす)。
+5. オーバーレイが変わると全行を再描画する(最適化していない)。
+6. `Hints` のパスの正規表現は直前の区切り文字を含めて一致させ、後で取り除いている(先読みが無いため)。
+
+## 未対応・次の候補
+検索の履歴(上下キー)、全角の入力欄、フォーカス報告、OSC 8 のクリック、PRIMARY selection。
+
+---
+
+# M8 レポート: sixel 画像 / 同期出力(モード 2026)/ kitty keyboard protocol
+
+## 実装したこと
+- **同期出力**(`Grid` / `Renderer`): BSU(`?2026h`)で `syncDepth` を +1、ESU(`?2026l`)で −1(下限 0)。深さが 0 より大きい間は保留で、ネストした BSU は最後の ESU まで保留する。RIS で 0 に戻る。`Renderer.frame(grid, w, h, nowMs, force)` が毎フレームの進行を担い、保留中は描画も転送もしない(Damage は前回の状態を保つので、ESU の後の最初のフレームで保留中の変更が 1 度にまとめて描かれて転送される)。ESU が来ないまま 150ms(alacritty と同じ)過ぎたら `Grid.endSync()` で強制的に解く。Gui のループは `frame` を呼ぶだけに変えた。DECRQM の `?2026$p` は alacritty と同じく常に reset(2)を返す。
+- **sixel**(`core/Sixel.scala`、`Grid`、`Screen`、`Renderer`、`Shader`、`Damage`):
+  - `SixelDecoder`: 1 バイトずつ `put`、終端で `finish`。`#n`(選択)、`#n;2;r;g;b`(パーセント)、`#n;1;h;l;s`(HLS)、`!n`、`$`、`-`、`"Pan;Pad;Ph;Pv`(アスペクト比は縦の整数倍、サイズ宣言)、0x3F–0x7E のデータ。色レジスタ 256 個(初期は VT340 の 16 色)。範囲外の色番号・100% 超・不明な色空間・不正な定義・サイズ上限超過はエラーにして、以降のバイトを無視する。
+  - 画像は **セルごとのタイル参照**(`Screen.img`、画像 id 11 ビット + 列 10 ビット + 行 10 ビット)として持つ。そのためスクロール・履歴への移動・IL/DL・ICH/DCH・ED/EL/ECH による消去・文字の上書きが、セルの内容と同じ経路で動く(専用の無効化コードは不要)。置いた後、カーソルは画像の下の行の左端へ。
+  - 画像本体は `Grid` の表(id → `PlacedImage`)に持つ。64 枚を超えると、どのセルからも参照されていない画像を捨てる。上限は 4096x4096 px(`Grid.sixelMaxWidth/Height`)と、一方向 1024 タイル。
+  - 描画: 画像ごとの RGBA テクスチャ(グリフアトラスとは別。テクスチャユニット 1)。フラグメントシェーダは `uv.x >= 2.0` を画像の印にして `u_img` を引く。タイルはセル 1 個分のクアッドで、背景の後・グリフの前に描く。画像の実寸を超える部分は描かない。
+- **kitty keyboard protocol**(`core/KittyKeys.scala`、`InputHandler`、`Grid`): 
+  - Grid の push(`CSI > u`)/ pop(`CSI < n u`)/ set(`CSI = flags;mode u`)/ query(`CSI ? u`)は M3 で入っていた。M8 では「set がスタックの先頭も更新する」「query は現在のフラグを返す」に直した(以前は set した値がスタックに反映されなかった)。
+  - `KittyKeys.encode(key, mods, flags, event, ...)`: flags 1(曖昧さの解消)、2(押す / 繰り返し / 離す)、4(代替キー `code:shifted`)、8(全キーをエスケープコードで)、16(関連テキスト `;;text`)。形式は `CSI code[:shifted];mods[:event][;text] u`、機能キーは `CSI 1;mods[:event] X` と `CSI n;mods[:event] ~`。`None` は「従来のエンコード / 文字イベントに任せる」。
+  - `InputHandler.keyEvent`: 通常モードでフラグが立っている時だけ kitty を先に試し、None なら従来の `KeyEncoder`。離す操作(action 0)も、フラグ 2 の時は送る。割り当てのあるキー(Ctrl+Shift+C など)は従来どおりアクションを実行し、何も送らない。検索・ヒント・vi の最中は適用しない。
+
+## テスト結果(実出力)
+`--selftest`(nix develop の外)の順序は M2 → M3 → M4 → M5 → M6 → M7 → M8 → M1:
+```
+PASS: M2 vt parser: 304 cases
+PASS: M3 grid: 221 cases
+PASS: M4 render: 83 cases
+PASS: M5 config: 115 cases
+PASS: M6 input: 139 cases
+PASS: M7 search: 141 cases
+PASS: M8 sixel/sync/kitty: 178 cases
+PASS: saw FLUORITE_M1_OK
+```
+`nix develop path:. -c node tools/check.mjs` → `ALL OK`。ビルドは `-Werror` で警告 0。
+M8 の 178 ケースの内訳: sixel デコーダ 24(最小画像、ビットの向き、色定義、HLS、repeat、`$` `-`、ラスタ属性、アスペクト比、背景、エラー、サイズ上限)、sixel と Grid 27(タイル配置、右端のクリップ、スクロール、ED/EL/ECH/DCH/ICH/DL/IL、代替画面、RIS、リサイズ、画像の回収、P2、上限、エラーからの復帰、1 バイトずつの入力)、画像の描画 10(オフスクリーン GL で readPixels して、セル位置の色を照合)、同期出力 6 + 描画 9(BSU 中の readPixels、ESU で 1 フレームにまとめる、ネスト、RIS、タイムアウト、force)、kitty のエンコード 約 85(フラグの組み合わせごとにバイト列を照合)、kitty の状態と入力 約 20(push/pop/set/query、スタック上限、RIS、InputHandler 経由の送出)。
+
+## `--smoke`(Wayland の実ウィンドウ、70 フレーム)で確認したこと
+```
+gui smoke M7/M8: sixel placed=1 images=1 error=None cell=9x18
+gui smoke M7/M8: sixel texture uploaded=1
+gui smoke M7/M8: BSU: held=true presented frames during the hold=0 held frames=3
+gui smoke M7/M8: ESU: held=false presented frames after release=1
+gui smoke M7/M8: kitty push 11 -> mode=11 ctrl+a=Some(\e[97;5u)
+gui smoke M7/M8: kitty pop -> mode=0
+```
+実ウィンドウで、sixel の取り込みとテクスチャのアップロード、BSU 中は転送が 0 枚で ESU 後に 1 枚、kitty のフラグ操作を確認した。実際のキーボード操作(kitty のエンコードをアプリが受け取る流れ)と、画像が画面に出ている見た目は、この環境から確認できていない(エンコードは selftest で、描画は readPixels で確認)。
+
+## 制約の確認
+- `unsafe` / `scalanative` / `@extern` は `fluorite.c` のみ(新規の外部呼び出しなし。GL は既存の `GlC` をそのまま使った)。
+- スレッドは作っていない(`Regex` の `Threads` は M7 の Pike VM の状態集合の名前)。
+- `-Werror` で警告 0。
+- **`git commit` / `git push` / `git add` は実行していない。** 変更は作業ツリーにあり、`逐次report.md` は add していない。
+
+## 既存コードへの変更(最小)
+- `Screen`: `img` 配列を追加(`clearRange` / `copyRow` で mirror)。`Grid`: `shiftCell` / `blankCell` / `putCell` / 代替画面のリサイズコピーで `img` を扱う。`Damage`: 画像タイルの変化も差分に入れた。
+- **既存テストを 1 件だけ変更**: `GridSelfTest` の「DCS body is not printed」は `DCS 1 q abc` を使っていたが、`q` は sixel になった(`abc` は 3 ドットの画像として置かれ、カーソルが動く)ので、`DCS 1 p abc` に変えた。意味(DCS の本体は表示されない)は同じ。
+
+## 判断した点・仕様との違い
+1. **背景の透過**: 指示どおり `P2 = 1` と `P2 = 2` を透過にした。DEC の仕様では 2 は「背景を端末の背景色で塗る」側なので、そことは異なる(`0` / 省略は塗る)。変えるなら `Grid.hook` の 1 行。
+2. 「alacritty 0.17 の挙動に合わせる」: alacritty 本体は sixel を実装していないため、画像のスクロール・消去は「画像はセルに属する」という foot / xterm 系の挙動にした(セルを消す / 上書きすれば、そのタイルが消える)。
+3. 同期出力の「ネスト」は深さカウンタで実装した。BSU が 2 回で ESU が 1 回だけなら保留のまま(150ms のタイムアウトで解ける)。
+4. 画像はリサイズで捨てる(折り返し再配置の対象にしていない)。画像を置いたセルの寸法は置いた時点のフォントのもの(実行時のフォントサイズ変更は未対応なので問題にならない)。
+5. 画像の回収は 64 枚を超えた時だけ。それまで消去済みの画像のテクスチャは残る。
+6. kitty: 修飾キー単独のイベント、Caps / Num ロックのビット、ベースレイアウトのキー(`:` の 2 つ目の代替)は未対応。キーコードは US 配列のキー名から決める。テンキーはフラグ 8 の時だけ専用コード(57399〜)。関連テキストは Shift から US 配列で求める(IME の確定文字列は文字イベント経由のまま)。Enter / Tab / Backspace は、フラグ 8 か、Ctrl / Alt / Super 付きの時だけ `CSI u`(Shift だけなら従来のまま)。
+7. 代替画面ごとに kitty のスタックを分ける(kitty の仕様)ことはしていない(Grid で 1 本)。
+8. 関連テキストで修飾が空の時は、`CSI 97;;97 u`(修飾フィールドを空)にした。
+
+## 未対応・次の候補
+sixel の DECSDM(スクロールなし)モード、画像の折り返し再配置、kitty graphics protocol、kitty の修飾キー単独イベント、フォーカス報告、OSC 8 のクリック。
+
+---
+
+# M9 総合パリティ検収 + v0.1 リリース準備
+
+## 実装したこと
+- **フォーカス報告**: GLFW のフォーカスコールバックを追加(`GlfwC.onFocus`)。モード 1004 が有効な時、フォーカス獲得で `ESC[I`、喪失で `ESC[O` を PTY へ送る(`InputHandler.focusEvent`)。
+- **実行時のフォントサイズ変更**: IncreaseFontSize / DecreaseFontSize / ResetFontSize(既定は Ctrl+= / Ctrl+- / Ctrl+0)。1pt 刻み、1〜128pt(`Apply.nextFontSize`)。Gui がフォントを開き直し、レンダラを作り直し、ウィンドウの大きさは変えずに桁数・行数を求め直して折り返し再配置する。`--smoke` の実ウィンドウで 9x18 → 10x19(+2pt)→ 9x18(リセット)、106x38 → 96x36 → 106x38 を確認した。
+- **太字・斜体の実フォント**: `Font` が通常/太字/斜体/太字斜体の face を持ち、`Apply.openFont` が fontconfig から解決して渡す。グリフアトラスのキーに style を追加。fontconfig の style 解決は "Bold"/"Italic"/"Oblique" を weight/slant で探すようにした(DejaVu の "Oblique" が斜体として見つかる)。
+- **カーソル点滅**: `core/CursorBlink`(時刻比較のみ、スレッド/タイマーなし)。操作(キー、カーソル移動、フォーカス)で点灯から数え直し、最後の操作から 5 秒で点灯のまま止まる(alacritty の blink_timeout)。`Damage.update(grid, cursorOn)` / `Renderer.cursorOn` でカーソル行だけ再描画。間隔は `cursor.blink_interval`、点滅するかは設定と DECSCUSR。
+- **`[env]` の子プロセスへの適用**: `Pty.open(..., env)`、`Pty.environment`(既定の最小環境に上書き、空文字は削除、新規キーは名前順で末尾)。Gui は `cfg.env` を渡す。
+- **OSC 8 のクリック**: マウス報告中でなければ、リンクのあるセルの左クリックで URI を開く(スクロールバックの表示中も可)。
+- **`--dump [FILE] [--size COLSxROWS]`**: 入力(stdin/ファイル)を Grid に流し、画面・スクロールバック・カーソル・モード・kitty フラグ・画像数・端末の応答・スタイルのランを決定論的に出力(`core/Dump.scala`)。selftest とは別。
+- **`--bench`**: パーサ + Grid の処理量の簡易計測(vtebench の代わり)。
+- **パリティハーネス `tools/parity.mjs`**(`--visual` / `--perf` / `--out FILE`)。
+- **リリース準備**: `build.sbt` と `Cli.Version` を 0.1.0 に、README に機能一覧・配布・未対応の一覧を追加。LICENSE は check.mjs が md5 を確認(ALL OK)。
+
+## テスト件数 / 結果
+- `--selftest`(nix develop の外で実行): M2 304 / M3 221 / M4 83 / M5 115 / M6 139 / M7 141 / M8 178 / **M9 61** / M1 — すべて PASS。
+- `nix develop path:. -c node tools/check.mjs`: ALL OK。`-Werror` で警告 0。
+- M9 の 61 件の内訳: dump 14(決定論、1 バイトずつ送っても同一、スクロールバック、スタイル、モード、応答、sixel、CLI)、フォーカス 5、フォントサイズ 6(算術、キー、セル寸法と桁行数の変化、リフロー)、face 9(fontconfig の解決、太字/斜体/太字斜体のビットマップが別、face 無しは通常と同一)、点滅 8、env 6(実際に子プロセスで `echo` して確認)、OSC 8 のクリック 8、描画(オフスクリーン GL)5。
+- 既存テストの変更: M6 の「Quit and unhandled actions」は `IncreaseFontSize` が未処理になる前提だったため、`onFontSize` を `Option` にして、ハンドラが無い時は従来どおり未処理に回るようにした(テストは無変更)。
+
+## パリティハーネスの結果(`tools/parity-report.md`、Xvfb :97 + llvmpipe、alacritty 0.17.0)
+テキストレベル(`--dump` を 2 回、期待する内容、resize は 80 桁と 40 桁で連結文字列が一致): **9 バッテリすべて PASS**(ls-colors / long-scroll / wide-chars / alt-screen / cursor-and-edit / sixel / kitty-sync / resize / vi-search-keys)。
+
+実 alacritty とのスクリーンショット比較(判定: 許容差分(最大チャネル差 > 32)が全体の 1% 以下、ウィンドウ寸法が一致。sixel は画像部分を除く):
+
+| バッテリ | 判定 | 許容差分 | 分類(画素) |
+|---|---|---|---|
+| ls-colors | FAIL | 1.34% | glyph 3383 / background 765 / cursor 10 |
+| long-scroll | FAIL | 4.63% | glyph 11144 / background 3266 |
+| wide-chars | FAIL | 2.63% | glyph 6573 / background 1592 / cursor 9 |
+| alt-screen | PASS | 0.64% | glyph 1500 / background 418 / cursor 56 |
+| cursor-and-edit | PASS | 0.47% | glyph 1182 / background 266 / cursor 12 |
+| sixel | PASS | 0.70% | image 1059(alacritty は未対応)/ glyph 920 / background 136 / cursor 59 |
+| kitty-sync | PASS | 0.33% | glyph 876 / background 156 |
+| vi-search-keys | FAIL | 4.61% | glyph 11004 / background 2726 |
+
+- 4 件の FAIL は、文字が多い画面ほど差が増える(文字の少ない画面は 0.3〜0.6%)ので、**グリフのラスタライズ(ヒンティング・アンチエイリアス・サブピクセル位置)の差**が主因と見ている。ウィンドウ寸法・セル寸法は alacritty と一致した。ただし、差分画像を目で確認はしていない(分類は「差のある画素の周りに文字があるか」で自動判定している)ので、グリフ位置のずれがないことまでは言い切れない。
+- 色の差(`color` 分類)は、背景のみの差として `background` に 156〜3266 画素出ている。原因(背景色の違いか、文字のにじみか)は切り分けていない。
+- resize バッテリはテキストレベルだけ(実ウィンドウのリサイズ比較は未実施)。vi-search-keys はキー操作を xdotool で送った(最下行の fluorite のオーバーレイは比較から除外)が、alacritty 側の vi モードの状態とは完全には揃えていない。
+- 判定の 1% は私が置いたしきい値で、alacritty との「同じ見た目」を保証するものではない。
+
+## 処理量
+`fluorite --bench`(パーサ + Grid のみ、32 MiB/ケース): ascii 15.9 MiB/s、sgr 4.5 MiB/s、全角 15.2 MiB/s、カーソル移動 2.4 MiB/s、絵文字・記号 15.1 MiB/s(平均 10.6)。
+
+端末内で 16 MiB を `cat`(Xvfb + llvmpipe、起動を含む壁時計、3 回の中央値): 
+
+| 負荷 | alacritty | fluorite | 比 |
+|---|---|---|---|
+| 平文 | 0.40 s | 2.24 s | 5.7 倍 |
+| 色・全角 | 0.32 s | 4.04 s | 12.6 倍 |
+
+**fluorite は alacritty より遅い**(5〜13 倍)。特に SGR とカーソル移動の多い入力が遅い(`--bench` でも 2〜5 MiB/s)。原因の調査と最適化はしていない。v0.2 の課題。alacritty 側は終了時に全出力を処理し切る前に閉じている可能性があり、比は参考値。
+
+## v0.1 の未対応・差異
+- IME(preedit): 未対応。GLFW の preedit が X11/Wayland の text-input に十分つながらず、規模が大きいので見送った。確定済みの文字は入る。
+- PRIMARY 選択: GLFW が扱えず、X11/Wayland のプロトコルを自前で実装するのは規模が大きいので見送った。選択はアプリ内の primary として保持(他アプリと共有しない)。
+- 太字の合成(embolden)はしない。太字 face が無いフォントでは通常の face。
+- OSC 8 は修飾キーなしの左クリックで開く(alacritty の hints 設定には従わない)。
+- フォントサイズ変更後、既存の sixel 画像は置いた時点のセル寸法のまま。
+- 処理量が alacritty より遅い。グリフの描画が alacritty と完全には一致しない。
+- sixel の DECSDM、画像の折り返し再配置、kitty graphics protocol、kitty keyboard の修飾キー単独イベント。
+- Xvfb は nix(`nixpkgs#xorg-server`)で取得して起動した。macOS / Windows / BSD は対象外。
+
+## 制約の確認
+- `unsafe` / `scalanative` / `@extern` は `fluorite.c` のみ(新規の extern は `glfwSetWindowFocusCallback` だけ)。他で grep に掛かるのは `Regex.scala` の Pike VM の `Threads`(OS スレッドではない)。
+- スレッドは作っていない。点滅はイベントループ内の時刻比較。
+- `-Werror` で警告 0。M1〜M8 のコードは最小変更(上記のとおり)。
+- **`git commit` / `git push` / `git add` / `git tag` は実行していない。タグ v0.1.0 は作っていない。** `逐次report.md` は add していない。変更は作業ツリーにあり、新規ファイルは `ParitySelfTest.scala` / `CursorBlink.scala` / `Dump.scala` / `tools/parity.mjs` / `tools/parity-report.md`。
+- 起動した Xvfb は終了済み(残りなし)。
+
+---
+
+## M10: 不要機能の削減 + 速度最適化(未コミット・未 push)
+
+### フェーズ1: 削減・alacritty との差の修正(根拠は alacritty_terminal 0.26 のソース)
+- `--relay` の旧モードを削除(Main.relay / writeAll / Cli の option)。
+- LNM(20): LF で CR しないようにした(alacritty は LF を常に linefeed)。フラグと DECRQM の報告は残した(alacritty も保持している)。
+- 47/1047 の画面切替を削除して 1049 だけにした。kitty keyboard のスタックは画面ごとに持つようにした(alacritty の swap_alt)。
+- ED 2: 主画面では空でない最後の行まで履歴へ押し出してから消す(clear_viewport)。
+- 幅 0 の文字: 直前のセルに付く(Screen.zw)。上限は 32 UTF-16。描画ではセルの上に重ねる。
+- DECOM 中の CUU/CUD/CNL/CPL: goto(行±n) にした。リージョンの先頭が二重に足される alacritty の挙動に合わせた。
+- HT: 空白のセルに '\t' を書く。コピー時のタブ復元(tab_mode)も alacritty と同じにした。
+- 幅表: unicode-width 0.2.3 から作った全表に置き換えた(CharWidth)。
+- 使っていないコードを削除: GLFW の定数と setShouldClose、FT_Load_Char、isatty/tcgetattr/tcsetattr/cfmakeraw/getpid と raw モード、Font.chainLength、Search.textIndexAt、InputHandler.isDragging、Renderer.setHold、Grid.currentBg/currentUl。
+- 設定: window.decorations / dynamic_title / opacity と cursor.unfocused_hollow のフィールドを削除した。キーは警告なしで読み飛ばす。
+- 修正: Renderer.close で FBO/VBO/EBO/VAO/program を解放する(フォントサイズ変更時の GL リーク)。画像 GC は有効な行だけを見る。
+- alacritty との差として残したもの:
+  - osc52 の既定は CopyPaste(M6 の仕様)。
+  - zw の上限は 32。
+  - zw のグリフはセル内にクリップする。
+  - 幅は 1 文字ずつで決める(書記素の文脈は見ない)。
+- ゲート:
+  - selftest は全 PASS(M3 240 / M4 85 ほか)。
+  - check.mjs は ALL OK。
+  - parity のテキスト 9 種は全 PASS。
+  - dump は旧版と比べて、差が出たのは変えた機能の分だけ(cursor-and-edit の HT 行、core コーパスの kitty 行)。
+
+### フェーズ2: 速度
+ボトルネックの根拠は `--bench` に足したマイクロベンチ(Grid に流した時と、パーサだけの時を比べる)で取った。最適化前、debug ビルドでの値:
+- CSI 1 個の処理: Grid 2〜4 MiB/s に対し、パーサだけで 14〜18 MiB/s。CSI ごとに Vector[Vector[Int]] / String / tuple / Option を作っていた。
+- 印字: Grid 18.8 MiB/s に対し、パーサだけで 89 MiB/s。1 文字ずつ putCell と `%` を通っていた。
+- LF スクロールと EL: 0.8〜0.9 MiB/s。行を消す時に、1 セルずつ 8 配列を回っていた。
+
+変更:
+1. Params に割り当てなしの読み出し(count/value/subCount/sub)を追加した。csiDispatch は intermediates を Int のキーにして分岐し、sgr と色の読み取りから Vector/Option/tuple を無くした。DCS hook も同じにした。
+2. VtParser:
+   - 状態を Int にして @switch で分岐する。
+   - intermediates が 0 個と 1 個の時は配列を使い回す。
+   - 印字可能な ASCII の連続は `printAscii` でまとめて渡す(既定の実装は print を 1 文字ずつ呼ぶので、結果は同じ)。
+3. Grid.printAscii: 挿入モードでなく G0 が ASCII の時、行ごとに直接書く。全角セルに当たった時は putCell に任せる。
+4. Screen:
+   - clearRange は配列ごとに Arrays.fill する。
+   - lineIdx は普段は剰余を使わない。
+   - ul / link / img / zw は CellExtra の副表(fl の Extra ビット)へ移した(alacritty の CellExtra と同じ考え方)。セルあたりの配列が 8 本から 4 本になった。
+5. build.sbt: release-fast モード(LLVM 最適化あり。リンクは約 23 秒)。
+
+結果(MiB/s。mean は bench 5 種の平均):
+
+| ケース | 前(debug) | 前のコードを release-fast でビルド | 後(release-fast) |
+|---|---|---|---|
+| ascii | 13.1 | 15.0 / 47.7(注) | 151.6 |
+| sgr | 4.7 | 11.1 | 120.2 |
+| wide | 19.1 | 64.4 | 92.8 |
+| cursor | 2.6 | 6.0 | 52.9 |
+| emoji | 17.0 | 50.7 | 78.5 |
+| mean | 11.3 | 36.0 | 99.2(約 8.8 倍) |
+
+(注) 測定の途中で sbt サーバの `set` がセッションに残り、release-fast が続いていた。最後に reload して build.sbt に明記してから測り直した。「前」の列は debug、中央の列は前のコードを release-fast でビルドした値で、モードの寄与(約 3 倍)とコードの寄与(約 2.8 倍)を分けて示している。
+
+マイクロベンチ(後): print ascii 252 / SGR 160〜170 / CUP 116 / LF scroll 3.7 / EL 8.8 MiB/s。
+LF スクロールは、1 万行のリングで毎回まだ触っていない行を消すため、メモリ帯域で頭打ちになっていると推定している(alacritty も行の再利用は同じ)。
+
+ゲート(最終ビルド):
+- selftest は M2 304 / M3 240 / M4 85 / M5 115 / M6 139 / M7 141 / M8 178 / M9 61 / M1 で全 PASS。
+- check.mjs は ALL OK。
+- parity のテキスト 9 種は全 PASS。
+- `--dump` はフェーズ1の出力(core 200 + all 200 + battery 9)と完全に一致した(差 0 件)。
+
+未実施:
+- 端末内での 16 MiB cat の e2e 計測(parity.mjs --perf)。
+- Damage の Cell 割り当ての削減。
+- EL の sanitizeRow を端だけ見るようにする件。
+- `--smoke` の再実行。
+
+### 制約
+- unsafe / @extern は fluorite.c だけ(GlC への extern 追加のみ)。
+- スレッドは作っていない。
+- -Werror で警告 0。
+
+### git
+- commit / add / push はしていない。
+- `.gitignore` の最後の行が文字どおり `逐次report.md\n`(バックスラッシュ n)になっているため無視が効かず、逐次report.md はまだ追跡されたまま(` M`)。直すには行を修正し、`git rm --cached 逐次report.md` が必要。

@@ -43,9 +43,6 @@ final case class WindowConfig(
     paddingX: Int = 0,
     paddingY: Int = 0,
     title: String = "Alacritty",
-    decorations: String = "Full",
-    dynamicTitle: Boolean = true,
-    opacity: Double = 1.0,
 )
 
 /** [scrolling]。history は 0..100000 に丸める。 */
@@ -66,7 +63,6 @@ final case class CursorConfig(
     shape: CursorShape = CursorShape.Block,
     blinking: CursorBlinking = CursorBlinking.Off,
     thickness: Double = 0.15,
-    unfocusedHollow: Boolean = true,
     blinkIntervalMs: Int = 750,
 )
 
@@ -393,10 +389,8 @@ object Config:
         p.finish()
       }
       s.str("title").foreach(v => win = win.copy(title = v))
-      s.str("decorations").foreach(v => win = win.copy(decorations = v))
-      s.bool("dynamic_title").foreach(v => win = win.copy(dynamicTitle = v))
-      s.dbl("opacity").foreach(v => win = win.copy(opacity = math.max(0.0, math.min(1.0, v))))
-      s.ignore("blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
+      // decorations / dynamic_title / opacity は使っていないので値を持たない(alacritty の設定ファイルのために、警告なしで読み飛ばす)
+      s.ignore("decorations", "dynamic_title", "opacity", "blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
         "resize_increments", "decorations_theme_variant")
       s.finish()
       cfg = cfg.copy(window = win)
@@ -440,9 +434,8 @@ object Config:
         case Some(_) => w += "cursor.style: expected a table or a string (ignored)"
         case None => ()
       s.dbl("thickness").foreach(v => cur = cur.copy(thickness = math.max(0.0, math.min(1.0, v))))
-      s.bool("unfocused_hollow").foreach(v => cur = cur.copy(unfocusedHollow = v))
       s.int("blink_interval").foreach(v => cur = cur.copy(blinkIntervalMs = math.max(10L, math.min(v, 100000L)).toInt))
-      s.ignore("blink_timeout", "vi_mode_style")
+      s.ignore("blink_timeout", "vi_mode_style", "unfocused_hollow")
       s.finish()
       cfg = cfg.copy(cursor = cur)
     }

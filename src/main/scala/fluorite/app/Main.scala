@@ -7,7 +7,7 @@ import fluorite.render.RenderSelfTest
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M5(設定)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--relay` でシェルの簡易中継、`--smoke` でウィンドウを 70 フレームだけ描いて終了。 */
+/** エントリポイント。`--selftest` で M2(VT パーサ)+ M3(グリッド)+ M4(GL 描画)+ M5(設定)+ M1(PTY 疎通)のテスト、引数なしでウィンドウ(GLFW + GL 3.3)、`--smoke` でウィンドウを 70 フレームだけ描いて終了。 */
 object Main:
   private val Marker = "FLUORITE_M1_OK"
   private val Cols = 80
@@ -28,7 +28,6 @@ object Main:
         else if o.selftest then selftest()
         else if o.dump then dump(o)
         else if o.bench then bench()
-        else if o.relay then relay()
         else
           loadConfig(o) match
             case Left(msg) =>
@@ -99,6 +98,35 @@ object Main:
       total += rate
       println(f"bench: $name%-28s ${data.length / 1048576}%d MiB in ${secs}%.3f s = ${rate}%.1f MiB/s")
     println(f"bench: mean ${total / cases.size}%.1f MiB/s")
+    // マイクロベンチ: 1 種類のシーケンスだけを 8 MiB。Grid に流した時と、何もしないハンドラ(パーサだけ)の時を測る
+    val micro = Vector(
+      "print ascii (no scroll)" -> ("The quick brown fox jumps over the lazy dog 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "\r"),
+      "print wide (no scroll)" -> ("日本語のテキスト한국어" + "\r"),
+      "LF (scroll)" -> "\n",
+      "CR LF + short text" -> "ab\r\n",
+      "SGR single (31m)" -> "\u001b[31m",
+      "SGR reset (0m)" -> "\u001b[0m",
+      "SGR multi (1;38;2;..;48;5;..)" -> "\u001b[1;38;2;10;20;30;48;5;123m",
+      "CUP (10;20H)" -> "\u001b[10;20H",
+      "CUF / CUU (C, A)" -> "\u001b[C\u001b[A",
+      "EL (K)" -> "\u001b[K",
+      "OSC title" -> "\u001b]2;title\u0007",
+    )
+    def micro8(chunk: String): Array[Byte] =
+      val c = chunk.getBytes(StandardCharsets.UTF_8)
+      val out = new ByteArrayOutputStream(8 << 20)
+      while out.size < (8 << 20) do out.write(c, 0, c.length)
+      out.toByteArray
+    def rate(data: Array[Byte], h: fluorite.core.TermHandler): Double =
+      val p = new fluorite.core.VtParser(h)
+      val t0 = System.nanoTime()
+      p.advance(data)
+      data.length / 1048576.0 / ((System.nanoTime() - t0) / 1e9)
+    for (name, chunk) <- micro do
+      val data = micro8(chunk)
+      val grid = rate(data, new fluorite.core.Grid(120, 40, 10000))
+      val parser = rate(data, new fluorite.core.TermHandler {})
+      println(f"micro: $name%-32s grid ${grid}%8.1f MiB/s   parser only ${parser}%8.1f MiB/s")
     0
 
   /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
@@ -113,15 +141,6 @@ object Main:
     val m9 = ParitySelfTest.run(println)
     val m1 = ptySelftest() == 0
     if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 then 0 else 1
-
-  /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
-  private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =
-    var off = 0
-    var failed = false
-    while off < len && !failed do
-      val n = PtyC.writeFd(fd, buf, off, len - off)
-      if n > 0 then off += n
-      else if n != PtyC.Retry then failed = true
 
   private def millis(): Long = System.nanoTime() / 1000000L
 
@@ -173,50 +192,3 @@ object Main:
       val tail = new String(acc.toByteArray, StandardCharsets.ISO_8859_1).takeRight(200)
       println(s"FAIL: $reason (captured ${acc.size} bytes, tail=${tail.flatMap(c => if c < ' ' || c > '~' then f"\\x${c.toInt}%02x" else c.toString)})")
       1
-
-  /** シェルを起動し、stdin → master、master → stdout を単スレッドの poll で中継する。 */
-  private def relay(): Int =
-    System.err.println(s"fluorite 0.1.0 (M1 pty relay) pid=${fluorite.c.Posix.getpid()}")
-    val pty = new Pty
-    try pty.open(Cols, Rows)
-    catch
-      case e: java.io.IOException =>
-        System.err.println(s"fluorite: PTY open failed: ${e.getMessage}")
-        return 1
-
-    val raw = PtyC.enterRaw(0)
-    val buf = new Array[Byte](4096)
-    var stdinOpen = true
-    var stdinClosedAt = 0L
-    var lastEof = 0L
-    var done = false
-    try
-      while !done do
-        val ready = pty.poll(if stdinOpen then 0 else -1, 100)
-        if ready < 0 then done = true
-        if (ready & 2) != 0 then
-          val n = PtyC.readFd(0, buf, buf.length)
-          if n > 0 then pty.write(buf.take(n)): Unit
-          else if n == 0 then
-            stdinOpen = false
-            stdinClosedAt = millis()
-            lastEof = 0L // 下の再送処理で即送る
-        if (ready & 1) != 0 then
-          val n = pty.read(buf)
-          if n > 0 then writeAll(1, buf, n)
-          else if n == 0 then done = true
-        // 入力が尽きたらシェルへ EOF(Ctrl-D)を送って終了を促す。実行中のコマンドに消費されることがあるので、終了するまで再送する
-        if !done && !stdinOpen && millis() - lastEof >= 200L then
-          pty.write(Array[Byte](0x04)): Unit
-          lastEof = millis()
-        if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
-        // stdin 終了後に子が止まらない場合は 3 秒で打ち切る
-        if !done && !stdinOpen && millis() - stdinClosedAt > 3000L then
-          pty.terminate()
-          done = true
-    finally
-      if raw then PtyC.restoreTty(0)
-    val status = pty.waitExit(1000)
-    if status < 0 then pty.terminate()
-    pty.close()
-    math.max(pty.tryReap(), 0)
