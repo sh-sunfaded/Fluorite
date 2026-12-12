@@ -53,5 +53,10 @@ int fl_egl_swap(void* dpy, void* surf, int* rects, int n) {
   return eglSwapBuffers((EGLDisplay)dpy, (EGLSurface)surf) ? 1 : 0;
 }
 
+// 現在のスレッドのコンテキストが EGL のものなら、その display / draw surface(そうでなければ nullptr)。
+// GLFW は context creation API が「native」だと、Wayland のように実体が EGL でも glfwGetEGLSurface を拒否する(GLFW_NO_WINDOW_CONTEXT)ための代替
+void* fl_egl_current_display() { return (void*)eglGetCurrentDisplay(); }
+void* fl_egl_current_surface() { return (void*)eglGetCurrentSurface(EGL_DRAW); }
+
 int fl_egl_last_buffer_age() { return lastAge; }
 }

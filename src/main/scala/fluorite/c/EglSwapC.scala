@@ -7,6 +7,8 @@ private[c] object EglSwapX:
   def fl_egl_init(dpy: Ptr[Byte]): CInt = extern
   def fl_egl_swap(dpy: Ptr[Byte], surf: Ptr[Byte], rects: Ptr[CInt], n: CInt): CInt = extern
   def fl_egl_last_buffer_age(): CInt = extern
+  def fl_egl_current_display(): Ptr[Byte] = extern
+  def fl_egl_current_surface(): Ptr[Byte] = extern
 
 /**
  * eglSwapBuffersWithDamage / buffer age(M13)。実装は c/fluorite_egl.cpp。ハンドルは Long、矩形は (x, y, w, h)(原点は左下)の Int 配列。
@@ -23,11 +25,19 @@ object EglSwapC:
   /** EGL_EXT_buffer_age が使える。 */
   var bufferAgeSupported = false
 
-  /** GLFW の EGL ディスプレイ / サーフェスで初期化する。EGL でなければ(0)何も使えない。 */
+  /** 現在のコンテキストが EGL のものなら、その display / surface(Long のハンドル)。GLX などなら (0, 0)。 */
+  def currentDisplay(): Long = fl_egl_current_display().toLong
+  def currentSurface(): Long = fl_egl_current_surface().toLong
+
+  /**
+   * GLFW の EGL ディスプレイ / サーフェスで初期化する。GLFW が渡さない(context creation API が native のとき)場合は、
+   * カレントコンテキストから取る。EGL でなければ(0)何も使えない。
+   */
   def init(display: Long, surface: Long): Unit =
-    dpy = display
-    surf = surface
-    val bits = if display == 0L || surface == 0L then 0 else fl_egl_init(ptr(display))
+    val (d, sf) = if display != 0L && surface != 0L then (display, surface) else (currentDisplay(), currentSurface())
+    dpy = d
+    surf = sf
+    val bits = if dpy == 0L || surf == 0L then 0 else fl_egl_init(ptr(dpy))
     damageSupported = (bits & 1) != 0
     bufferAgeSupported = (bits & 2) != 0
 
