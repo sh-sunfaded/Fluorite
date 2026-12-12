@@ -15,13 +15,6 @@ object Apply:
   def nextFontSize(current: Double, delta: Int, base: Double): Double =
     if delta == 0 then base else math.min(math.max(current + delta, 1.0), 128.0)
 
-  /** 4 種のフォントを fontconfig で解決した結果(ファイルのパス)。M5 で実際に描くのは normal のみ。 */
-  final case class ResolvedFonts(normal: Option[String], bold: Option[String], italic: Option[String], boldItalic: Option[String])
-
-  def resolveFonts(cfg: Config): ResolvedFonts =
-    def r(d: fluorite.core.FontDesc): Option[String] = Font.resolve(d.family, d.style)
-    ResolvedFonts(r(cfg.font.normal), r(cfg.font.bold), r(cfg.font.italic), r(cfg.font.boldItalic))
-
   /** 設定のフォント(normal)を開く。フォールバックは fontconfig の近い順。 */
   def openFont(cfg: Config): Either[String, Font] =
     val px = pixelSize(cfg.font.size)

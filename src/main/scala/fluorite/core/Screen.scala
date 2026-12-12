@@ -54,10 +54,6 @@ final class Cursor:
   var ul = Color.Default
   /** OSC 8 のハイパーリンク id(0 = なし)。 */
   var link = 0
-  /** G0..G3 の文字集合: 0 = ASCII、1 = DEC 特殊文字(罫線)。 */
-  val charsets = new Array[Int](4)
-  /** GL に呼び出されている文字集合の番号(SI = 0 / SO = 1)。 */
-  var activeCharset = 0
 
   def copyFrom(o: Cursor): Unit =
     x = o.x
@@ -68,16 +64,12 @@ final class Cursor:
     flags = o.flags
     ul = o.ul
     link = o.link
-    System.arraycopy(o.charsets, 0, charsets, 0, 4)
-    activeCharset = o.activeCharset
 
   def resetAll(): Unit =
     x = 0
     y = 0
     wrapPending = false
     resetAttrs()
-    java.util.Arrays.fill(charsets, 0)
-    activeCharset = 0
 
   def resetAttrs(): Unit =
     fg = Color.Default

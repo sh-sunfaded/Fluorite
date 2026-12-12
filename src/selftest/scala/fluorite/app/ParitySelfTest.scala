@@ -384,13 +384,18 @@ object ParitySelfTest:
       b.update(250, true): Unit
       eq("visible", b.visible, true)
     }
-    test("blink: nextChange tells when the loop must wake up (None when steady)") {
+    test("blink: the phase flips exactly on interval boundaries and stays lit after the timeout") {
       val b = new CursorBlink(750, 5000)
       b.reset(1000)
-      eq("first", b.nextChange(1100, true), Some(1750L))
-      eq("second", b.nextChange(1800, true), Some(2500L))
-      eq("disabled", b.nextChange(1100, false), None)
-      eq("after timeout", b.nextChange(7000, true), None)
+      eq("before the first boundary", b.update(1749, true), false)
+      eq("lit", b.visible, true)
+      eq("first boundary", b.update(1750, true), true)
+      eq("dark", b.visible, false)
+      eq("second boundary", b.update(2500, true), true)
+      eq("lit again", b.visible, true)
+      eq("disabled stays lit", b.update(3300, false), false)
+      eq("after timeout", b.update(7000, true), false)
+      eq("stays lit", b.visible, true)
     }
     test("blink: turning blinking off makes the cursor visible at once") {
       val b = new CursorBlink(750, 0)

@@ -1,6 +1,6 @@
 package fluorite.render
 
-import fluorite.c.EglC
+import fluorite.c.{EglC, GlInfo}
 import fluorite.core.{Color, Grid, VtParser}
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -345,7 +345,7 @@ object RenderSelfTest:
   private def textTests(): Unit =
     val line = "Hello, Fluorite! 0123456789"
     test("gl: context reports OpenGL 3.3 or newer") {
-      val v = Gl.getString(Gl.GL_VERSION)
+      val v = GlInfo.getString(GlInfo.GL_VERSION)
       yes(s"version string '$v'", v.nonEmpty)
     }
     test("render: empty screen is exactly the default background (cells, margins)") {
@@ -439,9 +439,9 @@ object RenderSelfTest:
         checkCell(g, 0, 3, 'D'.toInt, 1, DefFg, DefBg)
       }
     }
-    test("render: DEC line drawing characters come out as box glyphs (or tofu)") {
+    test("render: box drawing characters come out as glyphs (or tofu); ESC ( 0 no longer maps to them (M16)") {
       withGfx(10, 2) { g =>
-        g.feed(s"$E(0q$E(B\r\n").draw()
+        g.feed("\u2500\r\n").draw()
         checkCell(g, 0, 0, 0x2500, 1, DefFg, DefBg)
       }
     }
@@ -959,7 +959,7 @@ object RenderSelfTest:
     val egl = EglC.open()
     val glReady = egl.isEmpty
     if !glReady then out(s"FAIL: M4 render: offscreen EGL/GL 3.3 context unavailable: $egl")
-    else out(s"INFO: M4 GL ${Gl.getString(Gl.GL_VERSION)} / ${Gl.getString(Gl.GL_RENDERER)}, font $fontPath ${font.cellWidth}x${font.cellHeight}px")
+    else out(s"INFO: M4 GL ${GlInfo.getString(GlInfo.GL_VERSION)} / ${GlInfo.getString(GlInfo.GL_RENDERER)}, font $fontPath ${font.cellWidth}x${font.cellHeight}px")
     var failed = if glReady then 0 else 1
     var ran = 0
     try

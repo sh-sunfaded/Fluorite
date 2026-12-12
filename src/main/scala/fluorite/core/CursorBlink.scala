@@ -28,11 +28,3 @@ final class CursorBlink(var intervalMs: Long = 750L, var timeoutMs: Long = 5000L
     val changed = next != on
     on = next
     changed
-
-  /** 次に位相が変わる時刻(ms)。変わらないなら None(待ち時間の計算用)。 */
-  def nextChange(now: Long, enabled: Boolean): Option[Long] =
-    if !enabled || intervalMs <= 0 then None
-    else
-      val t = now - epoch
-      if t < 0 || (timeoutMs > 0 && t >= timeoutMs) then None
-      else Some(epoch + (t / intervalMs + 1) * intervalMs)

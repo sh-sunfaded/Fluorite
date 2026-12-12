@@ -45,6 +45,13 @@ object ConfigSelfTest:
 
   private def cfg(text: String): Config = loaded(text).config
 
+  /** 4 種のフォントを fontconfig で解決した結果(ファイルのパス)。検査専用(M16 で Apply から移した)。 */
+  private final case class ResolvedFonts(normal: Option[String], bold: Option[String], italic: Option[String], boldItalic: Option[String])
+
+  private def resolveFonts(cfg: Config): ResolvedFonts =
+    def r(d: FontDesc): Option[String] = Font.resolve(d.family, d.style)
+    ResolvedFonts(r(cfg.font.normal), r(cfg.font.bold), r(cfg.font.italic), r(cfg.font.boldItalic))
+
   private def loaded(text: String, files: Map[String, String] = Map.empty, base: Option[String] = Some("/cfg")): Config.Loaded =
     Config.parse(text, base, "test.toml", vfs(files)) match
       case Right(l) => l
@@ -818,14 +825,14 @@ object ConfigSelfTest:
       eq("72dpi", Apply.pixelSize(12.0, 72.0), 12)
     }
     test("apply: fontconfig resolves all four fonts of the default config to existing files") {
-      val r = Apply.resolveFonts(Config())
+      val r = resolveFonts(Config())
       for (n, v) <- Seq("normal" -> r.normal, "bold" -> r.bold, "italic" -> r.italic, "bold italic" -> r.boldItalic) do
         yes(s"$n resolved", v.isDefined)
         yes(s"$n exists", new java.io.File(v.get).exists())
     }
     test("apply: font.normal.family is resolved through fontconfig (an unknown family still gets a fallback)") {
-      yes("known", Apply.resolveFonts(cfg("[font.normal]\nfamily = \"DejaVu Sans Mono\"\n")).normal.exists(_.contains("DejaVu")))
-      yes("unknown falls back", Apply.resolveFonts(cfg("[font.normal]\nfamily = \"No Such Font Family 12345\"\n")).normal.isDefined)
+      yes("known", resolveFonts(cfg("[font.normal]\nfamily = \"DejaVu Sans Mono\"\n")).normal.exists(_.contains("DejaVu")))
+      yes("unknown falls back", resolveFonts(cfg("[font.normal]\nfamily = \"No Such Font Family 12345\"\n")).normal.isDefined)
     }
     test("apply: font.size changes the cell size") {
       val small = Font.open(fontPath, Apply.pixelSize(9.0)).toOption.get

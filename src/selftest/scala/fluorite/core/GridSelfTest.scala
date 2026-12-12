@@ -95,14 +95,12 @@ object GridSelfTest:
     test("print: LF keeps column") {
       eq("text", new Term().feed("ab\ncd").text.take(2), Vector("ab", "  cd"))
     }
-    test("print: LNM (mode 20) is recorded but LF does not return to column 0 (alacritty uses linefeed only)") {
+    test("print: LNM (mode 20) is gone: LF never returns to column 0, DECRQM reports not recognized (M16)") {
       val t = new Term().feed(s"$E[20hab\ncd")
       eq("text", t.text.take(2), Vector("ab", "  cd"))
       t.feed(s"$E[20$$p")
-      eq("DECRQM still reports set", t.replies.toVector, Vector(s"$E[20;1$$y"))
-    }
-    test("print: LNM reset restores plain LF") {
-      eq("text", new Term().feed(s"$E[20h$E[20lab\ncd").text.take(2), Vector("ab", "  cd"))
+      eq("DECRQM", t.replies.toVector, Vector(s"$E[20;0$$y"))
+      eq("reset too", new Term().feed(s"$E[20h$E[20lab\ncd").text.take(2), Vector("ab", "  cd"))
     }
     test("print: BS moves left") {
       eq("line", new Term().feed("abc\bX").line(0), "abX")
@@ -199,20 +197,15 @@ object GridSelfTest:
     test("print: C1 byte (U+0085 as UTF-8) is ignored") {
       eq("line", new Term().feed("a\u0085b").line(0), "ab")
     }
-    test("print: DEC special graphics via ESC ( 0") {
-      val t = new Term().feed(s"$E(0lqk$E(Bq")
-      eq("line", t.line(0), "┌─┐q")
+    test("print: charset designation and SO/SI are ignored (M16): DEC special graphics are not selected") {
+      eq("ESC ( 0", new Term().feed(s"$E(0lqk$E(Bq").line(0), "lqkq")
+      eq("SO/SI", new Term().feed(s"$E)0q\u000eq\u000fq").line(0), "qqq")
+      eq("G2", new Term().feed(s"$E*0q").line(0), "q")
     }
-    test("print: SO/SI switch between G0 and G1") {
-      val t = new Term().feed(s"$E)0q\u000eq\u000fq")
-      eq("line", t.line(0), "q─q")
-    }
-    test("print: charset designation to G2 does not affect GL until selected") {
-      eq("line", new Term().feed(s"$E*0q").line(0), "q")
-    }
-    test("print: DECALN fills the screen with E") {
-      val t = new Term().feed(s"$E#8")
-      eq("text", t.text, Vector.fill(5)("EEEEEEEEEE"))
+    test("print: DECALN is ignored (M16)") {
+      val t = new Term().feed(s"ab$E#8")
+      eq("text", t.text, Vector("ab") ++ Vector.fill(4)(""))
+      eq("cursor", t.pos, (2, 0))
     }
 
   // ---- カーソル移動
@@ -904,12 +897,18 @@ object GridSelfTest:
       yes("hidden", !t.feed(s"$E[?25l").g.showCursor)
       yes("shown", t.feed(s"$E[?25h").g.showCursor)
     }
-    test("mode: DECCKM and DECCOLM") {
+    test("mode: DECCKM; DECCOLM is ignored (M16): no clear, no region reset, no home") {
       yes("appCursor", new Term().feed(s"$E[?1h").g.appCursor)
-      val t = new Term().fill().feed(s"$E[2;4r$E[?3h")
-      eq("cleared", t.text, blank)
-      eq("region reset", (t.g.regTop, t.g.regBot), (0, 4))
-      eq("home", t.pos, (0, 0))
+      val t = new Term().fill().feed(s"$E[2;4r$E[3;3H$E[?3h")
+      eq("kept", t.text.size, 5)
+      yes("not cleared", t.text.exists(_.exists(_ != ' ')))
+      eq("region kept", (t.g.regTop, t.g.regBot), (1, 3))
+      eq("cursor kept", t.pos, (2, 2))
+    }
+    test("mode: DECSCNM (?5) is ignored (M16)") {
+      val t = new Term().feed(s"$E[?5hab$E[?5$$p")
+      eq("text", t.line(0), "ab")
+      eq("DECRQM not recognized", t.replies.toVector, Vector(s"$E[?5;0$$y"))
     }
     test("mode: cursor blinking 12") {
       val t = new Term().feed(s"$E[?12h")
@@ -921,13 +920,13 @@ object GridSelfTest:
       yes("on", t.g.bracketedPaste)
       yes("off", !t.feed(s"$E[?2004l").g.bracketedPaste)
     }
-    test("mode: focus reporting 1004 and urgency 1042 and alternate scroll 1007") {
+    test("mode: focus reporting 1004; urgency 1042 and alternate scroll 1007 are ignored (M16)") {
       val t = new Term().feed(s"$E[?1004h$E[?1042h$E[?1007h")
       yes("focus", t.g.focusInOut)
-      yes("urgency", t.g.urgencyHints)
-      yes("altscroll", t.g.alternateScroll)
-      t.feed(s"$E[?1004l$E[?1042l$E[?1007l")
-      yes("all off", !t.g.focusInOut && !t.g.urgencyHints && !t.g.alternateScroll)
+      t.feed(s"$E[?1042$$p$E[?1007$$p")
+      eq("not recognized", t.replies.toVector, Vector(s"$E[?1042;0$$y", s"$E[?1007;0$$y"))
+      t.feed(s"$E[?1004l")
+      yes("off", !t.g.focusInOut)
     }
     test("mode: synchronized update 2026 is recorded") {
       val t = new Term().feed(s"$E[?2026h")
@@ -944,13 +943,16 @@ object GridSelfTest:
       t.feed(s"$E[?1003l")
       yes("none", !t.g.mouseMotion && !t.g.mouseDrag && !t.g.mouseClick)
     }
-    test("mode: mouse encodings 1005 / 1006 are mutually exclusive") {
+    test("mode: mouse encoding 1006 only; 1005 / 1015 / 1016 are ignored (M16)") {
       val t = new Term().feed(s"$E[?1006h")
       yes("sgr", t.g.sgrMouse)
-      t.feed(s"$E[?1005h")
-      yes("utf8 replaces sgr", t.g.utf8Mouse && !t.g.sgrMouse)
-      t.feed(s"$E[?1006h")
-      yes("sgr replaces utf8", t.g.sgrMouse && !t.g.utf8Mouse)
+      t.feed(s"$E[?1005h$E[?1015h$E[?1016h")
+      yes("sgr kept", t.g.sgrMouse)
+      t.feed(s"$E[?1005$$p$E[?1015$$p$E[?1016$$p$E[?1001$$p")
+      eq("not recognized", t.replies.toVector, Vector(s"$E[?1005;0$$y", s"$E[?1015;0$$y", s"$E[?1016;0$$y", s"$E[?1001;0$$y"))
+      yes("1001 does not touch the others", { t.feed(s"$E[?1000h$E[?1001h"); t.g.mouseClick })
+      t.feed(s"$E[?1006l")
+      yes("sgr off", !t.g.sgrMouse)
     }
     test("mode: several modes in one sequence") {
       val t = new Term().feed(s"$E[?1;25;2004h")
@@ -1096,7 +1098,7 @@ object GridSelfTest:
       eq("cursor key set", new Term().feed(s"$E[?1h$E[?1$$p").replies.toVector, Vector(s"$E[?1;1$$y"))
       eq("alt", new Term().feed(s"$E[?1049h$E[?1049$$p").replies.toVector, Vector(s"$E[?1049;1$$y"))
       eq("sync always reset", new Term().feed(s"$E[?2026h$E[?2026$$p").replies.toVector, Vector(s"$E[?2026;2$$y"))
-      eq("DECCOLM unsupported", new Term().feed(s"$E[?3$$p").replies.toVector, Vector(s"$E[?3;0$$y"))
+      eq("DECCOLM not recognized (M16)", new Term().feed(s"$E[?3$$p").replies.toVector, Vector(s"$E[?3;0$$y"))
       eq("unknown", new Term().feed(s"$E[?9999$$p").replies.toVector, Vector(s"$E[?9999;0$$y"))
     }
     test("report: title stack push/pop with CSI 22/23 t") {
@@ -1118,7 +1120,6 @@ object GridSelfTest:
       val t = new Term()
       for n <- (1 to 13) ++ Seq(15) ++ (19 to 21) ++ Seq(24) do t.feed(s"$E[${n}t")
       eq("no replies", t.replies.size, 0)
-      eq("no title stack", t.g.titleStackDepth, 0)
       eq("text", t.text, blank)
     }
     test("report: CSI 14 t is not answered") {
@@ -1215,12 +1216,13 @@ object GridSelfTest:
       val t = new Term().feed(s"$E]8;;http://u\u0007${E}7$E]8;;\u0007${E}8a")
       yes("link", t.at(0, 0).link > 0)
     }
-    test("osc: 52 stores clipboard data and answers queries by recording them") {
+    test("osc: 52 stores clipboard data; a query (?) is ignored: write only (M16)") {
       val t = new Term().feed(s"$E]52;c;SGVsbG8=\u0007")
       eq("store", t.g.clipboardStore, Some(('c', "SGVsbG8=")))
+      t.g.clipboardStore = None
       t.feed(s"$E]52;p;?\u0007")
-      eq("load requests", t.g.clipboardLoadRequests, 1)
-      eq("load target", t.g.lastClipboardLoad, Some('p'))
+      eq("query is not recorded", t.g.clipboardStore, None)
+      eq("no reply", t.replies.toVector, Vector.empty[String])
     }
     test("osc: 52 with an empty target defaults to c") {
       eq("store", new Term().feed(s"$E]52;;QQ==\u0007").g.clipboardStore, Some(('c', "QQ==")))
