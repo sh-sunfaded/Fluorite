@@ -262,6 +262,7 @@ final class Renderer(
       atlas.nextBatch()
       // 全面なら glClear。部分更新の行は、scissor + clear ではなくクリア色の不透明な矩形を背景の先頭に積む
       // (実 GPU のドライバで、scissor 付きの clear のあと 1px だけ古い色が残ることがあった: RenderSelfTest の damage テスト)
+      atlas.nextFrame()
       Gl.disable(Gl.GL_SCISSOR_TEST)
       if full then Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
       val t1 = if timing then System.nanoTime() else 0L
@@ -293,6 +294,7 @@ final class Renderer(
         buildNs += t2 - t1
         glNs += System.nanoTime() - t2
       needFull = false
+      atlas.endFrame()
       framesDrawn += 1
       totalRowsDrawn += drawn
       Gl.check("Renderer.render")

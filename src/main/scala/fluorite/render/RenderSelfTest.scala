@@ -894,6 +894,37 @@ object RenderSelfTest:
         }
       }
     }
+    test("atlas: eviction is deferred to the end of the frame (no mid-frame eviction when the frame fits)") {
+      // 96 スロット(reserve 24)。1 フレームに 16 種ほどしか使わないが、フレームごとに別の文字を使うので全体では溢れる
+      val sets = Seq("ABCDEFGHIJKLMNOP", "QRSTUVWXYZabcdef", "ghijklmnopqrstuv", "wxyz0123456789!?", "ABCDEFGHabcdefgh", "あいうえおかきくけこさしすせそ")
+      withGfx(40, 3, atlasSlots = 96) { small =>
+        withGfx(40, 3) { big =>
+          for round <- 0 until 3; t <- sets do
+            small.feed("\u001b[2J\u001b[H" + t).draw()
+            big.feed("\u001b[2J\u001b[H" + t).draw()
+            yes(s"identical to a roomy atlas ($t)", java.util.Arrays.equals(small.pixels, big.pixels))
+          yes(s"evicted at frame ends (${small.r.atlas.evictions})", small.r.atlas.evictions > 0)
+          eq("no mid-frame eviction", small.r.atlas.midFrameEvictions, 0)
+          yes("never over capacity", small.r.atlas.size <= 96)
+        }
+      }
+    }
+    test("atlas: row cache stays correct across deferred evictions") {
+      val sets = Seq("ABCDEFGHIJKLMNOP", "QRSTUVWXYZabcdef", "ghijklmnopqrstuv", "ABCDEFGHIJKLMNOP", "QRSTUVWXYZabcdef")
+      withGfx(40, 6, atlasSlots = 40) { small =>
+        withGfx(40, 6) { big =>
+          for round <- 0 until 3 do
+            var i = 0
+            for t <- sets do
+              val line = s"\u001b[${i % 5 + 1};1H$t"
+              small.feed(line).draw()
+              big.feed(line).draw()
+              i += 1
+              yes(s"cache vs roomy atlas ($t)", java.util.Arrays.equals(small.pixels, big.pixels))
+          yes(s"evictions (${small.r.atlas.evictions})", small.r.atlas.evictions > 0)
+        }
+      }
+    }
     test("atlas: capacity honours the texture size") {
       withGfx(10, 2) { g =>
         yes("capacity", g.r.atlas.capacity > 100)

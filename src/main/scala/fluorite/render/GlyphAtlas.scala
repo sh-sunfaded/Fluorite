@@ -11,6 +11,8 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
   /** アトラス内の 1 グリフ(セルを覆うクアッドの uv)。 */
   final class Entry(val slot: Int, val u0: Float, val v0: Float, val u1: Float, val v1: Float):
     var batch = -1
+    /** このグリフを最後に使ったフレーム(M13: 今のフレームで使ったものは追い出さない)。 */
+    var frame = -1
 
   private val cw = font.cellWidth
   private val ch = font.cellHeight
@@ -28,6 +30,13 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
   private var nextFree = 0
   private val freeSlots = scala.collection.mutable.ArrayBuffer.empty[Int]
 
+  /** 現在のフレーム番号(Renderer が render の頭で nextFrame、終わりで endFrame を呼ぶ)。 */
+  private var frameId = 0
+  /** フレーム末尾の追い出しで、常に空けておくスロット数。フレーム内の新規グリフは普通これで足りる(追い出しが起きない)。 */
+  val reserve: Int = math.max(1, math.min(256, capacity / 4))
+  /** フレームの途中で追い出しが起きた回数(足りなかった時のフォールバック。テスト・計測用)。 */
+  var midFrameEvictions = 0
+
   var hits = 0
   var misses = 0
   var evictions = 0
@@ -37,6 +46,25 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
   var onFlush: () => Unit = () => ()
 
   def nextBatch(): Unit = batchId += 1
+
+  /** 新しいフレームの開始(これ以降に使ったグリフにこのフレームの印が付く)。 */
+  def nextFrame(): Unit = frameId += 1
+
+  /**
+   * フレームの末尾(描画が済んだ後): 空きスロットが reserve に満たなければ、最も使われていない(今のフレームで使っていない)ものから
+   * 追い出して空ける。フレームの途中では、空きがある限り追い出さない(参照中のグリフの UV を壊さない)。
+   */
+  def endFrame(): Unit =
+    var free = freeSlots.size + (capacity - nextFree)
+    if free < reserve then
+      val it = lru.entrySet().iterator()
+      while free < reserve && it.hasNext do
+        val e = it.next()
+        if e.getValue.frame != frameId then
+          freeSlots += e.getValue.slot
+          it.remove()
+          evictions += 1
+          free += 1
   def size: Int = lru.size
 
   Gl.bindTexture(Gl.GL_TEXTURE_2D, texture)
@@ -56,12 +84,14 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
     if found != null then
       hits += 1
       found.batch = batchId
+      found.frame = frameId
       found
     else
       misses += 1
       val slot = allocSlot()
       val e = upload(slot, cp, span, style)
       e.batch = batchId
+      e.frame = frameId
       lru.put(k, e)
       e
 
@@ -72,14 +102,20 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
       nextFree += 1
       s
     else
-      // 最も古いエントリを追い出す
+      // 空きが無い(フレーム末尾の追い出しで足りなかった): 今のフレームで使っていない最も古いものを追い出す。無ければ最も古いもの。
+      midFrameEvictions += 1
+      var eldest: java.util.Map.Entry[Int, Entry] = null
       val it = lru.entrySet().iterator()
-      val eldest = it.next()
-      if eldest.getValue.batch == batchId then
-        onFlush() // このバッチが参照しているスロットを上書きする前に描き切る
-        // onFlush で batchId が進むので、eldest はもう現バッチのものではない
+      val first = it.next()
+      eldest = first
+      var scan = first
+      while scan.getValue.frame == frameId && it.hasNext do scan = it.next()
+      if scan.getValue.frame != frameId then eldest = scan
+      if eldest.getValue.batch == batchId then onFlush() // このバッチが参照しているスロットを上書きする前に描き切る(batchId が進む)
+      val victimIt = lru.entrySet().iterator()
+      while victimIt.next() ne eldest do ()
+      victimIt.remove()
       val slot = eldest.getValue.slot
-      it.remove()
       evictions += 1
       slot
 
