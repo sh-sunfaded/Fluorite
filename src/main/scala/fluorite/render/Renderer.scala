@@ -53,6 +53,21 @@ final class Renderer(
 
   private var damage: Damage = null
 
+  // ---- 行キャッシュ(M12。termwiz の Line::compute_shape_hash 方式): 行の内容のハッシュが同じなら、前に作ったクアッドを y だけずらして再利用する。
+  // 対象は「内容だけで見た目が決まる行」(カーソルのある行・選択にかかる行・重ね描き中の行は除く)。アトラスのスロットが追い出されたら全部捨てる。
+  /** false にすると毎回 buildRow する(テスト・比較用)。 */
+  var lineCache = true
+  private final class RowQuads(val baseY: Int, val bg: Array[Float], val glyph: Array[Float], val deco: Array[Float])
+  private val CacheSize = 1024
+  private val cacheKeys = new Array[Long](CacheSize)
+  private val cacheVals = new Array[RowQuads](CacheSize)
+  private var cacheEvictions = 0
+  private var cachePalette = 0L
+  /** 行キャッシュの命中・失敗の回数(テスト・計測用)。 */
+  var cacheHits = 0
+  var cacheMisses = 0
+  private def clearCache(): Unit = java.util.Arrays.fill(cacheVals.asInstanceOf[Array[AnyRef]], null)
+
   /** 同期出力(DEC 2026)で保留中なら true。present はウィンドウへ転送しない(FBO への描画は続く)。 */
   private var holdV = false
   def hold: Boolean = holdV
@@ -102,6 +117,12 @@ final class Renderer(
   var flushes = 0
   /** scissor + clear で描き直した矩形の数(隣り合う dirty 行は 1 つ。テスト・計測用)。 */
   var damageRects = 0
+  /** 計測用(FLUORITE_FRAME_STATS): true の間、dirty 検出 / 行の組み立て / GL への描画のそれぞれにかかった ns を足していく。 */
+  var timing = false
+  var damageNs = 0L
+  var buildNs = 0L
+  var glNs = 0L
+  var blitNs = 0L
 
   Gl.bindVertexArray(vao)
   Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
@@ -155,7 +176,12 @@ final class Renderer(
     if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
+    val t0 = if timing then System.nanoTime() else 0L
     damage.update(grid, cursorOn): Unit
+    if timing then damageNs += System.nanoTime() - t0
+    if damage.paletteSig != cachePalette then
+      cachePalette = damage.paletteSig
+      clearCache()
     curSel = if selection == null then None else selection.range(grid)
     val off = grid.displayOffset
     if curSel != prevSel || off != prevOffset then
@@ -202,8 +228,12 @@ final class Renderer(
         Gl.disable(Gl.GL_SCISSOR_TEST)
         Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
       else Gl.enable(Gl.GL_SCISSOR_TEST)
+      val t1 = if timing then System.nanoTime() else 0L
       var y = 0
       var drawn = 0
+      val cacheOn = lineCache && !overlay.active
+      val off = grid.displayOffset
+      val curRow = if grid.showCursor && cursorOn then grid.cursorY + off else -1
       while y < grid.rows do
         if full || damage.dirty(y) then
           // 隣り合う dirty 行は 1 つの矩形にまとめて、scissor + clear を 1 回で済ませる(alacritty の damage.rs と同じ考え方)
@@ -215,18 +245,56 @@ final class Renderer(
             damageRects += 1
           var yy = y
           while yy <= y1 do
-            buildRow(grid, yy, bg)
+            if cacheOn && yy != curRow && !selectionTouches(yy - off) then drawRowCached(grid, yy, off, bg)
+            else buildRow(grid, yy, bg)
             drawn += 1
             yy += 1
           y = y1
         y += 1
       Gl.disable(Gl.GL_SCISSOR_TEST)
+      val t2 = if timing then System.nanoTime() else 0L
       flush()
+      if timing then
+        buildNs += t2 - t1
+        glNs += System.nanoTime() - t2
       needFull = false
       framesDrawn += 1
       totalRowsDrawn += drawn
       Gl.check("Renderer.render")
       drawn
+
+  private def selectionTouches(gy: Int): Boolean =
+    curSel match
+      case Some(r) => gy >= r.y0 && gy <= r.y1
+      case None => false
+
+  /** 行キャッシュ越しに 1 行を積む。命中ならクアッドを y だけずらして足し、外れたら buildRow して結果を覚える。 */
+  private def drawRowCached(grid: Grid, y: Int, off: Int, clearBg: Int): Unit =
+    if atlas.evictions != cacheEvictions then
+      cacheEvictions = atlas.evictions
+      clearCache()
+    val key = grid.rowHash(y - off)
+    val slot = (key ^ (key >>> 32)).toInt & (CacheSize - 1)
+    val py = padY + y * ch
+    val e = cacheVals(slot)
+    if e != null && cacheKeys(slot) == key then
+      cacheHits += 1
+      val dy = (py - e.baseY).toFloat
+      if e.bg.length > 0 then bgBuf.appendShifted(e.bg, e.bg.length, dy)
+      if e.glyph.length > 0 then glyphBuf.appendShifted(e.glyph, e.glyph.length, dy)
+      if e.deco.length > 0 then decoBuf.appendShifted(e.deco, e.deco.length, dy)
+    else
+      cacheMisses += 1
+      val b0 = bgBuf.quads
+      val g0 = glyphBuf.quads
+      val d0 = decoBuf.quads
+      val f0 = flushes
+      val ev0 = atlas.evictions
+      buildRow(grid, y, clearBg)
+      // 行の途中でバッチを描き切った(アトラスの追い出し)なら、積んだ範囲が途切れているので覚えない
+      if flushes == f0 && atlas.evictions == ev0 then
+        cacheKeys(slot) = key
+        cacheVals(slot) = new RowQuads(py, bgBuf.copyFrom(b0), glyphBuf.copyFrom(g0), decoBuf.copyFrom(d0))
 
   // カーソルの太さ(px): 設定があればセルの割合、なければ 2px 固定
   private val beamWidth: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
@@ -427,7 +495,9 @@ final class Renderer(
       val dirty = render(grid)
       if dirty > 0 || pendingPresent || force then
         pendingPresent = false
+        val tp = if timing then System.nanoTime() else 0L
         presenter(winW, winH)
+        if timing then blitNs += System.nanoTime() - tp
         true
       else false
 

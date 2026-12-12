@@ -1,4 +1,4 @@
-import scala.scalanative.build.GC
+import scala.scalanative.build.{GC, MemorySize}
 import scala.sys.process.*
 
 ThisBuild / organization := "sh.sunfaded"
@@ -47,7 +47,9 @@ lazy val root = (project in file("."))
       // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
       // M4: GLFW / EGL / GL / FreeType / fontconfig。lib の場所は devShell の LIBRARY_PATH で通る
       // M10: release-fast(LLVM 最適化あり、LTO なし)。debug より 3〜8 倍速い(逐次report の M10 を参照)
+      // M12: GC の既定値をビルドに埋め込む(環境変数 GC_INITIAL_HEAP_SIZE / GC_MAXIMUM_HEAP_SIZE があればそちらが優先)
       c.withGC(GC.boehm)
+       .withGarbageCollectorConfig(_.withInitialHeapSize(MemorySize.mb(128)).withMaxHeapSize(MemorySize.gb(1)))
        .withMode(scala.scalanative.build.Mode.releaseFast)
        .withBaseName("fluorite-out")
        .withLinkingOptions(c.linkingOptions ++ Seq("-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig") ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", s"-DFLUORITE_CPP_STAMP=$cppStamp"))

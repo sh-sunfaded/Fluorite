@@ -78,6 +78,23 @@ object Shader:
       vertex(o + 3 * FloatsPerVertex, x0, y1, u0, v1, r, g, b, alpha)
       quads += 1
 
+    /** 別のバッファの頂点データ(nFloats 個)を、y を dy ずらして末尾へ足す(行キャッシュの再利用。M12)。 */
+    def appendShifted(src: Array[Float], nFloats: Int, dy: Float): Unit =
+      val quadFloats = 4 * FloatsPerVertex
+      val o = quads * quadFloats
+      while o + nFloats > data.length do data = java.util.Arrays.copyOf(data, data.length * 2)
+      System.arraycopy(src, 0, data, o, nFloats)
+      var i = o + 1
+      val e = o + nFloats
+      while i < e do
+        data(i) += dy
+        i += FloatsPerVertex
+      quads += nFloats / quadFloats
+
+    /** 積んだクアッドのうち [fromQuad, quads) の頂点データのコピー。 */
+    def copyFrom(fromQuad: Int): Array[Float] =
+      java.util.Arrays.copyOfRange(data, fromQuad * 4 * FloatsPerVertex, quads * 4 * FloatsPerVertex)
+
     /** 単色の矩形(uv が負 = テクスチャを引かない)。 */
     def rect(x0: Int, y0: Int, x1: Int, y1: Int, rgb: Int): Unit =
       if x1 > x0 && y1 > y0 then quad(x0.toFloat, y0.toFloat, x1.toFloat, y1.toFloat, -1f, -1f, -1f, -1f, rgb, 1f)

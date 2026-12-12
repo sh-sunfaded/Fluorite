@@ -66,6 +66,9 @@ final class Damage(val cols: Int, val rows: Int):
       y += 1
     count
 
+  /** 直近の update が見たパレット署名(行キャッシュを捨てる判断に使う)。 */
+  def paletteSig: Long = pPalette
+
   /** OSC 4 / 10 / 11 / 12 によるパレット変更を検出するための署名。 */
   private def paletteSignature(grid: Grid): Long =
     var h = 1469598103934665603L

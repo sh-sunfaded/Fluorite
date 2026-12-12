@@ -777,6 +777,48 @@ object RenderSelfTest:
         checkCell(g, 0, 2, 'l'.toInt, 1, DefFg, DefBg)
       }
     }
+    // M12: 行キャッシュ(同じ内容の行はクアッドを再利用)を使った描画が、キャッシュ無しの全面描画と同じに見えること。
+    // 実 GPU のドライバの揺らぎ(別アトラス配置でのテクスチャ境界の 1px)は許し、グリフの取り違えのような大きな差だけを見る
+    test("line cache: random streams render like an uncached fresh render, and repeated rows hit the cache") {
+      val toks = Vector("same line\r\n", "same line\r\n", "blank\r\n", "\r\n", "\u001b[31mred\u001b[0m\r\n", "日本語\r\n", "\u001b[2J\u001b[H", "\u001b[3;4Hx", "\u001b[4mu\u001b[0m",
+        "\u001b[44mbg\u001b[K\u001b[0m\r\n", "\u001b[?25l", "\u001b[?25h", "\u001b[2K", "\u001b[1;3r\n\n\u001b[r", "e\u0301", "\u001b]4;1;rgb:00/ff/00\u0007", "\u001b[?1049h", "\u001b[?1049l", "tab\there\r\n")
+      var seed = 31337L
+      def rnd(n: Int): Int =
+        seed = seed * 6364136223846793005L + 1442695040888963407L
+        ((seed >>> 33) % n).toInt
+      def fresh2(grid: Grid, g: Gfx): Array[Byte] =
+        val r2 = new Renderer(font, g.width, g.height)
+        try
+          r2.lineCache = false
+          r2.render(grid)
+          r2.readPixels()
+        finally r2.close()
+      withGfx(14, 6) { g =>
+        var step = 0
+        while step < 150 do
+          g.feed((0 until (1 + rnd(4))).map(_ => toks(rnd(toks.size))).mkString)
+          g.draw()
+          val fr = fresh2(g.grid, g)
+          val px = g.pixels
+          var big = 0
+          var k = 0
+          while k < px.length do
+            if math.abs((px(k) & 0xff) - (fr(k) & 0xff)) > 64 then big += 1
+            k += 1
+          if big > 0 then throw new Fail(s"step $step: $big channel values differ by more than 64 between the cached incremental render and an uncached fresh render")
+          step += 1
+        yes("the cache was used", g.r.cacheHits > 0)
+      }
+    }
+    test("line cache: scrolling the same text hits the cache instead of rebuilding rows") {
+      withGfx(20, 5) { g =>
+        for i <- 0 until 40 do
+          g.feed("the same line\r\n")
+          g.draw()
+        yes(s"hits=${g.r.cacheHits} misses=${g.r.cacheMisses}", g.r.cacheHits > g.r.cacheMisses)
+        checkCell(g, 0, 2, 't'.toInt, 1, DefFg, DefBg)
+      }
+    }
     test("damage: invalidate redraws every row") {
       withGfx(10, 3) { g =>
         g.feed("x").draw()

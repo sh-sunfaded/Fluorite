@@ -28,7 +28,7 @@ install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/
 - **太字の合成(しない)**: 太字の face が見つからないフォントでは、通常の face のまま描く(alacritty と同じ。太字で色だけ明るくする設定は別)
 - **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
 - **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する
-- **処理量**: パーサ + グリッドは alacritty よりかなり遅い(`tools/parity-report.md` の測定を参照。最適化は v0.2 以降)
+- **処理量**: M12 までの最適化で、`tools/parity.mjs --perf` の e2e は alacritty の 1.0〜1.2 倍まで詰めた(`node tools/parity.mjs --perf` で測れる)。パーサ + グリッド単体(`--bench`)は alacritty より遅い
 - **描画の差**: グリフのラスタライズ(ヒンティング/アンチエイリアス)が alacritty と完全には一致しない。比較結果は `tools/parity-report.md`
 - 画像系(sixel / kitty graphics / OSC 1337)は alacritty 0.17.0 が未対応のため実装しない(DCS は記録して無視)。kitty keyboard の修飾キー単独イベントは未対応
 - macOS / Windows / BSD は v0.2 以降
@@ -61,18 +61,26 @@ nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#boehmgc nixpkgs#boehmgc.
 
 成果物: `target/out/native*/scala-3.9.0/fluorite/fluorite-out`(build.sbt で withBaseName 済み)
 
+M12 から `c/`(simdutf をベンダリングした一括 UTF-8 デコーダ)を C++17 でビルドする。`nativeLink` の前に sbt が `clang++` で `target/c-objs/*.o` を作ってリンクするので、devShell の clang(clang++ を含む)が要る。`c/` を書き換えたら `sbt shutdown` してからビルドし直すこと。
+
 M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
 
-## 推奨環境変数(GC)
+## GC の既定値と環境変数
 
-Boehm GC の挙動は環境変数で調整できる(起動前に設定する)。大量の出力を流すとき(`cat` で巨大ファイルなど)に効く。
+Boehm GC の初期ヒープ 128 MiB・上限 1 GiB はビルドに埋め込んである(`build.sbt` の `GarbageCollectorConfig`。M12)。環境変数があればそちらが優先で、起動前に設定すれば変えられる。
 
 ```bash
 export GC_INITIAL_HEAP_SIZE=64M      # 起動時に確保するヒープ(拡張のたびの GC を減らす)
 export GC_MAXIMUM_HEAP_SIZE=1G       # ヒープの上限(暴走の保険)
-export GC_FREE_SPACE_DIVISOR=3       # 既定 3。小さくすると回収の頻度が減ってスループット向き(メモリは増える。試験的)
+export GC_FREE_SPACE_DIVISOR=3       # 既定 3。小さくすると回収の頻度が減る代わりにメモリが増える
 export GC_MARKERS=1                  # マーキングのスレッドを増やさない(スレッドを作らない方針に合わせる)
 ```
+
+M12 で `GC_FREE_SPACE_DIVISOR`(1 / 2 / 6)と `GC_MARKERS=1` を `--bench` で A/B したが、ばらつきの範囲内で有意な差は出なかった(DIVISOR=1 はメモリが約 90 MiB 増えるだけ)。そのため既定のままでよい。ヒープ設定を変えた時は `rm -rf target/out` してから再ビルドすること(Scala Native が GC の設定を埋め込んだ古い成果物を使い回すことがある)。
+
+### 描画の間引き(M12)
+
+PTY が出力を流し続けている間は、描画 + 転送を 8 ms 以上の間隔に抑える(読み取りとパースは止めない)。出力が止まれば待たずに描く。環境変数 `FLUORITE_MIN_FRAME_MS`(0 で無効)で変えられる。
 
 値は M10 の `--bench` と `tools/parity.mjs --perf` で確かめること。
 

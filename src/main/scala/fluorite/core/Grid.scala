@@ -223,6 +223,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def storageToken: Long = scr.token
   /** 表示行 yView(オフセット off を反映済みの行番号は yView - off)の物理行。 */
   def physRow(yGrid: Int): Int = scr.lineIdx(yGrid)
+  /** 行 yGrid(履歴は負)の見た目のハッシュ(Screen.rowHash)。 */
+  def rowHash(yGrid: Int): Long = scr.rowHash(yGrid)
   def physRowDirty(r: Int): Boolean = scr.isDirtyPhys(r)
   def clearPhysRowDirty(r: Int): Unit = scr.clearDirtyPhys(r)
 
