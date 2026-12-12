@@ -45,6 +45,17 @@ final class InputHandler(
   /** ヒントで「開く」を選んだ時の動作(URL / パスを渡す)。実機では xdg-open を起動する。 */
   var opener: String => Unit = _ => ()
 
+  /** フォントサイズの変更要求(+1 / -1 / 0 = 元のサイズへ)。実際の再オープンは Gui が行う(M9)。 */
+  var onFontSize: Option[Int => Unit] = None
+
+  /** ウィンドウがフォーカスを持っているか。 */
+  var focused = true
+
+  /** フォーカスの変化。モード 1004(フォーカス報告)が有効なら ESC [ I / ESC [ O を PTY へ送る(M9)。 */
+  def focusEvent(gained: Boolean): Unit =
+    focused = gained
+    if grid.focusInOut then write((if gained then "\u001b[I" else "\u001b[O").getBytes(UTF_8))
+
   private var extraVersion = 0L
 
   /** 端末の内容の上へ重ねて描くもの(検索のマッチ・ヒントのラベル・vi カーソル・最下行の入力欄)。 */
@@ -234,6 +245,9 @@ final class InputHandler(
       case Action.SearchForward => beginSearch(true)
       case Action.SearchBackward => beginSearch(false)
       case Action.StartHint => hints.begin(grid)
+      case Action.IncreaseFontSize if onFontSize.isDefined => onFontSize.foreach(_(1))
+      case Action.DecreaseFontSize if onFontSize.isDefined => onFontSize.foreach(_(-1))
+      case Action.ResetFontSize if onFontSize.isDefined => onFontSize.foreach(_(0))
       case Action.Quit => quitRequested = true
       case Action.NoAction | Action.ReceiveChar => ()
       case other => onUnhandledAction(other)
@@ -297,6 +311,9 @@ final class InputHandler(
       else
         buttonHeld = -1
         send(MouseEvent(MouseKind.Release, b, curCol, curRow, mods))
+    else if glfwButton == 0 && action == 1 && grid.hyperlinkAt(curCol, curRow - grid.displayOffset).isDefined then
+      // OSC 8 のハイパーリンクのセルをクリックしたら開く(M9)
+      grid.hyperlinkAt(curCol, curRow - grid.displayOffset).foreach { case (_, uri) => opener(uri) }
     else if glfwButton == 0 then
       if action == 1 then
         val n = clicks.register(0, curCol, curRow, now())

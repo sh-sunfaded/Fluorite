@@ -82,6 +82,9 @@ final class Renderer(
 
   def setOverlay(o: Overlay): Unit = overlay = o
 
+  /** カーソルの点滅の位相(false の間はカーソルを描かない。M9)。 */
+  var cursorOn = true
+
   /** 描画する選択範囲を設定する(null で無し)。範囲の変化は次の render で反映される。 */
   def setSelection(s: Selection): Unit = selection = s
 
@@ -158,7 +161,7 @@ final class Renderer(
     if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
-    damage.update(grid): Unit
+    damage.update(grid, cursorOn): Unit
     if grid.imageVersion != seenImageVersion then
       syncImageTextures(grid)
       seenImageVersion = grid.imageVersion
@@ -237,7 +240,7 @@ final class Renderer(
     val gy = y - off // Grid の座標の行
     val bottom = if y == grid.rows - 1 then overlay.bottomLine else None
     val viCur = overlay.viCursor
-    val curVisible = grid.showCursor && grid.cursorY + off == y && viCur.isEmpty
+    val curVisible = grid.showCursor && cursorOn && grid.cursorY + off == y && viCur.isEmpty
     val curShape = grid.cursorShape
     var x = 0
     while x < grid.cols do
@@ -306,7 +309,7 @@ final class Renderer(
 
       if !isSpacer then
         if c.cp > 0x20 && (flags & F.Hidden) == 0 then
-          val e = atlas.lookup(c.cp, span)
+          val e = atlas.lookup(c.cp, span, (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0))
           glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
         decorate(grid, c, px, py, span, if block then fg else resolve(grid, c.fg, isFg = true))
       if onCursor && !block then

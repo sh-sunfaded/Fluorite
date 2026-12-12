@@ -26,6 +26,8 @@ object Main:
           println(Cli.Version)
           0
         else if o.selftest then selftest()
+        else if o.dump then dump(o)
+        else if o.bench then bench()
         else if o.relay then relay()
         else
           loadConfig(o) match
@@ -55,7 +57,51 @@ object Main:
                 System.err.println(s"fluorite: warning: $e (using defaults)")
                 Right(Config())
 
-  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** `--dump`: FILE(省略時は stdin)を Grid へ一括で流し、画面のダンプを stdout へ出す(M9)。 */
+  private def dump(o: Cli.Options): Int =
+    try
+      val input = o.dumpFile match
+        case Some(p) => java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(p))
+        case None => System.in.readAllBytes()
+      val text = fluorite.core.Dump.of(input, o.dumpCols, o.dumpRows)
+      System.out.write(text.getBytes(StandardCharsets.UTF_8))
+      System.out.flush()
+      0
+    catch
+      case e: java.io.IOException =>
+        System.err.println(s"fluorite: error: ${e.getMessage}")
+        1
+
+  /** `--bench`: パーサ + Grid の処理量(MB/s)。vtebench の代わりの簡易計測(M9)。 */
+  private def bench(): Int =
+    val mb = 32
+    def mk(chunk: String): Array[Byte] =
+      val c = chunk.getBytes(StandardCharsets.UTF_8)
+      val out = new ByteArrayOutputStream(mb << 20)
+      while out.size < (mb << 20) do out.write(c, 0, c.length)
+      out.toByteArray
+    val line = "The quick brown fox jumps over the lazy dog 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklm\r\n"
+    val cases = Vector(
+      "ascii lines (scrolling)" -> mk(line),
+      "sgr colors (scrolling)" -> mk("\u001b[31mred\u001b[0m \u001b[1;32mbold green\u001b[0m \u001b[38;2;10;20;30mtruecolor\u001b[0m \u001b[48;5;123mbg256\u001b[0m plain text here\r\n"),
+      "wide chars (scrolling)" -> mk("日本語のテキストを表示します。全角と半角 mixed text 한국어도 含みます。\r\n"),
+      "cursor movement" -> mk("\u001b[H\u001b[2Kline\u001b[10;20H*\u001b[5B\u001b[3Dx\u001b[A"),
+      "dense unicode / emoji" -> mk("é ü ñ → ✓ ★ 😀 ½ ¼ ≈ ∞ ░▒▓█\r\n"),
+    )
+    var total = 0.0
+    for (name, data) <- cases do
+      val g = new fluorite.core.Grid(120, 40, 10000)
+      val p = new fluorite.core.VtParser(g)
+      val t0 = System.nanoTime()
+      p.advance(data)
+      val secs = (System.nanoTime() - t0) / 1e9
+      val rate = data.length / 1048576.0 / secs
+      total += rate
+      println(f"bench: $name%-28s ${data.length / 1048576}%d MiB in ${secs}%.3f s = ${rate}%.1f MiB/s")
+    println(f"bench: mean ${total / cases.size}%.1f MiB/s")
+    0
+
+  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
@@ -64,8 +110,9 @@ object Main:
     val m6 = InputSelfTest.run(println)
     val m7 = SearchSelfTest.run(println)
     val m8 = KittySelfTest.run(println)
+    val m9 = ParitySelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 then 0 else 1
 
   /** 標準出力へ全バイトを書く(部分書き込み対応)。 */
   private def writeAll(fd: Int, buf: Array[Byte], len: Int): Unit =
@@ -129,7 +176,7 @@ object Main:
 
   /** シェルを起動し、stdin → master、master → stdout を単スレッドの poll で中継する。 */
   private def relay(): Int =
-    System.err.println(s"fluorite 0.1.0-SNAPSHOT (M1 pty relay) pid=${fluorite.c.Posix.getpid()}")
+    System.err.println(s"fluorite 0.1.0 (M1 pty relay) pid=${fluorite.c.Posix.getpid()}")
     val pty = new Pty
     try pty.open(Cols, Rows)
     catch

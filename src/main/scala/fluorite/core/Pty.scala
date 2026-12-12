@@ -17,7 +17,7 @@ final class Pty:
    * PTY を作ってシェルを起動する。失敗時は IOException。
    * command が空でなければシェルの代わりにそれを実行し(PATH を探す)、cwd があればそこへ移ってから実行する。
    */
-  def open(cols: Int, rows: Int, command: Seq[String] = Nil, cwd: Option[String] = None): Unit =
+  def open(cols: Int, rows: Int, command: Seq[String] = Nil, cwd: Option[String] = None, env: Map[String, String] = Map.empty): Unit =
     require(cols > 0 && rows > 0)
     val m = PtyC.openMaster()
     if m < 0 then throw new java.io.IOException("posix_openpt/grantpt/unlockpt failed")
@@ -29,7 +29,7 @@ final class Pty:
     PtyC.setWinsize(m, cols, rows)
     val shell = sys.env.get("SHELL").filter(_.nonEmpty).getOrElse("/bin/sh")
     val argv = Pty.argvFor(shell, command, cwd)
-    val pid = PtyC.spawn(m, slaveName, argv, Pty.minimalEnv(shell))
+    val pid = PtyC.spawn(m, slaveName, argv, Pty.environment(shell, env))
     if pid < 0 then
       close()
       throw new java.io.IOException("fork failed")
@@ -95,6 +95,14 @@ object Pty:
     else
       val prog = if command.isEmpty then Vector(shell) else command.toVector
       Array("/bin/sh", "-c", "if [ -n \"$0\" ]; then cd -- \"$0\" || exit 1; fi; exec \"$@\"", cwd.getOrElse("")) ++ prog
+
+  /** 最小限の環境変数に、設定の [env] を重ねたもの(設定が優先。空文字の値は変数を消す)。 */
+  def environment(shell: String, extra: Map[String, String]): Array[String] =
+    val base = minimalEnv(shell).map { kv => val i = kv.indexOf('='); (kv.substring(0, i), kv.substring(i + 1)) }
+    val merged = (base.toMap ++ extra).filter(_._2.nonEmpty)
+    // 元の順序を保ち、新しいキーは後ろへ
+    val order = base.map(_._1).distinct ++ extra.keys.toVector.sorted.filterNot(k => base.exists(_._1 == k))
+    order.filter(merged.contains).map(k => s"$k=${merged(k)}").toArray
 
   /** 子プロセスに渡す最小限の環境変数。 */
   private[core] def minimalEnv(shell: String): Array[String] =

@@ -30,7 +30,7 @@ final class Damage(val cols: Int, val rows: Int):
   def invalidate(): Unit = valid = false
 
   /** Grid と比べて dirty を更新し、dirty な行数を返す。前回の状態は今回のものに置き換わる。 */
-  def update(grid: Grid): Int =
+  def update(grid: Grid, cursorOn: Boolean = true): Int =
     require(grid.cols == cols && grid.rows == rows, "grid size changed")
     val palette = paletteSignature(grid)
     val all = !valid || palette != pPalette
@@ -54,7 +54,7 @@ final class Damage(val cols: Int, val rows: Int):
       dirty(y) = d
       y += 1
     val cy = grid.cursorY + grid.displayOffset
-    val visible = grid.showCursor && cy >= 0 && cy < rows
+    val visible = grid.showCursor && cursorOn && cy >= 0 && cy < rows
     val cx = grid.cursorX
     val shape = grid.cursorShape
     if valid && (visible != pCurVisible || cx != pCurX || cy != pCurY || shape != pCurShape) then

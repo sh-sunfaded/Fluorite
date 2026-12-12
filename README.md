@@ -2,7 +2,36 @@
 
 GPU-accelerated terminal emulator written in Scala 3.9 LTS + Scala Native.
 
-v0.1 のゴールは alacritty 0.17.0 との機能パリティ(完全再現)。設計書はプロジェクトの Canvas 側が正本。
+v0.1.0 は alacritty 0.17.0 との機能パリティを目標にした最初のリリース。設計書はプロジェクトの Canvas 側が正本。
+
+## 機能(v0.1.0)
+
+- **端末**: vte 相当の VT パーサ、グリッド(リング、スクロールバック、代替画面、リサイズの折り返し再配置、全角・結合文字)、DEC/xterm の主要なモード、bracketed paste、マウス報告(SGR など)、フォーカス報告(1004)、OSC(タイトル・色・OSC 8 リンク・OSC 52 クリップボードなど)、DECSCUSR、同期出力(2026)、sixel 画像、kitty keyboard protocol
+- **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅
+- **設定**: alacritty.toml 互換(自前の TOML パーサ。import、`[env]`、colors、font、window、cursor、selection、keyboard/mouse bindings、hints)。`--config-file` で明示も可
+- **入力**: alacritty 既定のキーバインド、vi モード、検索(自前の Pike VM 正規表現)、ヒント、選択(単語・行・ブロック・セマンティック)、クリップボード、OSC 8 リンクのクリックで開く、実行時のフォントサイズ変更(Ctrl+= / Ctrl+- / Ctrl+0)
+- **検証用**: `--selftest`(M2〜M9 + M1)、`--dump`(画面の決定論的なテキストダンプ)、`--bench`(パーサの処理量)、`tools/parity.mjs`(alacritty との比較ハーネス)
+
+## 配布
+
+単一のネイティブバイナリ `fluorite-out`(`sbt nativeLink` の成果物。Scala/JVM の実行時は不要)。実行時にリンクする共有ライブラリは libc / libGL・EGL / libglfw / libfreetype / libfontconfig / libgc(Boehm)。バイナリを置いて実行するだけで動く(設定ファイルの探索は M5 の実装に従う。`--config-file` で明示も可)。
+
+```bash
+nix develop path:. -c sbt nativeLink
+install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/fluorite
+```
+
+## 未対応・alacritty との違い(v0.1.0)
+
+- **IME 入力(未対応)**: GLFW 3.4 の preedit は X11/Wayland の text-input に十分につながらないため、v0.1 では未実装。確定済みの文字(compose キーや dead key を含む)は入る。`ime` 系の設定は読むが無視する
+- **PRIMARY 選択(部分対応)**: GLFW にはクリップボード(CLIPBOARD)しかなく、X11/Wayland の primary selection は未対応。選択はアプリ内の primary として保持し、中ボタンの貼り付けは fluorite 内で完結する(他アプリとは共有しない)
+- **太字の合成(しない)**: 太字の face が見つからないフォントでは、通常の face のまま描く(alacritty と同じ。太字で色だけ明るくする設定は別)
+- **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
+- **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する。sixel 画像は大きさ変更で位置・大きさがずれる(画像は置いた時点のセル寸法で保持)
+- **処理量**: パーサ + グリッドは alacritty よりかなり遅い(`tools/parity-report.md` の測定を参照。最適化は v0.2 以降)
+- **描画の差**: グリフのラスタライズ(ヒンティング/アンチエイリアス)が alacritty と完全には一致しない。比較結果は `tools/parity-report.md`
+- sixel の DECSDM、画像の折り返し再配置、kitty graphics protocol、kitty keyboard の修飾キー単独イベントは未対応
+- macOS / Windows / BSD は v0.2 以降
 
 - 実装言語: Scala 3.9 LTS + Scala Native 0.5.13
 - ビルド: sbt 2.1.2 + sbt-scala-native 0.5.13、GC は Boehm
@@ -42,11 +71,13 @@ M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も de
 nix develop path:. -c node tools/check.mjs                           # 静易チェック: ALL OK
 ```
 
-`--selftest` は次を順に実行し、両方 PASS のときだけ exit 0 で終わる(片方が落ちても残りは実行する)。
+`--selftest` は M2 → … → M8 → M9 → M1 の順に実行し、全部 PASS のときだけ exit 0 で終わる(どれかが落ちても残りは実行する)。
 
 - M2: VT パーサのゴールデンテスト。vte 0.15 のテストスイートからの移植、alacritty のエスケープ一覧
   (https://alacritty.org/misc-alacritty-escapes.html)の全エントリの照合、状態遷移の追加ケース。
   各ケースを一括 / 1 バイトずつ / あらゆる 2 分割で流し、結果が同一であることも確認する
+- M3〜M8: グリッド / 描画 / 設定 / 入力 / 検索・vi・ヒント / sixel・同期出力・kitty の各テスト
+- M9: `--dump` の決定論性、フォーカス報告、フォントサイズ変更、太字・斜体の face、カーソル点滅、`[env]` の子プロセスへの反映、OSC 8 のクリック
 - M1: PTY 上でシェルを起動し、`echo FLUORITE_M1_OK` の出力を master から読めること
 
 ## 構成
@@ -60,4 +91,4 @@ nix develop path:. -c node tools/check.mjs                           # 静易チ
 
 ## マイルストーン
 
-M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド → M4 GL レンダラ+フォント → M5 設定/キーバインド → M6 入力/マウス/クリップボード → M7 検索/ヒント/vi モード → M8 sixel/同期出力/kitty kbd → M9 総合パリティ検収 → v0.1 リリース
+M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド ✅ → M4 GL レンダラ+フォント ✅ → M5 設定/キーバインド ✅ → M6 入力/マウス/クリップボード ✅ → M7 検索/ヒント/vi モード ✅ → M8 sixel/同期出力/kitty kbd ✅ → M9 総合パリティ検収 ✅ → v0.1 リリース(タグは未作成)

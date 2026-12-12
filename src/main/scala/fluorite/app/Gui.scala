@@ -1,7 +1,7 @@
 package fluorite.app
 
 import fluorite.c.GlfwC
-import fluorite.core.{Clipboard, Config, KeyBindings, KittyKeys, Mods, Pty}
+import fluorite.core.{Clipboard, Config, CursorBlink, KeyBindings, KittyKeys, Mods, Pty}
 
 /**
  * ウィンドウ(GLFW)+ GL 3.3 core 描画 + PTY の単スレッドイベントループ(M4)。
@@ -16,7 +16,7 @@ object Gui:
     if !GlfwC.init() then
       System.err.println(s"fluorite: GLFW init failed (no display?) ${GlfwC.lastError}")
       return 1
-    val font = Apply.openFont(cfg).orElse(fluorite.render.Font.openDefault(Apply.pixelSize(cfg.font.size))) match
+    var font = Apply.openFont(cfg).orElse(fluorite.render.Font.openDefault(Apply.pixelSize(cfg.font.size))) match
       case Left(msg) =>
         System.err.println(s"fluorite: $msg")
         GlfwC.terminate()
@@ -37,12 +37,12 @@ object Gui:
     val grid = Apply.newGrid(cfg, cols, rows)
     grid.cellPxW = font.cellWidth
     grid.cellPxH = font.cellHeight
-    val renderer = Apply.newRenderer(cfg, font, fbW, fbH)
+    var renderer = Apply.newRenderer(cfg, font, fbW, fbH)
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
     val command = if opts.command.nonEmpty then opts.command else cfg.shell.map(s => s.program +: s.args).getOrElse(Vector.empty)
     val cwd = opts.workingDirectory.orElse(cfg.workingDirectory)
-    try pty.open(cols, rows, command, cwd)
+    try pty.open(cols, rows, command, cwd, cfg.env)
     catch
       case e: java.io.IOException =>
         System.err.println(s"fluorite: PTY open failed: ${e.getMessage}")
@@ -74,7 +74,18 @@ object Gui:
     session.input.opener = url => fluorite.c.PtyC.runDetached(Array("xdg-open", url), envp): Unit
 
     var pendingFb: Option[(Int, Int)] = None
-    GlfwC.onKey = (key, action, mods) => session.input.keyEvent(key, action, mods): Unit
+    val blink = new CursorBlink(cfg.cursor.blinkIntervalMs.toLong)
+    var lastCursor = (-1, -1)
+    var fontPt = cfg.font.size
+    var pendingFont: Option[Int] = None
+    def nowMs(): Long = System.nanoTime() / 1000000L
+    session.input.onFontSize = Some(d => pendingFont = Some(d))
+    GlfwC.onFocus = g =>
+      session.input.focusEvent(g)
+      blink.reset(nowMs())
+    GlfwC.onKey = (key, action, mods) =>
+      blink.reset(nowMs())
+      session.input.keyEvent(key, action, mods): Unit
     GlfwC.onChar = cp => session.input.charEvent(cp)
     GlfwC.onMouseButton = (b, a, m) => session.input.mouseButton(b, a, m)
     GlfwC.onCursorPos = (x, y) => session.input.cursorPos(x, y)
@@ -90,6 +101,7 @@ object Gui:
     var smokeResizes = 0
     var smokeClipboard = ""
     var smokeFrames = 0
+    var smokeFontChanges = 0
     val smokeM7 = scala.collection.mutable.ArrayBuffer.empty[String]
     try
       while !done && !GlfwC.shouldClose(win) do
@@ -104,6 +116,32 @@ object Gui:
           ready = if done then 0 else pty.poll(-1, 0)
         GlfwC.pollEvents()
         if session.input.quitRequested then done = true
+        // フォントサイズの変更(M9): フォントを開き直し、レンダラを作り直し、同じウィンドウの大きさで桁数・行数を求め直す
+        pendingFont.foreach { d =>
+          pendingFont = None
+          val next = Apply.nextFontSize(fontPt, d, cfg.font.size)
+          if next != fontPt then
+            val cfg2 = cfg.copy(font = cfg.font.copy(size = next))
+            Apply.openFont(cfg2).orElse(fluorite.render.Font.openDefault(Apply.pixelSize(next))) match
+              case Left(msg) => System.err.println(s"fluorite: warning: $msg")
+              case Right(nf) =>
+                val (fw, fh) = GlfwC.framebufferSize(win)
+                val nr = Apply.newRenderer(cfg2, nf, fw, fh)
+                nr.setSelection(session.input.selection)
+                nr.setOverlay(session.input.overlay)
+                renderer.close()
+                font.close()
+                renderer = nr
+                font = nf
+                fontPt = next
+                grid.cellPxW = nf.cellWidth
+                grid.cellPxH = nf.cellHeight
+                val (c, r) = Apply.gridSize(cfg2, nf, fw, fh)
+                if session.resize(c, r) then smokeResizes += 1
+                session.input.geometry = geometryFor(fw)
+                renderer.invalidate()
+                smokeFontChanges += 1
+        }
         // リサイズ: FBO を作り直し、桁数・行数を求め直して Grid を再配置し、PTY へ TIOCSWINSZ を送る
         pendingFb.foreach { case (nw, nh) =>
           pendingFb = None
@@ -114,6 +152,14 @@ object Gui:
             if session.resize(c, r) then smokeResizes += 1
             session.input.geometry = geometryFor(nw)
         }
+        // カーソルの点滅(スレッドもタイマーも使わず、ループごとの時刻比較で位相を求める)
+        val tNow = nowMs()
+        val curPos = (grid.cursorX, grid.cursorY)
+        if curPos != lastCursor then
+          lastCursor = curPos
+          blink.reset(tNow)
+        blink.update(tNow, grid.cursorBlinking && session.input.focused)
+        renderer.cursorOn = blink.visible
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         if renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH) then
@@ -179,6 +225,15 @@ object Gui:
               smokeM7 += s"kitty push 11 -> mode=${grid.kbdMode} ctrl+a=${KittyKeys.encode("a", Mods.Control, grid.kbdMode, 1, false, false).map(b => new String(b, "UTF-8").replace("\u001b", "\\e"))}"
               session.feed("\u001b[<u")
               smokeM7 += s"kitty pop -> mode=${grid.kbdMode}"
+            case 62 =>
+              smokeM7 += s"font before: cell=${font.cellWidth}x${font.cellHeight} grid=${grid.cols}x${grid.rows}"
+              in.exec(fluorite.core.Action.IncreaseFontSize)
+              in.exec(fluorite.core.Action.IncreaseFontSize)
+            case 65 =>
+              smokeM7 += s"font +2pt: cell=${font.cellWidth}x${font.cellHeight} grid=${grid.cols}x${grid.rows} changes=$smokeFontChanges bold-face=${font.hasVariant(1)} italic-face=${font.hasVariant(2)}"
+              in.exec(fluorite.core.Action.ResetFontSize)
+            case 68 =>
+              smokeM7 += s"font reset: cell=${font.cellWidth}x${font.cellHeight} grid=${grid.cols}x${grid.rows} changes=$smokeFontChanges"
             case _ => ()
           if iterations >= maxFrames then done = true
         if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
