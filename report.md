@@ -1,47 +1,49 @@
-# M13 report(present パスと frame pacing)
+# v0.1 検収レポート(対象 35fd031)
 
-環境: Xvfb + llvmpipe。実 GPU(radeonsi)・Wayland は未測定。e2e のばらつきは大きい(同一ビルドで fullscreen 1.08〜1.45)。
+環境: llvmpipe は Xvfb、実 GPU は AMD Radeon 860M(radeonsi)+ niri(Wayland)。
 
-## 回帰条件(`m11-verify.sh`、各 Phase 後と最終)
-- `--selftest`: exit 0(atlas 2 件・pacer 2 件を追加)
-- `check.mjs`: ALL OK / parity テキスト 8 件 PASS / `-Werror` 警告ゼロ
-- dumps: baseline と byte-identical(8 件 same)
-- `--perf` の終了コード 1 は baseline から同じ(画面比較の既存 FAIL 4 件)
+## 1〜2. ビルド・静的検査・パリティ
+| 項目 | 結果 |
+|---|---|
+| `rm -rf target/out` からのビルド | 警告・エラー 0 |
+| `check.mjs` | ALL OK |
+| `--selftest`(nix の外、3 回連続) | 3 回とも exit 0、PASS 9 / FAIL 0 |
+| parity テキスト 8 件 | 全 PASS |
+| `--save-dumps` 2 回の比較 | 8 バッテリとも byte-identical |
 
-## --bench(MiB/s)
-| ケース | baseline | 最終 |
+## 3. ベンチと e2e
+`--bench`(MiB/s): pure LF 70.9 / ascii 194.3 / sgr 222.3 / wide 129.8 / cursor 96.4 / unicode 110.9 / mean 137.4
+
+e2e(alacritty 0.17.0 比、`--perf` 3 回の中央値)
+| workload | llvmpipe | 実 GPU Wayland(範囲) |
 |---|---|---|
-| pure LF | 58.8 | 67.5 |
-| ascii lines | 158.2 | 186.6 |
-| sgr colors | 173.1 | 223.6 |
-| wide chars | 116.4 | 128.4 |
-| cursor movement | 95.0 | 104.1 |
-| dense unicode / emoji | 105.4 | 115.9 |
-| mean | 117.8 | 137.7 |
+| plain | 0.94 | 3.85(1.55〜4.54) |
+| colored + wide | 1.17 | 3.89(2.11〜4.13) |
+| fullscreen | 1.06 | 3.78(2.38〜3.99) |
+| vim-like SGR | 1.09 | 4.41(3.27〜4.81) |
+| vim-like SGR(BSU/ESU) | 0.88 | 2.27(2.25〜2.31) |
 
-(P1 の verify 実行だけ mean 72.0 だったが、直後の再実行は 135.3 でノイズ。)
+`--perf` の終了コード 1 は画面比較の既存 FAIL 4 件による(baseline と同じ)。Wayland 計測は parity.mjs の環境変数を差し替えた一時コピーで実施(削除済み)。
 
-## e2e(alacritty 比)
-| workload | baseline | P1 | P2 | P3 | 最終 |
-|---|---|---|---|---|---|
-| plain | 1.11 | 1.04 | 0.91 | 0.87 | 0.94 |
-| colored + wide | 1.20 | 1.19 | 1.12 | 1.10 | 1.02 |
-| fullscreen | 1.05 | 1.05 | 1.07 | 1.03 | 0.95 |
-| vim-like SGR | 1.11 | 1.05 | 1.12 | 1.06 | 1.18 |
-| vim-like SGR(BSU/ESU) | 0.93 | 0.89 | 0.87 | 0.88 | 0.93 |
+### Wayland が遅い原因
+swap interval 1 だと Wayland の `eglSwapBuffers` が vsync(約 16ms)でブロックし、スレッドを作らない fluorite はその間 PTY を読めない。16 MiB の `cat`: swap 429ms / 40 フレーム、feed 145ms、render 36ms、wall 約 0.8s(alacritty 0.22〜0.27s)。一時的に interval 0 にすると 0.43〜0.45s(約半分)、それでも alacritty の約 2 倍。実験用の変更は戻してある。対応案: swap interval の env 化 / 既定 0 の検討。
 
-最終の追加 2 回: fullscreen 1.08 / 1.45、vim-like 1.03 / 1.37。0.05〜0.1 程度の差は判断できない。
+## 4. Wayland + radeonsi の smoke
+- `--smoke` 全行 OK、exit 0。frame stats は p50 16ms / p99 17ms(vsync 張り付き)。外れ値の smoke では p99 100ms。
+- 部分更新負荷での swap: 既定 damage 付き 20 / 全面 12(62%)、`FLUORITE_SWAP_DAMAGE=0` は 0 / 33、`FLUORITE_NATIVE_CONTEXT=1` は 0 / 32(`egl=false`)。
+- Mesa の Wayland EGL は EXT 版と KHR 版の両方を公開。shim は KHR を先に取るので実際に使われるのは KHR 版。
+- `FLUORITE_NATIVE_CONTEXT=1` は Wayland でも `egl=false` になり damage 付き swap が使われない(原因未調査)。
+- 未実施: Wayland 上の見た目のピクセル比較(`niri msg action screenshot-window` はクリップボードを書き換えるため不使用)。
 
-## frame pacing(`--smoke`、読み取り→swap)
-baseline p50 8ms / p99 100ms、P1 7 / 41、P3 6 / 42、最終 8 / 100(p99 は 1 フレームの外れ値)。M12 の 6 / 41 を下回る明確な改善は出ていない。最終の pacer: cost EMA 3.2ms、interval 8ms。
+## 5. 画面差分 4 件(目視)
+レイアウト・文字・色・背景は一致。グリフ以外の差異が 3 件:
+- カーソル: ls-colors / wide-chars で alacritty は中空(非フォーカス)、fluorite は塗りつぶし。Xvfb で WM 無しの影響の可能性、未切り分け。
+- 下線の位置: ls-colors の `underline` で 1〜2px ずれ。
+- vi-search-keys: alacritty は 1 行目に `[2/30]` 風の枠(検索マッチ数表示と思われる)を出すが、fluorite には無い(オーバーレイは最下行のみ)。
+- long-scroll はグリフ差のみ(fluorite のほうが細い)。
 
-## Phase
-- **P1** present を全画面 quad(gl_VertexID の 4 頂点ストリップ)へ。`glBlitFramebuffer` は削除。llvmpipe では差がほぼ出ない。
-- **P2** `eglSwapBuffersWithDamage`(KHR 優先、無ければ EXT)を `c/fluorite_egl.cpp` の shim 経由で実行時検出。buffer age は swap 直前に記録。GLFW は EGL コンテキストを先に試す。部分更新の出力で swap の約 2/3 が damage 付き。`FLUORITE_SWAP_DAMAGE=0` / `FLUORITE_NATIVE_CONTEXT=1` で無効化。
-- **P3** atlas の eviction をフレーム末尾へ。今のフレームで使ったグリフは対象外。予約 `capacity/4`(上限 256)で足りなければ従来のフレーム内 eviction にフォールバック。小さい atlas と大きい atlas の出力が同一であることをテスト。
-- **P4** `FramePacer`: clamp(コスト EMA × 2, `FLUORITE_MIN_FRAME_MS` 既定 8, `FLUORITE_MAX_FRAME_MS` 既定 32)。1 MiB 以上の未処理出力で下限へ。llvmpipe ではコスト約 3ms で下限に張り付き、固定 8ms との差は出ない。
+## 6. 安定性(Wayland、実 GPU)
+16 MiB の cat を含む負荷を 5 回: すべて exit 0、wall 2〜3s、peak RSS 273 MiB。クラッシュ無し(coredump 回収は不要)。60 秒連続負荷でも RSS 273 MiB で頭打ち。Boehm 初期ヒープ 128 MiB は反映(`Grow heap to 131072 KiB`)。上限 1 GiB は設定の存在と RSS の頭打ちしか確認していない。
 
-## 未確認
-- 実 GPU(radeonsi)での present / swap の効果
-- Wayland(EXT 版)での動作
-- バックログは FIONREAD でなく読んだバイト数で近似
+## その他
+- `--smoke` で無限 `cat` を流すと、M7 の検索・vi の操作中に feed が極端に遅くなる(33 MB で約 15s)。Xvfb / Wayland 共通、原因未調査。
