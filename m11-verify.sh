@@ -27,8 +27,9 @@ if [ -n "$BASE" ]; then
   : >"$OUT/dumps.diff"
   for f in "$OUT"/dumps/*.dump; do
     n=$(basename "$f")
+    # M16 で LNM / 1005 / 1007 を削除したため、旧ダンプの lnm= / utf8= / altScroll= は取り除いて比べる
     # M11 で sixel を削除したため、旧ダンプの "images: live=N placed=M bell=K" 行は "bell=K" へ正規化して比べる
-    if [ -f "$BASE/dumps/$n" ]; then sed -E 's/^images: live=[0-9]+ placed=[0-9]+ (bell=)/\1/' "$BASE/dumps/$n" >"$OUT/.base.dump"
+    if [ -f "$BASE/dumps/$n" ]; then sed -E -e 's/^images: live=[0-9]+ placed=[0-9]+ (bell=)/\1/' -e 's/ (lnm|utf8|altScroll)=(true|false)//g' "$BASE/dumps/$n" >"$OUT/.base.dump"
       cmp -s "$f" "$OUT/.base.dump" && echo "same  $n" || { echo "DIFF  $n"; diff "$OUT/.base.dump" "$f" >>"$OUT/dumps.diff"; }
     else echo "new   $n (no baseline)"; fi
   done | tee "$OUT/dumps.cmp"
