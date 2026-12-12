@@ -39,6 +39,11 @@ final class Renderer(
   private val program = Shader.build()
   val atlas = new GlyphAtlas(font, atlasTextureSize, atlasMaxSlots)
 
+  // present(M13): FBO のテクスチャを default framebuffer へ全画面 quad でコピーする(glBlitFramebuffer は使わない)
+  private val presentProgram = Gl.buildProgram(Shader.PresentVertexSource, Shader.PresentFragmentSource)
+  private val presentTexLoc = Gl.uniformLocation(presentProgram, "u_tex")
+  private val presentVao = Gl.genVertexArray()
+
   private val vao = Gl.genVertexArray()
   private val vbo = Gl.genBuffer()
   private val ebo = Gl.genBuffer()
@@ -499,15 +504,22 @@ final class Renderer(
         true
       else false
 
-  /** frame が実際に転送する時に呼ぶ処理(既定はウィンドウへ blit)。ウィンドウの無いテストが差し替える。 */
+  /** frame が実際に転送する時に呼ぶ処理(既定はウィンドウへ全画面 quad)。ウィンドウの無いテストが差し替える。 */
   var presenter: (Int, Int) => Unit = (w, h) => doPresent(w, h)
 
   private def doPresent(winW: Int, winH: Int): Unit =
     presented += 1
-    Gl.bindFramebuffer(Gl.GL_READ_FRAMEBUFFER, fbo)
-    Gl.bindFramebuffer(Gl.GL_DRAW_FRAMEBUFFER, 0)
+    Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, 0)
+    Gl.viewport(0, 0, winW, winH)
+    Gl.disable(Gl.GL_BLEND)
     Gl.disable(Gl.GL_SCISSOR_TEST)
-    Gl.blitFramebuffer(0, 0, width, height, 0, 0, winW, winH, Gl.GL_COLOR_BUFFER_BIT, Gl.GL_NEAREST)
+    Gl.useProgram(presentProgram)
+    Gl.uniform1i(presentTexLoc, 0)
+    Gl.activeTexture(Gl.GL_TEXTURE0)
+    Gl.bindTexture(Gl.GL_TEXTURE_2D, fboTex)
+    Gl.bindVertexArray(presentVao)
+    Gl.drawArrays(Gl.GL_TRIANGLE_STRIP, 0, 4)
+    Gl.enable(Gl.GL_BLEND)
     Gl.bindFramebuffer(Gl.GL_FRAMEBUFFER, fbo)
     Gl.check("Renderer.present")
 
@@ -532,4 +544,6 @@ final class Renderer(
     Gl.deleteBuffer(vbo)
     Gl.deleteBuffer(ebo)
     Gl.deleteVertexArray(vao)
+    Gl.deleteVertexArray(presentVao)
     Gl.deleteProgram(program.id)
+    Gl.deleteProgram(presentProgram)
