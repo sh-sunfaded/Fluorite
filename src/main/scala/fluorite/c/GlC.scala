@@ -60,7 +60,7 @@ private[c] object GlX:
   def glBindFramebuffer(target: CInt, fbo: CInt): Unit = extern
   def glFramebufferTexture2D(target: CInt, attachment: CInt, texTarget: CInt, tex: CInt, level: CInt): Unit = extern
   def glCheckFramebufferStatus(target: CInt): CInt = extern
-  def glBlitFramebuffer(sx0: CInt, sy0: CInt, sx1: CInt, sy1: CInt, dx0: CInt, dy0: CInt, dx1: CInt, dy1: CInt, mask: CInt, filter: CInt): Unit = extern
+  def glDrawArrays(mode: CInt, first: CInt, count: CInt): Unit = extern
 
 /**
  * GL の安全なラッパ。公開 API は Int / Float / String / Array だけ(unsafe な型は外に出さない)。
@@ -102,8 +102,7 @@ object GlC:
   final val GL_COMPILE_STATUS = 0x8b81
   final val GL_LINK_STATUS = 0x8b82
   final val GL_FRAMEBUFFER = 0x8d40
-  final val GL_READ_FRAMEBUFFER = 0x8ca8
-  final val GL_DRAW_FRAMEBUFFER = 0x8ca9
+  final val GL_TRIANGLE_STRIP = 0x0005
   final val GL_COLOR_ATTACHMENT0 = 0x8ce0
   final val GL_FRAMEBUFFER_COMPLETE = 0x8cd5
   final val GL_VERSION = 0x1f02
@@ -237,5 +236,4 @@ object GlC:
   def framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, tex: Int): Unit =
     glFramebufferTexture2D(target, attachment, texTarget, tex, 0)
   def checkFramebufferStatus(target: Int): Int = glCheckFramebufferStatus(target)
-  def blitFramebuffer(sx0: Int, sy0: Int, sx1: Int, sy1: Int, dx0: Int, dy0: Int, dx1: Int, dy1: Int, mask: Int, filter: Int): Unit =
-    glBlitFramebuffer(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter)
+  def drawArrays(mode: Int, first: Int, count: Int): Unit = glDrawArrays(mode, first, count)

@@ -38,6 +38,27 @@ object Shader:
       |}
       |""".stripMargin
 
+  /** present 用(M13): 頂点バッファなしの全画面 quad(gl_VertexID の 4 頂点トライアングルストリップ)。FBO のテクスチャをそのままコピーする。 */
+  val PresentVertexSource: String =
+    """#version 330 core
+      |out vec2 v_uv;
+      |void main() {
+      |  vec2 p = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
+      |  v_uv = p;
+      |  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+      |}
+      |""".stripMargin
+
+  val PresentFragmentSource: String =
+    """#version 330 core
+      |in vec2 v_uv;
+      |uniform sampler2D u_tex;
+      |out vec4 o_color;
+      |void main() {
+      |  o_color = texture(u_tex, v_uv);
+      |}
+      |""".stripMargin
+
   /** コンパイル済みプログラムと uniform の場所。 */
   final case class Program(id: Int, uSize: Int, uTex: Int)
 
