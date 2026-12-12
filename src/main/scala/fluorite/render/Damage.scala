@@ -3,17 +3,16 @@ package fluorite.render
 import fluorite.core.Grid
 
 /**
- * ダメージトラッキング(GL 非依存)。前回描いた状態(セル + カーソル + パレット)を覚えておき、
- * 今回の Grid との差分から「描き直す行」を求める。
+ * ダメージトラッキング(GL 非依存)。M12 で pull 型(毎フレーム全セルを前回のスナップショットと比べる)から push 型へ:
+ * セルを書き換える経路(Screen の touch / clearRange / clearRow / copyRow ...)が物理行ごとの dirty を立て、
+ * ここでは表示中の各行について「その物理行が dirty」「前回その表示行に出していた物理行と違う(スクロール・表示オフセット)」
+ * 「画面の格納が替わった(代替画面・リサイズ・リングの再配置)」「パレットが変わった」だけを見る。1 フレームのコストは O(rows)。
+ * Ghostty の damage-tracking と同じ考え方(書いた側が知らせる)。
  */
 final class Damage(val cols: Int, val rows: Int):
-  private val n = cols * rows
-  private val pCp = new Array[Int](n)
-  private val pFg = new Array[Int](n)
-  private val pBg = new Array[Int](n)
-  private val pFl = new Array[Int](n)
-  private val pUl = new Array[Int](n)
-  private val pZw = Array.fill[String](n)("")
+  /** 前回その表示行に出した物理行(-1 = 未描画)。 */
+  private val shown = Array.fill(rows)(-1)
+  private var pToken = Long.MinValue
   private var valid = false
 
   // 前回のカーソル(表示, x, y, 形)とパレット署名
@@ -29,30 +28,25 @@ final class Damage(val cols: Int, val rows: Int):
   /** 次の update ですべての行を dirty にする。 */
   def invalidate(): Unit = valid = false
 
-  /** Grid と比べて dirty を更新し、dirty な行数を返す。前回の状態は今回のものに置き換わる。 */
+  /** Grid の push 型 dirty を読んで dirty を更新し、dirty な行数を返す。読んだ物理行の Grid 側のフラグは下ろす。 */
   def update(grid: Grid, cursorOn: Boolean = true): Int =
     require(grid.cols == cols && grid.rows == rows, "grid size changed")
     val palette = paletteSignature(grid)
-    val all = !valid || palette != pPalette
+    val token = grid.storageToken
+    val all = !valid || palette != pPalette || token != pToken
+    val off = grid.displayOffset
+    var count = 0
     var y = 0
     while y < rows do
-      var d = all
-      var x = 0
-      while x < cols do
-        val c = grid.viewCellAt(x, y)
-        val i = y * cols + x
-        if c.cp != pCp(i) || (c.zw ne pZw(i)) && c.zw != pZw(i) || c.fg != pFg(i) || c.bg != pBg(i) || c.flags != pFl(i) || c.ul != pUl(i) then
-          d = true
-          pCp(i) = c.cp
-          pZw(i) = c.zw
-          pFg(i) = c.fg
-          pBg(i) = c.bg
-          pFl(i) = c.flags
-          pUl(i) = c.ul
-        x += 1
+      val r = grid.physRow(y - off)
+      var d = all || shown(y) != r
+      if grid.physRowDirty(r) then
+        d = true
+        grid.clearPhysRowDirty(r)
+      shown(y) = r
       dirty(y) = d
       y += 1
-    val cy = grid.cursorY + grid.displayOffset
+    val cy = grid.cursorY + off
     val visible = grid.showCursor && cursorOn && cy >= 0 && cy < rows
     val cx = grid.cursorX
     val shape = grid.cursorShape
@@ -64,8 +58,8 @@ final class Damage(val cols: Int, val rows: Int):
     pCurY = cy
     pCurShape = shape
     pPalette = palette
+    pToken = token
     valid = true
-    var count = 0
     y = 0
     while y < rows do
       if dirty(y) then count += 1
