@@ -113,7 +113,36 @@ final class Renderer(
         throw new IllegalStateException("framebuffer incomplete after resize")
       damage = null
       needFull = true
+      dmgFull = true
       Gl.check("Renderer.resize")
+
+  // ---- present の damage(M13): 前回の present 以降に描き直した矩形(EGL の形式: x, y, w, h、原点は左下)。全面なら dmgFull
+  private val dmgRects = new Array[Int](4 * 32)
+  private var dmgN = 0
+  private var dmgFull = true
+
+  private def addDamage(yTop: Int, yBottom: Int): Unit =
+    // 行 yTop..yBottom(両端含む)を 1 矩形で
+    if !dmgFull then
+      if dmgN >= 32 then dmgFull = true
+      else
+        val h = (yBottom - yTop + 1) * ch
+        dmgRects(dmgN * 4) = 0
+        dmgRects(dmgN * 4 + 1) = height - (padY + yTop * ch + h)
+        dmgRects(dmgN * 4 + 2) = width
+        dmgRects(dmgN * 4 + 3) = h
+        dmgN += 1
+
+  /**
+   * 直前の present の damage を取り出して空にする。全面(または多すぎる)なら 0 を返す。そうでなければ矩形の数を返し、
+   * 矩形は `damageRects`(x, y, w, h の並び)にある。
+   */
+  def takeDamage(): Int =
+    val n = if dmgFull then 0 else dmgN
+    dmgFull = false
+    dmgN = 0
+    n
+  def damageRects: Array[Int] = dmgRects
 
   /** 統計(テスト用)。 */
   var framesDrawn = 0
@@ -121,7 +150,7 @@ final class Renderer(
   var totalRowsDrawn = 0
   var flushes = 0
   /** scissor + clear で描き直した矩形の数(隣り合う dirty 行は 1 つ。テスト・計測用)。 */
-  var damageRects = 0
+  var damageRectCount = 0
   /** 計測用(FLUORITE_FRAME_STATS): true の間、dirty 検出 / 行の組み立て / GL への描画のそれぞれにかかった ns を足していく。 */
   var timing = false
   var damageNs = 0L
@@ -156,6 +185,7 @@ final class Renderer(
   /** 全面を描き直させる(ウィンドウが露出した時など)。 */
   def invalidate(): Unit =
     needFull = true
+    dmgFull = true
     if damage != null then damage.invalidate()
 
   // ---- 色
@@ -210,6 +240,7 @@ final class Renderer(
       cy += 1
     // 全行が dirty(パレット変更など)なら、行の外の余白も含めて全面クリアする
     val full = needFull || n == grid.rows
+    if full then dmgFull = true
     lastDirtyRows = if full then grid.rows else n
     if n == 0 && !full then 0
     else
@@ -246,7 +277,8 @@ final class Renderer(
           if !full then
             while y1 + 1 < grid.rows && damage.dirty(y1 + 1) do y1 += 1
             bgBuf.rect(0, padY + y * ch, width, padY + (y1 + 1) * ch, bg)
-            damageRects += 1
+            addDamage(y, y1)
+            damageRectCount += 1
           var yy = y
           while yy <= y1 do
             if cacheOn && yy != curRow && !selectionTouches(yy - off) then drawRowCached(grid, yy, off, bg)
@@ -493,10 +525,12 @@ final class Renderer(
     if holdV then
       presentsHeld += 1
       pendingPresent = pendingPresent || force
+      if force then dmgFull = true
       false
     else
       val dirty = render(grid)
       if dirty > 0 || pendingPresent || force then
+        if force then dmgFull = true
         pendingPresent = false
         val tp = if timing then System.nanoTime() else 0L
         presenter(winW, winH)

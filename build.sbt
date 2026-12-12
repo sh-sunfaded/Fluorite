@@ -15,7 +15,7 @@ ThisBuild / licenses := Seq("LGPL-3.0-only" -> uri("https://www.gnu.org/licenses
 // M12: c/ の C++(simdutf をベンダリング + fluorite_utf8.cpp)は C++17 が要る。Scala Native の compileOptions は
 // 自前の .c(nativelib)にも掛かるため -std=c++17 を渡せない。そこで nativeLink の前に clang++ で .o にして、リンクに足す。
 val cppObjDir = file("target/c-objs")
-val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o")
 val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
@@ -32,7 +32,7 @@ lazy val root = (project in file("."))
       val cxx = sys.env.getOrElse("CXX", "clang++")
       cppSources.foreach { case (src, objName) =>
         val obj = cppObjDir / objName
-        val headers = (file("c") ** "*.h").get() ++ Seq(file("c/fluorite_utf8.cpp"))
+        val headers = (file("c") ** "*.h").get() ++ (file("c") * "*.cpp").get()
         val newest = (src +: headers).map(_.lastModified).max
         if !obj.exists || obj.lastModified < newest then
           log.info(s"compiling $src (C++17)")

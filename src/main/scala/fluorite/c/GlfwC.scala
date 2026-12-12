@@ -28,6 +28,8 @@ private[c] object GlfwX:
   def glfwGetWindowSize(win: Ptr[Byte], w: Ptr[CInt], h: Ptr[CInt]): Unit = extern
   def glfwSetClipboardString(win: Ptr[Byte], s: CString): Unit = extern
   def glfwGetClipboardString(win: Ptr[Byte]): CString = extern
+  def glfwGetEGLDisplay(): Ptr[Byte] = extern
+  def glfwGetEGLSurface(win: Ptr[Byte]): Ptr[Byte] = extern
   def glfwSetErrorCallback(cb: CFuncPtr2[CInt, CString, Unit]): CVoidPtr = extern
 
 /**
@@ -42,6 +44,9 @@ object GlfwC:
   private val GLFW_OPENGL_PROFILE = 0x22008
   private val GLFW_OPENGL_CORE_PROFILE = 0x32001
   private val GLFW_OPENGL_FORWARD_COMPAT = 0x22006
+  private val GLFW_CONTEXT_CREATION_API = 0x2200b
+  private val GLFW_EGL_CONTEXT_API = 0x36002
+  private val GLFW_NATIVE_CONTEXT_API = 0x36001
 
   /** (key, action, mods) */
   var onKey: (Int, Int, Int) => Unit = (_, _, _) => ()
@@ -90,7 +95,13 @@ object GlfwC:
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3)
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE)
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, 1)
-    val win = Zone { (z: Zone) ?=> glfwCreateWindow(w, h, toCString(title)(using z), null, null) }
+    // M13: swap with damage / buffer age のため、まず EGL のコンテキストで作る(Wayland は元から EGL)。作れなければ既定(GLX など)で作り直す。
+    // FLUORITE_NATIVE_CONTEXT=1 なら最初から既定
+    def create(api: Int): Ptr[Byte] =
+      glfwWindowHint(GLFW_CONTEXT_CREATION_API, api)
+      Zone { (z: Zone) ?=> glfwCreateWindow(w, h, toCString(title)(using z), null, null) }
+    var win = if sys.env.get("FLUORITE_NATIVE_CONTEXT").contains("1") then null else create(GLFW_EGL_CONTEXT_API)
+    if win == null then win = create(GLFW_NATIVE_CONTEXT_API)
     if win == null then 0L
     else
       glfwMakeContextCurrent(win)
@@ -102,6 +113,10 @@ object GlfwC:
       glfwSetFramebufferSizeCallback(win, CFuncPtr3.fromScalaFunction(fbSizeCb)): Unit
       glfwSetWindowFocusCallback(win, CFuncPtr2.fromScalaFunction(focusCb)): Unit
       win.toLong
+
+  /** EGL のコンテキストなら、そのディスプレイとサーフェス(Long のハンドル)。EGL でなければ 0。 */
+  def eglDisplay(): Long = glfwGetEGLDisplay().toLong
+  def eglSurface(h: Long): Long = glfwGetEGLSurface(ptr(h)).toLong
 
   def destroyWindow(h: Long): Unit = glfwDestroyWindow(ptr(h))
   def swapInterval(n: Int): Unit = glfwSwapInterval(n)
