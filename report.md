@@ -1,89 +1,54 @@
-# M11 report
+# M12 report(速度追求)
+
+環境: Xvfb + llvmpipe(e2e)、実 GPU は radeonsi(selftest / bench)。測定のばらつきは約 ±15%。
 
 ## 回帰条件
-- selftest: exit selftest exit=0 (PASS lines: 9, FAIL lines: 0)
-- check.mjs: ALL OK
-- parity テキスト: parity exit=0(sixel バッテリは削除したので 8 件)
-- dumps(ベースライン比。`images: live=N placed=M bell=K` 行は sixel 削除で `bell=K` になったため正規化して比較):
-```
-same  alt-screen.dump
-same  cursor-and-edit.dump
-same  kitty-sync.dump
-same  long-scroll.dump
-same  ls-colors.dump
-same  resize.dump
-same  vi-search-keys.dump
-same  wide-chars.dump
-gone  sixel.dump (battery removed)
-```
+- dumps: 8 バッテリとも baseline と byte-identical
+- `--selftest`(nix の外): 全 PASS(最終ビルドで 15 回連続)
+- parity テキスト 8 件 PASS / `tools/check.mjs` ALL OK / `-Werror` 警告ゼロ(clean ビルドで確認)
+- Xvfb 画面比較のピクセル差統計は baseline と完全に同一(`--perf` の終了コード 1 は baseline から同じ。画面比較 4 件 FAIL のため)
 
-## --bench(MiB/s、ベースライン → M11 後)
-| case | before | after | ratio |
-|---|---|---|---|
-| pure LF scroll (x CR LF) | 15.4 | 75.3 | 4.89x |
-| ascii lines (scrolling) | 202.7 | 199.2 | 0.98x |
-| sgr colors (scrolling) | 165.2 | 161.3 | 0.98x |
-| wide chars (scrolling) | 127.6 | 115.0 | 0.90x |
-| cursor movement | 73.3 | 89.4 | 1.22x |
-| dense unicode / emoji | 108.8 | 107.8 | 0.99x |
-| print ascii (no scroll) | 357.4 | 346.4 | 0.97x |
-| print wide (no scroll) | 154.8 | 134.6 | 0.87x |
-| LF (scroll) | 5.7 | 105.1 | 18.44x |
-| CR LF + short text | 17.6 | 74.0 | 4.20x |
-| SGR single (31m) | 233.4 | 248.2 | 1.06x |
-| SGR reset (0m) | 214.0 | 221.3 | 1.03x |
-| SGR multi (1;38;2;..;48;5;..) | 171.8 | 162.6 | 0.95x |
-| CUP (10;20H) | 150.7 | 119.1 | 0.79x |
-| CUF / CUU (C, A) | 128.0 | 122.8 | 0.96x |
-| EL (K) | 11.8 | 19.8 | 1.68x |
-| OSC title | 17.5 | 16.1 | 0.92x |
+## e2e(alacritty 0.17.0 比)
+| workload | baseline | Phase 1 | Phase 2 | 最終 |
+|---|---|---|---|---|
+| plain scrolling | 1.31 | 1.42 | 1.41 | 1.05 |
+| colored + wide | 1.46 | 1.75 | 1.61 | 1.25 |
+| fullscreen scroll | 1.06 | 1.46 | 1.49 | 1.09 |
+| vim-like SGR | 4.15 | 4.35 | 2.39 | 1.24 |
+| vim-like SGR(BSU/ESU) | 1.35 | 1.37 | 1.04 | 0.90 |
 
-(純 LF の before は、ベースラインのバイナリに bench ケースだけ足して 3 回測った値。)
+## --bench(MiB/s)
+| ケース | baseline | 最終 |
+|---|---|---|
+| pure LF | 71.8 | 72.6 |
+| ascii lines | 174.9 | 193.0 |
+| sgr colors | 153.3 | 223.7 |
+| wide chars | 109.8 | 134.6 |
+| cursor movement | 85.4 | 108.4 |
+| dense unicode / emoji | 100.1 | 114.9 |
+| mean | 115.9 | 141.2 |
 
-## release-fast と release-full(M11 Phase 2 後)
-bench 平均 126 → 131〜139 MiB/s(約 +4〜10%)。パーサ単体は print で約 2 倍だが、Grid 込みでは差が小さい。最終バイナリは release-fast。
+micro: SGR multi 154 → 606、SGR single 247 → 520 MiB/s。
 
-## End-to-end (`cat` of a 16 MiB file inside the terminal under Xvfb with llvmpipe; wall time from spawn to exit, includes start-up; median of 3):
+## frame pacing(PTY 読み取り → swapBuffers)
+| 計測 | baseline | 最終 |
+|---|---|---|
+| `--smoke` vim-like SGR | p50 2ms / p99 100ms | p50 6ms / p99 41ms |
+| 実 `cat` 16 MiB | 間引きなし p50 2ms / p99 3ms(122 フレーム) | p50 7ms / p99 19ms(15 フレーム) |
 
-| workload | alacritty 0.17.0 | fluorite | ratio (fluorite / alacritty) |
-|---|---|---|---|
-| plain scrolling text | 0.22 s (exit 0) | 0.27 s (exit 0) | 1.26 |
-| colored + wide text | 0.19 s (exit 0) | 0.26 s (exit 0) | 1.40 |
-| fullscreen scroll (A-Z x 80, vtebench scrolling_fullscreen) | 0.23 s (exit 0) | 0.25 s (exit 0) | 1.09 |
-| vim-like SGR frames (medium_cells) | 0.14 s (exit 0) | 0.60 s (exit 0) | 4.16 |
-| vim-like SGR frames in BSU/ESU (2026) | 0.14 s (exit 0) | 0.19 s (exit 0) | 1.40 |
+出力が流れている間だけフレーム間隔を 8ms 以上に抑える(`FLUORITE_MIN_FRAME_MS`、0 で無効)。静かな時の遅延は変わらない。
 
-Frame pacing (`FLUORITE_FRAME_STATS=1 fluorite --smoke` with the vim-like SGR stream looping in the PTY; software GL, so absolute numbers are pessimistic):
+## フェーズ別
+- **Phase 1 push 型 damage**: 物理行ごとの dirty を Screen が記録、隣接 dirty 行は 1 矩形に。e2e には効かず(SGR の主因は描画フレーム数とパーサ)。旧 pull 型を oracle にしたランダムテスト付き。
+- **Phase 2 CSI fast-path + 一括 UTF-8**: vim-like SGR を 4.3 → 2.4 倍にしたのはこれ(状態機械を通さない CSI dispatch、SGR 色パラメータのクロージャ割り当て除去)。simdutf v9.5.1 を `c/` にベンダリング、`build.sbt` の `cppObjects` が clang++ -std=c++17 で .o を作ってリンク(SN の compileOptions は nativelib の .c にも掛かるため)。20 万ケースの差分テストで 1 バイトずつ処理と同一。
+- **Phase 3 行キャッシュ**: 行内容ハッシュで quad を再利用(カーソル行・選択行・オーバーレイ中は除外、アトラス追い出し/パレット変更で破棄)。llvmpipe では blit/swap が支配的で wall time はほぼ動かず、実 GPU での効果は未計測。
+- **Phase 4 GC**: 初期ヒープ 128 MiB / 上限 1 GiB を埋め込み(環境変数が優先)。`GC_FREE_SPACE_DIVISOR`・`GC_MARKERS` は A/B で有意差なし。ヒープ設定を変えたら `rm -rf target/out` が必要。
+- **Phase 5 idle swap スキップ**: `Renderer.frame` が既に満たしていた(既存テストあり)ため追加実装なし。
 
-vim-like SGR frames:
+## 指示書外の変更
+- 8ms の描画間引き(上記)
+- 部分更新の行クリアを scissor+clear からクリア色の矩形に変更。実 GPU(radeonsi)で scissor 付き `glClear` のあと 1px 古い色が残り、damage テストが間欠的に落ちていた(baseline 1/12、途中ビルド約 50% → 修正後 0/30)
+- `FLUORITE_FRAME_STATS` に時間の内訳を追加
 
-```
-frame stats: PTY read -> swapBuffers latency, 67 sample(s), p50=3ms p99=100ms max=100ms
-    2 ms      33 ########################
-    3 ms       9 ######
-    4 ms       2 #
-    7 ms       1 #
-    9 ms       1 #
-   19 ms       1 #
-   32 ms       1 #
-   34 ms       5 ###
-   35 ms       4 ##
-   37 ms       2 #
-   38 ms       1 #
-   42 ms       1 #
-   43 ms       1 #
-   45 ms       1 #
-   48 ms       1 #
-   50 ms       1 #
-   59 ms       1 #
-  100+ms       1 #
-```
-
-same, in BSU/ESU:
-
-```
-frame stats: PTY read -> swapBuffers latency, 4 sample(s), p50=100ms p99=100ms max=100ms
-  100+ms       4 ##################################################
-```
-
-
+## 残課題
+- vim-like SGR 1.24 倍、colored + wide 1.25 倍。残りは主に llvmpipe の描画コスト。実 GPU での再測定が必要。
