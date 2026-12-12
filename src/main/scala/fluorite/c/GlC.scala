@@ -6,7 +6,6 @@ import scala.scalanative.unsigned.*
 /** OpenGL 3.3 core の C 関数(必要なものだけ)。列挙値・サイズは Int で受ける(ABI は GLenum/GLint/GLsizei と同じ)。 */
 @extern
 private[c] object GlX:
-  def glGetString(name: CInt): CString = extern
   def glGetError(): CInt = extern
   def glClearColor(r: CFloat, g: CFloat, b: CFloat, a: CFloat): Unit = extern
   def glClear(mask: CInt): Unit = extern
@@ -105,13 +104,7 @@ object GlC:
   final val GL_TRIANGLE_STRIP = 0x0005
   final val GL_COLOR_ATTACHMENT0 = 0x8ce0
   final val GL_FRAMEBUFFER_COMPLETE = 0x8cd5
-  final val GL_VERSION = 0x1f02
-  final val GL_RENDERER = 0x1f01
   final val GL_NO_ERROR = 0
-
-  def getString(name: Int): String =
-    val s = glGetString(name)
-    if s == null then "" else fromCString(s)
 
   def getError(): Int = glGetError()
   def clearColor(r: Float, g: Float, b: Float, a: Float): Unit = glClearColor(r, g, b, a)
