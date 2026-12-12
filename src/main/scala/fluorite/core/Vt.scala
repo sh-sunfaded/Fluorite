@@ -184,7 +184,6 @@ final class VtParser(handler: TermHandler):
   /** 状態は Int で持つ(enum の比較より分岐が速い)。値は ParserState の ordinal。 */
   private var st: Int = Ground.ordinal
   def state: ParserState = ParserState.fromOrdinal(st)
-  def state_=(s: ParserState): Unit = st = s.ordinal
 
   private val intermediates = new Array[Byte](MaxIntermediates)
   private var intermediateIdx = 0
