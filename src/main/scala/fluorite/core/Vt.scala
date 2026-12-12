@@ -38,6 +38,8 @@ final class Params:
   /** トップレベルのパラメータの先頭位置(count を最初に呼んだ時に作る。-1 = 未作成)。 */
   private val tops = new Array[Int](Params.Max)
   private var topN = -1
+  /** サブパラメータ(`:`)を 1 つも含まない(M12)。そのとき top-level の i 番目は vals(i) で、count = length。 */
+  private var plainP = true
 
   /** パラメータ + サブパラメータの総数。 */
   def length: Int = n
@@ -48,6 +50,7 @@ final class Params:
     curSub = 0
     n = 0
     topN = -1
+    plainP = true
 
   private[core] def push(item: Int): Unit =
     subs(n - curSub) = curSub + 1
@@ -62,30 +65,37 @@ final class Params:
     curSub += 1
     n += 1
     topN = -1
+    plainP = false
 
   // ---- 割り当てなしの読み出し(M10: ホットパスで toVector を作らないため)
 
   /** トップレベルのパラメータの数(toVector.length と同じ)。 */
   def count: Int =
-    if topN < 0 then
-      var i = 0
-      var k = 0
-      while i < n do
-        tops(k) = i
-        k += 1
-        i += subs(i)
-      topN = k
-    topN
+    if plainP then n
+    else
+      if topN < 0 then
+        var i = 0
+        var k = 0
+        while i < n do
+          tops(k) = i
+          k += 1
+          i += subs(i)
+        topN = k
+      topN
 
   /** トップレベルのパラメータ i の先頭の値(toVector(i)(0) と同じ)。i は count 未満。 */
   def value(i: Int): Int =
-    count: Unit
-    vals(tops(i))
+    if plainP then vals(i)
+    else
+      count: Unit
+      vals(tops(i))
 
   /** トップレベルのパラメータ i の値の数(サブパラメータ込み。toVector(i).length と同じ)。 */
   def subCount(i: Int): Int =
-    count: Unit
-    subs(tops(i))
+    if plainP then 1
+    else
+      count: Unit
+      subs(tops(i))
 
   /** トップレベルのパラメータ i の j 番目の値(toVector(i)(j) と同じ)。 */
   def sub(i: Int, j: Int): Int =
@@ -134,6 +144,23 @@ trait TermHandler:
   /** CSI params [intermediates] action。private marker(`?` 等)は intermediates の先頭に入る。 */
   def csiDispatch(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit = ()
 
+  /**
+   * M12: パーサの CSI fast-path 用。intermediates も private marker も `:` も無い、数字と `;` だけの CSI(SGR / CUP / CUF / EL など)。
+   * `csiDispatch(params, 空, false, action)` と同じ結果にならなければならない。既定はそのまま転送する。
+   */
+  def csiSimple(params: Params, action: Char): Unit = csiDispatch(params, VtParser.NoIntermediates, false, action)
+
+  /**
+   * M12: Ground の ESC を含まない UTF-8 の連続を一括デコードした結果(コードポイント cps[from, until))。C0(< 0x20)・C1(0x80-0x9F)は
+   * 含む。既定は print / execute を順に呼ぶ(パーサの 1 バイトずつの経路と同じ結果になる)。
+   */
+  def printRun(cps: Array[Int], from: Int, until: Int): Unit =
+    var i = from
+    while i < until do
+      val cp = cps(i)
+      if cp < 0x20 || (cp >= 0x80 && cp <= 0x9f) then execute(cp) else print(cp)
+      i += 1
+
   /** OSC。params は `;` 区切り(最大 16 個)。 */
   def oscDispatch(params: Array[Array[Byte]], bellTerminated: Boolean): Unit = ()
 
@@ -178,6 +205,9 @@ final class VtParser(handler: TermHandler):
   private var utf8Lo = 0x80
   private var utf8Hi = 0xbf
 
+  /** 一括 UTF-8 デコードの出力(M12)。 */
+  private val cpBuf = new Array[Int](65536)
+
   /** どのシーケンスの途中でもなく、UTF-8 の途中でもない。 */
   def isIdle: Boolean = st == SGround && utf8Count == 0
 
@@ -204,9 +234,61 @@ final class VtParser(handler: TermHandler):
         while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
         handler.printAscii(bytes, i, j)
         i = j
+      else if b >= 0x80 && st == SGround && utf8Count == 0 then
+        // M12: 非 ASCII を含む run は ESC の手前まで C の一括デコーダ(simdutf)に通す。途中で切れた末尾だけ 1 バイトずつの経路へ
+        val n = fluorite.c.Utf8C.decode(bytes, i, math.min(end - i, cpBuf.length), cpBuf)
+        val used = fluorite.c.Utf8C.consumed
+        if used > 0 then
+          handler.printRun(cpBuf, 0, n)
+          i += used
+        else
+          step(b)
+          i += 1
+      else if b == 0x1b && st == SGround && utf8Count == 0 then
+        val j = csiFast(bytes, i, end)
+        if j > i then i = j
+        else
+          step(b)
+          i += 1
       else
         step(b)
         i += 1
+
+  /**
+   * M12 の CSI fast-path。bytes(i) = ESC で Ground の時、`ESC [ 数字と ; ... 終端(0x40-0x7e)` を状態機械を通さず 1 回で読んで
+   * handler.csiSimple に渡す。読めたら終端の次の位置、読めなければ(別の文字・32 個超のパラメータ・チャンクの途中で終わる)i を返し、
+   * 呼び出し側が 1 バイトずつの経路に戻る(この時点では状態を何も変えていない)。結果は状態機械を通した時と同じ。
+   */
+  private def csiFast(bytes: Array[Byte], i: Int, end: Int): Int =
+    if i + 2 >= end || bytes(i + 1) != '[' then i
+    else
+      params.clear()
+      var pv = 0
+      var j = i + 2
+      var result = i
+      var go = true
+      while go && j < end do
+        val c = bytes(j).toInt
+        if c >= 0x30 && c <= 0x39 then
+          pv = math.min(math.min(pv * 10, 0xffff) + (c - 0x30), 0xffff)
+          j += 1
+        else if c == 0x3b then
+          if params.isFull then go = false
+          else
+            params.push(pv)
+            pv = 0
+            j += 1
+        else if c >= 0x40 && c <= 0x7e then
+          if !params.isFull then
+            params.push(pv)
+            param = 0
+            intermediateIdx = 0
+            ignoring = false
+            handler.csiSimple(params, c.toChar)
+            result = j + 1
+          go = false
+        else go = false
+      result
 
   /** handler.terminated が true になったら止まる。処理したバイト数を返す。 */
   def advanceUntilTerminated(bytes: Array[Byte], off: Int, len: Int): Int =

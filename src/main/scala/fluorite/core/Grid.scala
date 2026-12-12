@@ -465,6 +465,37 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         scr.touch(y, if cur.wrapPending then cols else cur.x)
       precedingChar = bytes(until - 1).toInt
 
+  private var asciiScratch = new Array[Byte](256)
+
+  /**
+   * 一括デコードされた run(M12)。ASCII の印字可能文字の連続は printAscii の行ごと一括書き込みに回し、
+   * それ以外は print / execute を 1 つずつ呼ぶ(結果はパーサが 1 バイトずつ渡した時と同じ)。
+   */
+  override def printRun(cps: Array[Int], from: Int, until: Int): Unit =
+    var i = from
+    while i < until do
+      val cp = cps(i)
+      if cp >= 0x20 && cp < 0x7f then
+        var j = i + 1
+        while j < until && { val c = cps(j); c >= 0x20 && c < 0x7f } do j += 1
+        if j - i == 1 || insertMode || cur.charsets(cur.activeCharset) != 0 then
+          var k = i
+          while k < j do
+            print(cps(k))
+            k += 1
+        else
+          val n = j - i
+          if asciiScratch.length < n then asciiScratch = new Array[Byte](math.max(n, asciiScratch.length * 2))
+          var k = 0
+          while k < n do
+            asciiScratch(k) = cps(i + k).toByte
+            k += 1
+          printAscii(asciiScratch, 0, n)
+        i = j
+      else
+        if cp < 0x20 || (cp >= 0x80 && cp <= 0x9f) then execute(cp) else print(cp)
+        i += 1
+
   override def print(codePoint: Int): Unit =
     input(codePoint)
     precedingChar = codePoint
@@ -625,6 +656,12 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
    * CSI。intermediates(private marker 込み)は 0〜2 バイトを 1 つの Int(1 バイト目 | 2 バイト目 << 8)にして分岐する。
    * 割り当てを避けるため、パラメータは Params から直接読む(M10)。
    */
+  /** M12: パーサの CSI fast-path(intermediates なし・`:` なし)。csiDispatch の ik == 0 の経路と同じ。 */
+  override def csiSimple(params: Params, action: Char): Unit =
+    if action == 'c' then
+      if arg(params, 0, 0) == 0 then identify(None)
+    else csiPlain(params, action)
+
   override def csiDispatch(params: Params, intermediates: Array[Byte], ignore: Boolean, action: Char): Unit =
     if ignore || intermediates.length > 2 then ()
     else
@@ -972,6 +1009,15 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   // ---- SGR
 
   /** SGR。Params から直接読む(割り当てなし)。`;` 区切りと `:` 区切りの色の読み方は alacritty と同じ。 */
+  /** sgr が色のパラメータを読む位置(クロージャの割り当てを避けるためフィールドに持つ。M12)。 */
+  private var sgrPos = 0
+  private def sgrByte(p: Params, n: Int): Int =
+    if sgrPos < n then
+      val v = p.value(sgrPos)
+      sgrPos += 1
+      if v <= 255 then v else -1
+    else -1
+
   private def sgr(p: Params): Unit =
     val n = p.count
     var i = 0
@@ -1003,36 +1049,30 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           case 59 => cur.ul = Color.Default
           case 38 | 48 | 58 =>
             // `;` 区切り: 後続のパラメータ(各グループの先頭値)から色を読む。失敗しても読んだ分は消費する
-            var pos = i
+            sgrPos = i
             var color = 0
             var ok = false
-            def byteAt(): Int =
-              if pos < n then
-                val v = p.value(pos)
-                pos += 1
-                if v <= 255 then v else -1
-              else -1
             val kind =
-              if pos < n then
-                val k = p.value(pos)
-                pos += 1
+              if sgrPos < n then
+                val k = p.value(sgrPos)
+                sgrPos += 1
                 k
               else -1
             if kind == 2 then
-              val r = byteAt()
+              val r = sgrByte(p, n)
               if r >= 0 then
-                val g = byteAt()
+                val g = sgrByte(p, n)
                 if g >= 0 then
-                  val b = byteAt()
+                  val b = sgrByte(p, n)
                   if b >= 0 then
                     color = Color.rgb(r, g, b)
                     ok = true
             else if kind == 5 then
-              val c = byteAt()
+              val c = sgrByte(p, n)
               if c >= 0 then
                 color = Color.indexed(c)
                 ok = true
-            i = pos
+            i = sgrPos
             if ok then applyColor(v0, color)
           case v =>
             if v >= 30 && v <= 37 then cur.fg = Color.indexed(v - 30)

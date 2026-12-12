@@ -1,4 +1,5 @@
 import scala.scalanative.build.GC
+import scala.sys.process.*
 
 ThisBuild / organization := "sh.sunfaded"
 ThisBuild / version := "0.1.0"
@@ -11,11 +12,36 @@ ThisBuild / scalacOptions ++= Seq(
 )
 ThisBuild / licenses := Seq("LGPL-3.0-only" -> uri("https://www.gnu.org/licenses/lgpl-3.0.html"))
 
+// M12: c/ の C++(simdutf をベンダリング + fluorite_utf8.cpp)は C++17 が要る。Scala Native の compileOptions は
+// 自前の .c(nativelib)にも掛かるため -std=c++17 を渡せない。そこで nativeLink の前に clang++ で .o にして、リンクに足す。
+val cppObjDir = file("target/c-objs")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o")
+val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
+
+// c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
+val cppStamp = (file("c") ** "*").get().filter(_.isFile).sortBy(_.getPath).map(f => f.getPath + f.length + f.lastModified).mkString.hashCode
+
 lazy val root = (project in file("."))
   .enablePlugins(ScalaNativePlugin)
   .settings(
     name := "fluorite",
     description := "GPU-accelerated terminal emulator (alacritty parity) written in Scala Native",
+    cppObjects := Def.uncached {
+      val log = streams.value.log
+      IO.createDirectory(cppObjDir)
+      val cxx = sys.env.getOrElse("CXX", "clang++")
+      cppSources.foreach { case (src, objName) =>
+        val obj = cppObjDir / objName
+        val headers = (file("c") ** "*.h").get() ++ Seq(file("c/fluorite_utf8.cpp"))
+        val newest = (src +: headers).map(_.lastModified).max
+        if !obj.exists || obj.lastModified < newest then
+          log.info(s"compiling $src (C++17)")
+          val cmd = Seq(cxx, "-std=c++17", "-O2", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fPIC", "-Ic", "-c", src.getPath, "-o", obj.getPath)
+          val code = Process(cmd).!
+          if code != 0 then sys.error(s"$cxx failed ($code): ${cmd.mkString(" ")}")
+      }
+    },
+    Compile / nativeLink := (Compile / nativeLink).dependsOn(cppObjects).value,
     nativeConfig ~= { c =>
       // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
       // Boehm はシステムの libgc(bdwgc)を必要とするため、devShell(flake.nix)で include/lib を供給する
@@ -24,6 +50,6 @@ lazy val root = (project in file("."))
       c.withGC(GC.boehm)
        .withMode(scala.scalanative.build.Mode.releaseFast)
        .withBaseName("fluorite-out")
-       .withLinkingOptions(c.linkingOptions ++ Seq("-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig"))
+       .withLinkingOptions(c.linkingOptions ++ Seq("-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig") ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
     },
   )
