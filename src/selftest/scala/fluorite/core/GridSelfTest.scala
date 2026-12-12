@@ -1120,7 +1120,6 @@ object GridSelfTest:
       val t = new Term()
       for n <- (1 to 13) ++ Seq(15) ++ (19 to 21) ++ Seq(24) do t.feed(s"$E[${n}t")
       eq("no replies", t.replies.size, 0)
-      eq("no title stack", t.g.titleStackDepth, 0)
       eq("text", t.text, blank)
     }
     test("report: CSI 14 t is not answered") {

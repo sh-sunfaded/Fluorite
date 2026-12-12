@@ -100,7 +100,6 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def currentFlags: Int = cur.flags
   def isTabStop(x: Int): Boolean = x >= 0 && x < cols && tabs(x)
   def keyboardStack: Vector[Int] = kbdStack.toVector
-  def titleStackDepth: Int = titleStack.size
 
   /** y = 0 が画面の先頭、y < 0 が履歴(-1 が最新)。範囲外は空白セル。 */
   def cellAt(x: Int, y: Int): Cell =
