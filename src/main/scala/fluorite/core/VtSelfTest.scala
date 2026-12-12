@@ -342,6 +342,47 @@ object VtSelfTest:
           if split != whole then fail(s"[${cs.group}] ${cs.name}: split at $k differs: $split")
           k += 1
 
+    // M12: 一括 UTF-8 デコード + CSI fast-path が、1 バイトずつの状態機械と同じイベント列になること(ランダムな入力)
+    locally {
+      val toks: Vector[Array[Byte]] = Vector(
+        s("abc"), s("hello world"), "日本語".getBytes("UTF-8"), "é".getBytes("UTF-8"), "😀🎉".getBytes("UTF-8"), "á".getBytes("UTF-8"),
+        bs(0xe3, 0x81), bs(0xf0, 0x9f), bs(0xf0), bs(0xc3), bs(0x80), bs(0x9b), bs(0xa9), bs(0xbf), bs(0xc0, 0x80), bs(0xc1), bs(0xed, 0xa0, 0x80), bs(0xf4, 0x90, 0x80, 0x80),
+        bs(0xf5), bs(0xff), bs(0xe0, 0x80, 0x80), bs(0xc2, 0x85), s("\r\n"), s("\t"), s("\u0007"), s("\u0018"), s("\u001a"), s("\u007f"),
+        s(s"$E[m"), s(s"$E[0m"), s(s"$E[1;31;48;5;200m"), s(s"$E[38;2;1;2;3m"), s(s"$E[H"), s(s"$E[10;20H"), s(s"$E[;5H"), s(s"$E[3C"), s(s"$E[K"), s(s"$E[2J"),
+        s(s"$E[4:3m"), s(s"$E[?25l"), s(s"$E[?1049h"), s(s"$E[>11u"), s(s"$E[ q"), s(s"$E[" + (1 to 34).mkString(";") + "m"),
+        s(s"$E[99999999m"), s(s"$E["), s(E), s(s"$E]2;title\u0007"), s(s"$E]8;;http://x$E\\"), s(s"${E}P1qabc$E\\"), s(s"${E}_apc$E\\"), s(s"${E}7"), s(s"${E}M"), s(s"$E[1\n2H"),
+      )
+      var seed = 20261212L
+      def rnd(n: Int): Int =
+        seed = seed * 6364136223846793005L + 1442695040888963407L
+        ((seed >>> 33) % n).toInt
+      var trial = 0
+      var bad = 0
+      while trial < 400 && bad < 3 do
+        val parts = (0 until (1 + rnd(12))).map(_ => toks(rnd(toks.size)))
+        val in = cat(parts*)
+        val n = in.length
+        val slow = play(in, (0 until n).map(i => (i, 1)))
+        val whole = play(in, Seq((0, n)))
+        runs += 2
+        if whole != slow then
+          bad += 1
+          fail(s"[fuzz] whole feed differs from byte-wise: input=${in.map(b => f"${b & 0xff}%02x").mkString(" ")}\n  slow=$slow\n  whole=$whole")
+        else
+          var chunks = Vector.empty[(Int, Int)]
+          var pos = 0
+          while pos < n do
+            val l = math.min(1 + rnd(9), n - pos)
+            chunks :+= ((pos, l))
+            pos += l
+          val rand = play(in, chunks)
+          runs += 1
+          if rand != slow then
+            bad += 1
+            fail(s"[fuzz] random chunks differ from byte-wise: input=${in.map(b => f"${b & 0xff}%02x").mkString(" ")} chunks=$chunks")
+        trial += 1
+    }
+
     // is_idle(vte の test_is_idle_*)
     def idleCheck(name: String, parts: Seq[(Array[Byte], Boolean)]): Unit =
       val parser = new VtParser(new Recorder)

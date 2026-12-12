@@ -24,6 +24,22 @@ final class FrameStats:
 
   def samples: Int = count
 
+  // M12: 時間の内訳(PTY 読み取り + パース / 描画(Damage + 頂点生成 + GL)/ swapBuffers)
+  private var feedNs = 0L
+  private var renderNs = 0L
+  private var swapNs = 0L
+  private var readBytes = 0L
+  private var reads = 0
+  private var renders = 0
+  def addFeed(ns: Long, bytes: Int): Unit =
+    feedNs += ns
+    readBytes += bytes
+    reads += 1
+  def addRender(ns: Long, drew: Boolean): Unit =
+    renderNs += ns
+    if drew then renders += 1
+  def addSwap(ns: Long): Unit = swapNs += ns
+
   /** 分位点(ms の階級の下端)。サンプルが無ければ -1。 */
   def percentile(p: Double): Int =
     if count == 0 then -1
@@ -47,4 +63,5 @@ final class FrameStats:
         if bins(i) > 0 then sb.append(f"  ${i}%3d${if i == MaxBin then "+" else " "}ms ${bins(i)}%7d ${"#" * math.max(1, (50L * bins(i) / count).toInt)}\n")
         i += 1
     else sb.append('\n')
+    sb.append(f"frame stats: time split feed(read+parse)=${feedNs / 1e6}%.0fms render=${renderNs / 1e6}%.0fms swap=${swapNs / 1e6}%.0fms; $reads read(s) / $readBytes bytes, $renders frame(s) drawn\n")
     sb.toString

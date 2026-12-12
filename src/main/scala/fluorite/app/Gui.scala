@@ -111,8 +111,12 @@ object Gui:
         while !done && (ready & 1) != 0 && rounds < 16 do
           val n = pty.read(buf)
           if n > 0 then
-            if frameStats != null then frameStats.onRead(System.nanoTime())
-            session.feed(buf, 0, n)
+            if frameStats != null then
+              val t0 = System.nanoTime()
+              frameStats.onRead(t0)
+              session.feed(buf, 0, n)
+              frameStats.addFeed(System.nanoTime() - t0, n)
+            else session.feed(buf, 0, n)
           else if n == 0 then done = true // シェルが終了した
           rounds += 1
           ready = if done then 0 else pty.poll(-1, 0)
@@ -162,9 +166,16 @@ object Gui:
         renderer.cursorOn = blink.visible
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
-        if renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH) then
+        val tr0 = if frameStats != null then System.nanoTime() else 0L
+        val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
+        if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
+        if presented then
+          val ts0 = if frameStats != null then System.nanoTime() else 0L
           GlfwC.swapBuffers(win)
-          if frameStats != null then frameStats.onPresent(System.nanoTime())
+          if frameStats != null then
+            val tn = System.nanoTime()
+            frameStats.addSwap(tn - ts0)
+            frameStats.onPresent(tn)
           lastW = w
           lastH = h
           frames += 1
