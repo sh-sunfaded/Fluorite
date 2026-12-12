@@ -439,9 +439,9 @@ object RenderSelfTest:
         checkCell(g, 0, 3, 'D'.toInt, 1, DefFg, DefBg)
       }
     }
-    test("render: DEC line drawing characters come out as box glyphs (or tofu)") {
+    test("render: box drawing characters come out as glyphs (or tofu); ESC ( 0 no longer maps to them (M16)") {
       withGfx(10, 2) { g =>
-        g.feed(s"$E(0q$E(B\r\n").draw()
+        g.feed("\u2500\r\n").draw()
         checkCell(g, 0, 0, 0x2500, 1, DefFg, DefBg)
       }
     }

@@ -47,21 +47,8 @@ object MouseReport:
         Some(s"\u001b[<$bits;$x;$y$last".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
       else
         val b = if ev.kind == MouseKind.Release then 3 | modBits(ev.mods) else bits
-        if g.utf8Mouse then
-          if x > 2015 || y > 2015 then None
-          else Some(("\u001b[M" + (32 + b).toChar + utf8Coord(x) + utf8Coord(y)).getBytes(java.nio.charset.StandardCharsets.UTF_8))
-        else if x > 223 || y > 223 then None
+        if x > 223 || y > 223 then None
         else Some(Array[Byte](0x1b, '['.toByte, 'M'.toByte, (32 + b).toByte, (32 + x).toByte, (32 + y).toByte))
-
-  private def utf8Coord(n: Int): String = new String(Character.toChars(32 + n))
-
-  /** 代替スクリーンのホイールを矢印キーへ変える(1007)。レポートモードが無効で、代替画面にいる時だけ。 */
-  def wheelAsArrows(g: Grid, up: Boolean, lines: Int): Option[Array[Byte]] =
-    if g.isAltScreen && g.alternateScroll && !active(g) && lines > 0 then
-      val ch = if up then 'A' else 'B'
-      val seq = (if g.appCursor then "\u001bO" else "\u001b[") + ch
-      Some((seq * lines).getBytes(java.nio.charset.StandardCharsets.US_ASCII))
-    else None
 
 /** 貼り付けテキストの整形(M6)。 */
 object Paste:

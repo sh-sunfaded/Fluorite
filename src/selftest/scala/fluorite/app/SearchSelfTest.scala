@@ -605,7 +605,7 @@ object SearchSelfTest:
       a.feed(lines(10) + s"$E[?1049h")
       a.input.scroll(1.0)
       eq("alt screen", a.grid.displayOffset, 0)
-      eq("nothing sent without 1007", a.out, "")
+      eq("nothing sent on the alternate screen", a.out, "")
     }
     test("viewport: Shift+PageUp / Shift+PageDown scroll a page, Ctrl+Shift+Home / End jump, Ctrl+Shift+Up / Down move a line") {
       val r = new Rig(10, 3)
