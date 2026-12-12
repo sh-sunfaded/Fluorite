@@ -13,10 +13,6 @@ import fluorite.core.{Clipboard, Config, CursorBlink, KeyBindings, KittyKeys, Mo
 object Gui:
   /** maxFrames > 0 なら、そのループ回数(約 16ms ごと)を回したら終了する(スモークテスト用)。 */
   def run(maxFrames: Int, opts: Cli.Options = Cli.Options(), cfg: Config = Config()): Int =
-    val t00 = System.nanoTime()
-    val trace = sys.env.get("FLUORITE_STARTUP_TRACE").contains("1")
-    def tr(label: String): Unit = if trace then System.err.println(f"startup: ${(System.nanoTime() - t00) / 1e6}%7.1f ms  $label")
-    tr("run start")
     if !GlfwC.init() then
       System.err.println(s"fluorite: GLFW init failed (no display?) ${GlfwC.lastError}")
       return 1
@@ -26,7 +22,6 @@ object Gui:
         GlfwC.terminate()
         return 1
       case Right(f) => f
-    tr("glfw init + font")
     val (winW, winH) = Apply.windowSize(cfg, font)
     val title = opts.title.getOrElse(cfg.window.title)
     val win = GlfwC.createWindow(winW, winH, title)
@@ -35,44 +30,16 @@ object Gui:
       font.close()
       GlfwC.terminate()
       return 1
-    tr("window created")
     // M14: swap interval(既定 1)。Wayland の eglSwapBuffers は interval 1 だと vsync(約 16ms)でブロックし、単スレッドの PTY 読み取りも止まる。
-    // 出力のバックログが大きい間(FramePacer の backlogBytes 以上)は実行時に 0 へ落とし、捌けたら baseInterval へ戻す。FLUORITE_SWAP_ADAPT=0 で適応しない
-    val baseInterval = sys.env.get("FLUORITE_SWAP_INTERVAL").flatMap(_.toIntOption).filter(_ >= 0).getOrElse(1)
-    val swapAdapt = !sys.env.get("FLUORITE_SWAP_ADAPT").contains("0")
+    // 出力のバックログが大きい間(FramePacer の backlogBytes 以上)は実行時に 0 へ落とし、捌けたら baseInterval へ戻す
+    val baseInterval = 1
     var curInterval = baseInterval
     GlfwC.swapInterval(baseInterval)
-    // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する。FLUORITE_SWAP_DAMAGE=0 で damage を使わない(全面 swap)
-    if sys.env.get("FLUORITE_DEBUG_EGL").contains("1") then System.err.println(s"egl display=${GlfwC.eglDisplay()} surface=${GlfwC.eglSurface(win)} glfw-error='${GlfwC.lastError}'")
+    // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する
     fluorite.c.EglSwapC.init(GlfwC.eglDisplay(), GlfwC.eglSurface(win))
-    val useDamage = !sys.env.get("FLUORITE_SWAP_DAMAGE").contains("0")
     var damageSwaps = 0
-    var intervalChanges = 0
-    // M14 T4: FLUORITE_SWAP_BENCH=1 — swap だけを 1000 回続けて 1 回あたりの時間を interval 0 / 1 × 全面 / damage 付きで出して終わる
-    if sys.env.get("FLUORITE_SWAP_BENCH").contains("1") then
-      val rects = Array(0, 0, 100, 18)
-      for iv <- Seq(0, 1); dmg <- Seq(false, true) do
-        if !dmg || fluorite.c.EglSwapC.damageSupported then
-          GlfwC.swapInterval(iv)
-          GlfwC.pollEvents()
-          val n = 1000
-          val t0 = System.nanoTime()
-          var i = 0
-          while i < n do
-            if fluorite.c.EglSwapC.available then (if dmg then fluorite.c.EglSwapC.swap(rects, 1) else fluorite.c.EglSwapC.swap(null, 0)): Unit
-            else GlfwC.swapBuffers(win)
-            if i % 100 == 0 then GlfwC.pollEvents()
-            i += 1
-          val ms = (System.nanoTime() - t0) / 1e6
-          println(f"swap bench: interval=$iv%d ${if dmg then "damage" else "full  "} $n%d swaps in $ms%.1f ms = ${ms / n}%.3f ms/swap (egl=${fluorite.c.EglSwapC.available})")
-      font.close()
-      GlfwC.destroyWindow(win)
-      GlfwC.terminate()
-      return 0
-    // M14 T2: FLUORITE_NO_PRESENT=1 — present(swap)をスキップする計測モード(feed + render だけの時間を見る)
-    val noPresent = sys.env.get("FLUORITE_NO_PRESENT").contains("1")
     // M14 T5: 1 回のループで読むラウンド数の下限と読み取りバッファの大きさ
-    val readRounds = sys.env.get("FLUORITE_READ_ROUNDS").flatMap(_.toIntOption).filter(_ > 0).getOrElse(16)
+    val readRounds = 16
     val readBuf = sys.env.get("FLUORITE_READ_BUF").flatMap(_.toIntOption).filter(_ >= 256).getOrElse(65536)
     var fullSwaps = 0
 
@@ -80,7 +47,6 @@ object Gui:
     val (cols, rows) = Apply.gridSize(cfg, font, fbW, fbH)
     val grid = Apply.newGrid(cfg, cols, rows)
     var renderer = Apply.newRenderer(cfg, font, fbW, fbH)
-    tr("renderer created")
     val pty = new Pty
     // -e があればそれ、無ければ設定の shell、どちらも無ければ $SHELL
     val command = if opts.command.nonEmpty then opts.command else cfg.shell.map(s => s.program +: s.args).getOrElse(Vector.empty)
@@ -94,7 +60,6 @@ object Gui:
         GlfwC.destroyWindow(win)
         GlfwC.terminate()
         return 1
-    tr("pty open")
     val (bindings, bindingWarnings) = KeyBindings.withConfig(cfg.keyboardBindings)
     bindingWarnings.foreach(w => System.err.println(s"fluorite: warning: $w"))
     def geometryFor(fw: Int): Geometry =
@@ -113,7 +78,6 @@ object Gui:
     )
     renderer.setSelection(session.input.selection)
     renderer.setOverlay(session.input.overlay)
-    if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then renderer.timing = true
     // ヒントで「開く」を選ぶと xdg-open を起動する
     val envp = sys.env.map { case (k, v) => s"$k=$v" }.toArray
     session.input.opener = url => fluorite.c.PtyC.runDetached(Array("xdg-open", url), envp): Unit
@@ -139,16 +103,14 @@ object Gui:
 
     val buf = new Array[Byte](readBuf)
     // M12: PTY が出力を流し続けている間は、前回の転送から minFrameMs 経つまで読み取りを続けてから描く(= 描画 + 転送の間隔を抑える)。
-    // 出力が止まれば(poll がデータ無し)待たずに描くので、静かな時の遅延は増えない。0 で無効(FLUORITE_MIN_FRAME_MS で変えられる)
+    // 出力が止まれば(poll がデータ無し)待たずに描くので、静かな時の遅延は増えない
     // M13: 間隔は固定でなく、直近フレームのコスト(描画 + swap)の EMA から決める: clamp(コスト × 2, 下限, 上限)。
-    // 下限 = FLUORITE_MIN_FRAME_MS(既定 8、0 で間引きなし)、上限 = FLUORITE_MAX_FRAME_MS(既定 32)。未処理の出力が多いとき(1 MiB 以上)は下限まで弱める
-    val minFrameMs = math.max(0, sys.env.get("FLUORITE_MIN_FRAME_MS").flatMap(_.toIntOption).getOrElse(8))
-    val maxFrameMs = math.max(minFrameMs, sys.env.get("FLUORITE_MAX_FRAME_MS").flatMap(_.toIntOption).getOrElse(32))
+    // 下限 8ms、上限 32ms。未処理の出力が多いとき(1 MiB 以上)は下限まで弱める
+    val minFrameMs = 8
+    val maxFrameMs = 32
     val pacer = new FramePacer(minFrameMs, maxFrameMs)
     var lastPresentMs = 0L
     var bytesSincePresent = 0L
-    // FLUORITE_FRAME_STATS=1: PTY 読み取り → swapBuffers の遅延のヒストグラムを終了時に stderr へ出す(M11)
-    val frameStats = if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then new FrameStats else null
     var frames = 0
     var iterations = 0
     var lastW = 0
@@ -164,16 +126,11 @@ object Gui:
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
         var ready = pty.poll(-1, 16)
         var rounds = 0
-        while !done && (ready & 1) != 0 && (rounds < readRounds || (minFrameMs > 0 && nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent))) do
+        while !done && (ready & 1) != 0 && (rounds < readRounds || nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent)) do
           val n = pty.read(buf)
           if n > 0 then
             bytesSincePresent += n
-            if frameStats != null then
-              val t0 = System.nanoTime()
-              frameStats.onRead(t0)
-              session.feed(buf, 0, n)
-              frameStats.addFeed(System.nanoTime() - t0, n)
-            else session.feed(buf, 0, n)
+            session.feed(buf, 0, n)
           else if n == 0 then done = true // シェルが終了した
           rounds += 1
           ready = if done then 0 else pty.poll(-1, 0)
@@ -223,22 +180,16 @@ object Gui:
         renderer.cursorOn = blink.visible
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
-        val tr0 = if frameStats != null then System.nanoTime() else 0L
         val tFrame0 = System.nanoTime()
         val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
-        if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
-          val ts0 = if frameStats != null then System.nanoTime() else 0L
-          if swapAdapt && baseInterval > 0 && !noPresent then
-            val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
-            if want != curInterval then
-              GlfwC.swapInterval(want)
-              curInterval = want
-              intervalChanges += 1
+          val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
+          if want != curInterval then
+            GlfwC.swapInterval(want)
+            curInterval = want
           val nd = renderer.takeDamage()
-          if noPresent then ()
-          else if fluorite.c.EglSwapC.available then
-            if useDamage && nd > 0 && w == renderer.width && h == renderer.height then
+          if fluorite.c.EglSwapC.available then
+            if nd > 0 && w == renderer.width && h == renderer.height then
               fluorite.c.EglSwapC.swap(renderer.damageRects, nd): Unit
               damageSwaps += 1
             else
@@ -247,11 +198,6 @@ object Gui:
           else
             GlfwC.swapBuffers(win)
             fullSwaps += 1
-          if frameStats != null then
-            val tn = System.nanoTime()
-            frameStats.addSwap(tn - ts0)
-            frameStats.onPresent(tn)
-          if frames == 0 then tr("first frame presented")
           pacer.observe((System.nanoTime() - tFrame0) / 1e6)
           bytesSincePresent = 0L
           lastW = w
@@ -324,26 +270,16 @@ object Gui:
           if iterations >= maxFrames then done = true
         if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
     finally
-      tr("loop exited")
       pty.terminate()
-      tr("pty terminated")
       pty.close()
       renderer.close()
       font.close()
-      tr("renderer+font closed")
       GlfwC.destroyWindow(win)
-      tr("window destroyed")
       GlfwC.terminate()
-      tr("glfw terminated")
-    if frameStats != null then
-      frameStats.eglInfo = s"pacer: min=${pacer.minMs}ms max=${pacer.maxMs}ms cost-ema=${f"${pacer.costEma}%.2f"}ms interval=${pacer.adaptiveMs}ms; egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported}(last ${fluorite.c.EglSwapC.lastBufferAge}) damage-swaps=$damageSwaps full-swaps=$fullSwaps swap-interval=$baseInterval(now $curInterval, changes $intervalChanges)"
-      frameStats.rendererSplit = f"damage=${renderer.damageNs / 1e6}%.0fms build=${renderer.buildNs / 1e6}%.0fms (cache hit/miss ${renderer.cacheHits}/${renderer.cacheMisses}) gl-flush=${renderer.glNs / 1e6}%.0fms blit=${renderer.blitNs / 1e6}%.0fms"
-      System.err.print(frameStats.report())
     if maxFrames > 0 then
       println(s"gui smoke: egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported} damage-swaps=$damageSwaps full-swaps=$fullSwaps")
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))
-      if sys.env.contains("FLUORITE_SMOKE_DUMP") then session.grid.screenText.foreach(l => println(s"| $l"))
     0
 
 /** GLFW 経由のシステムクリップボード(X11 / Wayland)。 */

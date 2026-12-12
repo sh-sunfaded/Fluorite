@@ -151,12 +151,6 @@ final class Renderer(
   var flushes = 0
   /** scissor + clear で描き直した矩形の数(隣り合う dirty 行は 1 つ。テスト・計測用)。 */
   var damageRectCount = 0
-  /** 計測用(FLUORITE_FRAME_STATS): true の間、dirty 検出 / 行の組み立て / GL への描画のそれぞれにかかった ns を足していく。 */
-  var timing = false
-  var damageNs = 0L
-  var buildNs = 0L
-  var glNs = 0L
-  var blitNs = 0L
 
   Gl.bindVertexArray(vao)
   Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
@@ -211,9 +205,7 @@ final class Renderer(
     if damage == null || damage.cols != grid.cols || damage.rows != grid.rows then
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
-    val t0 = if timing then System.nanoTime() else 0L
     damage.update(grid, cursorOn): Unit
-    if timing then damageNs += System.nanoTime() - t0
     if damage.paletteSig != cachePalette then
       cachePalette = damage.paletteSig
       clearCache()
@@ -265,7 +257,6 @@ final class Renderer(
       atlas.nextFrame()
       Gl.disable(Gl.GL_SCISSOR_TEST)
       if full then Gl.clear(Gl.GL_COLOR_BUFFER_BIT)
-      val t1 = if timing then System.nanoTime() else 0L
       var y = 0
       var drawn = 0
       val cacheOn = lineCache && !overlay.active
@@ -288,11 +279,7 @@ final class Renderer(
             yy += 1
           y = y1
         y += 1
-      val t2 = if timing then System.nanoTime() else 0L
       flush()
-      if timing then
-        buildNs += t2 - t1
-        glNs += System.nanoTime() - t2
       needFull = false
       atlas.endFrame()
       framesDrawn += 1
@@ -534,9 +521,7 @@ final class Renderer(
       if dirty > 0 || pendingPresent || force then
         if force then dmgFull = true
         pendingPresent = false
-        val tp = if timing then System.nanoTime() else 0L
         presenter(winW, winH)
-        if timing then blitNs += System.nanoTime() - tp
         true
       else false
 
