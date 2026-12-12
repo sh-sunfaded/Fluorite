@@ -15,6 +15,9 @@ object Apply:
   def nextFontSize(current: Double, delta: Int, base: Double): Double =
     if delta == 0 then base else math.min(math.max(current + delta, 1.0), 128.0)
 
+  /** 子プロセスの作業ディレクトリ: --working-directory が最優先、無ければ設定の general.working_directory(どちらも無ければ None = 継承)。 */
+  def workingDirectory(opts: Cli.Options, cfg: Config): Option[String] = opts.workingDirectory.orElse(cfg.workingDirectory)
+
   /** 設定のフォント(normal)を開く。フォールバックは fontconfig の近い順。 */
   def openFont(cfg: Config): Either[String, Font] =
     val px = pixelSize(cfg.font.size)
