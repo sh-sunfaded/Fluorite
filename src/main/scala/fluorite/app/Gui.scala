@@ -91,6 +91,8 @@ object Gui:
     GlfwC.onFramebufferSize = (w, h) => pendingFb = Some((w, h))
 
     val buf = new Array[Byte](65536)
+    // FLUORITE_FRAME_STATS=1: PTY 読み取り → swapBuffers の遅延のヒストグラムを終了時に stderr へ出す(M11)
+    val frameStats = if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then new FrameStats else null
     var frames = 0
     var iterations = 0
     var lastW = 0
@@ -108,7 +110,9 @@ object Gui:
         var rounds = 0
         while !done && (ready & 1) != 0 && rounds < 16 do
           val n = pty.read(buf)
-          if n > 0 then session.feed(buf, 0, n)
+          if n > 0 then
+            if frameStats != null then frameStats.onRead(System.nanoTime())
+            session.feed(buf, 0, n)
           else if n == 0 then done = true // シェルが終了した
           rounds += 1
           ready = if done then 0 else pty.poll(-1, 0)
@@ -160,6 +164,7 @@ object Gui:
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         if renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH) then
           GlfwC.swapBuffers(win)
+          if frameStats != null then frameStats.onPresent(System.nanoTime())
           lastW = w
           lastH = h
           frames += 1
@@ -235,6 +240,7 @@ object Gui:
       font.close()
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
+    if frameStats != null then System.err.print(frameStats.report())
     if maxFrames > 0 then
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))

@@ -316,6 +316,39 @@ if (PERF) {
     const colorTxt = `${E}[31mred${E}[0m ${E}[1;32mgreen${E}[0m ${E}[38;2;1;2;3mrgb${E}[0m 日本語 plain text of some length\n`;
     const bigColor = join(work, "big-color.txt");
     writeFileSync(bigColor, colorTxt.repeat(Math.floor((16 << 20) / Buffer.byteLength(colorTxt))));
+    // vtebench 型の固定ペイロード(16 MiB)。80x24 の端末を想定
+    const SIZE = 16 << 20;
+    // (a) scrolling_fullscreen: A〜Z を各行フル幅(80 桁)に詰めて LF を繰り返す
+    const azLine = Array.from({ length: 80 }, (_, i) => String.fromCharCode(65 + (i % 26))).join("") + "\n";
+    const fsFile = join(work, "fullscreen-scroll.txt");
+    writeFileSync(fsFile, azLine.repeat(Math.floor(SIZE / azLine.length)));
+    // (b) medium_cells 相当: vim セッション風に、画面全体(24 行 x 80 桁)を SGR(256 色の前景・背景、太字、下線)付きの短い run で毎フレーム描き直す
+    let seed = 12345;
+    const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const words = ["fn", "let", "const", "return", "import", "if", "else", "    ", "{", "}", "=>", "String", "0x1f", "// todo", "x", "y"];
+    const frames = [];
+    let total = 0;
+    while (total < SIZE) {
+      let f = `${E}[H`;
+      for (let row = 0; row < 24; row++) {
+        let col = 0;
+        while (col < 80) {
+          let w = words[rnd(words.length)];
+          if (col + w.length > 80) w = w.slice(0, 80 - col);
+          const bold = rnd(4) === 0 ? "1;" : "";
+          f += `${E}[${bold}38;5;${rnd(256)};48;5;${rnd(256)}m${w}`;
+          col += w.length;
+        }
+        f += `${E}[0m` + (row < 23 ? "\r\n" : "");
+      }
+      frames.push(f);
+      total += Buffer.byteLength(f);
+    }
+    const vimFile = join(work, "vim-like-sgr.txt");
+    writeFileSync(vimFile, frames.join(""));
+    // (c) (b) の各フレームを 2026 同期出力(BSU/ESU)で包んだ版
+    const syncFile = join(work, "vim-like-sgr-sync.txt");
+    writeFileSync(syncFile, frames.map((f) => `${E}[?2026h${f}${E}[?2026l`).join(""));
     const timeRun = async (kind, file) => {
       const bin = kind === "alacritty" ? "alacritty" : BIN;
       const t0 = process.hrtime.bigint();
@@ -327,12 +360,24 @@ if (PERF) {
     log();
     log("| workload | alacritty 0.17.0 | fluorite | ratio (fluorite / alacritty) |");
     log("|---|---|---|---|");
-    for (const [label, file] of [["plain scrolling text", big], ["colored + wide text", bigColor]]) {
+    for (const [label, file] of [["plain scrolling text", big], ["colored + wide text", bigColor], ["fullscreen scroll (A-Z x 80, vtebench scrolling_fullscreen)", fsFile], ["vim-like SGR frames (medium_cells)", vimFile], ["vim-like SGR frames in BSU/ESU (2026)", syncFile]]) {
       const med = async (kind) => { const xs = []; for (let i = 0; i < 3; i++) xs.push(await timeRun(kind, file)); xs.sort((a, b) => a.ms - b.ms); return xs[1]; };
       const a = await med("alacritty"), f = await med("fluorite");
       log(`| ${label} | ${(a.ms / 1000).toFixed(2)} s (exit ${a.code}) | ${(f.ms / 1000).toFixed(2)} s (exit ${f.code}) | ${(f.ms / a.ms).toFixed(2)} |`);
     }
     log();
+    // frame pacing: --smoke を FLUORITE_FRAME_STATS=1 で走らせ、「PTY 読み取り → swapBuffers」の遅延のヒストグラムを取る
+    log("Frame pacing (`FLUORITE_FRAME_STATS=1 fluorite --smoke` with the vim-like SGR stream looping in the PTY; software GL, so absolute numbers are pessimistic):");
+    log();
+    for (const [label, file] of [["vim-like SGR frames", vimFile], ["same, in BSU/ESU", syncFile]]) {
+      const r = spawnSync(BIN, ["--config-file", cfgFile, "--smoke", "-e", "sh", "-c", `while :; do cat '${file}'; done`], { env: { ...env, FLUORITE_FRAME_STATS: "1" }, encoding: "utf8", timeout: 120000 });
+      log(`${label}:`);
+      log();
+      log("```");
+      log(((r.stderr ?? "").split("\n").filter((l) => l.startsWith("frame stats") || l.startsWith("  ")).join("\n") || `(no frame stats; exit ${r.status})`).trim());
+      log("```");
+      log();
+    }
   } else {
     log("End-to-end comparison: SKIP (no Xvfb).");
     log();
