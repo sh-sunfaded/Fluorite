@@ -47,11 +47,11 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
   Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_WRAP_S, Gl.GL_CLAMP_TO_EDGE)
   Gl.texParameteri(Gl.GL_TEXTURE_2D, Gl.GL_TEXTURE_WRAP_T, Gl.GL_CLAMP_TO_EDGE)
 
-  private def key(cp: Int, span: Int): Int = cp | ((span - 1) << 28)
+  private def key(cp: Int, span: Int, style: Int): Int = cp | ((span - 1) << 28) | (style << 29)
 
   /** グリフを探す(無ければラスタライズしてアップロード)。 */
-  def lookup(cp: Int, span: Int): Entry =
-    val k = key(cp, span)
+  def lookup(cp: Int, span: Int, style: Int = 0): Entry =
+    val k = key(cp, span, style)
     val found = lru.get(k)
     if found != null then
       hits += 1
@@ -60,7 +60,7 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
     else
       misses += 1
       val slot = allocSlot()
-      val e = upload(slot, cp, span)
+      val e = upload(slot, cp, span, style)
       e.batch = batchId
       lru.put(k, e)
       e
@@ -83,8 +83,8 @@ final class GlyphAtlas(font: Font, textureSize: Int = 1024, maxSlots: Int = Int.
       evictions += 1
       slot
 
-  private def upload(slot: Int, cp: Int, span: Int): Entry =
-    val bmp = font.rasterize(cp, span)
+  private def upload(slot: Int, cp: Int, span: Int, style: Int): Entry =
+    val bmp = font.rasterize(cp, span, style)
     val w = span * cw
     val padded = new Array[Byte](slotW * slotH)
     var y = 0

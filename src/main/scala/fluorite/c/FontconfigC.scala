@@ -31,7 +31,16 @@ object FontconfigC:
   private def makePattern(family: String, style: Option[String] = None)(using z: Zone): Ptr[Byte] =
     val pat = FcPatternCreate()
     FcPatternAddString(pat, c"family", toCString(family)): Unit
-    style.foreach(s => FcPatternAddString(pat, c"style", toCString(s)): Unit)
+    style.foreach { s =>
+      // "Bold" / "Italic" / "Bold Italic" は style 文字列ではなく weight / slant で探す(DejaVu のように Oblique と名乗る
+      // フォントでも斜体が見つかる)。それ以外の style は文字列のまま渡す
+      val words = s.toLowerCase.split("[ _-]+").filter(_.nonEmpty).toSet
+      val known = Set("bold", "italic", "oblique", "regular", "normal", "book")
+      if words.nonEmpty && words.subsetOf(known) then
+        if words.contains("bold") then FcPatternAddInteger(pat, c"weight", 200): Unit // FC_WEIGHT_BOLD
+        if words.contains("italic") || words.contains("oblique") then FcPatternAddInteger(pat, c"slant", 100): Unit // FC_SLANT_ITALIC
+      else FcPatternAddString(pat, c"style", toCString(s)): Unit
+    }
     FcPatternAddInteger(pat, c"spacing", FC_MONO): Unit
     FcConfigSubstitute(null, pat, FcMatchPattern): Unit
     FcDefaultSubstitute(pat)

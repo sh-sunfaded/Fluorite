@@ -11,6 +11,10 @@ object Apply:
   /** 設定の size(pt)をピクセルにする(96 dpi 前提)。 */
   def pixelSize(pt: Double, dpi: Double = 96.0): Int = math.max(1, math.round(pt * dpi / 72.0).toInt)
 
+  /** 実行時のフォントサイズ変更(M9)。delta = +1 / -1 は 1pt 刻み(alacritty の既定の font.size_step)、0 は設定の元のサイズ。 */
+  def nextFontSize(current: Double, delta: Int, base: Double): Double =
+    if delta == 0 then base else math.min(math.max(current + delta, 1.0), 128.0)
+
   /** 4 種のフォントを fontconfig で解決した結果(ファイルのパス)。M5 で実際に描くのは normal のみ。 */
   final case class ResolvedFonts(normal: Option[String], bold: Option[String], italic: Option[String], boldItalic: Option[String])
 
@@ -25,7 +29,13 @@ object Apply:
       case None => Left(s"font '${cfg.font.normal.family}' not found by fontconfig")
       case Some(p) =>
         val chain = Font.fallbackChain(cfg.font.normal.family, 4).filter(_ != p)
-        Font.open(p, px, chain)
+        // 太字・斜体・太字斜体は、fontconfig が通常と別のファイルを返した時だけ専用 face にする
+        val styles = Seq(
+          1 -> Font.resolve(cfg.font.bold.family, cfg.font.bold.style),
+          2 -> Font.resolve(cfg.font.italic.family, cfg.font.italic.style),
+          3 -> Font.resolve(cfg.font.boldItalic.family, cfg.font.boldItalic.style),
+        ).collect { case (k, Some(path)) if path != p => k -> path }.toMap
+        Font.open(p, px, chain, styles)
 
   /** 256 色のパレット: 0-7 = normal、8-15 = bright、16-255 = 標準のキューブ/グレー + indexed_colors。 */
   def palette(cfg: Config): Array[Int] =

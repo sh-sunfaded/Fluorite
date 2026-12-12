@@ -6,7 +6,7 @@ import fluorite.c.{FontconfigC, FreeTypeC}
  * 等幅フォント(FreeType)。先頭の face がセル寸法を決め、グリフが無ければ後続の face(フォールバックチェーン)を順に探す。
  * どの face にも無い文字は「豆腐」(枠線)をセル幅(全角なら 2 セル分)いっぱいに描く。
  */
-final class Font private (val path: String, val pixelSize: Int, faces: Vector[Long]):
+final class Font private (val path: String, val pixelSize: Int, faces: Vector[Long], variants: Map[Int, Long] = Map.empty):
   private val primary = faces.head
   private val metrics = FreeTypeC.sizeMetrics(primary)
 
@@ -34,8 +34,18 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
   /** 打ち消し線の上端(セル上端からの px)。 */
   val strikeTop: Int = math.max(0, ascent * 6 / 10 - lineThickness / 2)
 
-  /** faces のうち文字を持つ最初のもの: (face, glyphIndex)。無ければ (0, 0)。 */
-  private def lookup(cp: Int): (Long, Int) =
+  /** 太字(1)・斜体(2)・太字斜体(3)の専用 face を持っているか(M9)。 */
+  def hasVariant(style: Int): Boolean = variants.contains(style)
+
+  /** faces のうち文字を持つ最初のもの: (face, glyphIndex)。style の専用 face に文字があればそれを優先する。 */
+  private def lookup(cp: Int, style: Int = 0): (Long, Int) =
+    variants.get(style) match
+      case Some(f) =>
+        val g = FreeTypeC.charIndex(f, cp)
+        if g != 0 then (f, g) else lookupChain(cp)
+      case None => lookupChain(cp)
+
+  private def lookupChain(cp: Int): (Long, Int) =
     var i = 0
     var res = (0L, 0)
     while i < faces.length && res._2 == 0 do
@@ -56,11 +66,11 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
    * セルに合わせた濃度ビットマップ(幅 span*cellWidth、高さ cellHeight、各 0..255)を作る。
    * 行は上から下。グリフはセルでクリップする。span = 2 は全角文字。
    */
-  def rasterize(cp: Int, span: Int): Array[Byte] =
+  def rasterize(cp: Int, span: Int, style: Int = 0): Array[Byte] =
     val w = span * cellWidth
     val out = new Array[Byte](w * cellHeight)
     if !isBlank(cp) then
-      val (face, idx) = lookup(cp)
+      val (face, idx) = lookup(cp, style)
       val info = if idx == 0 then null else FreeTypeC.loadGlyph(face, idx)
       if info == null then tofu(out, w)
       else
@@ -99,7 +109,9 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
         x += 1
       y += 1
 
-  def close(): Unit = faces.foreach(FreeTypeC.doneFace)
+  def close(): Unit =
+    faces.foreach(FreeTypeC.doneFace)
+    variants.values.foreach(FreeTypeC.doneFace)
 
 object Font:
   /** fontconfig で family(既定 monospace)に合うフォントファイルを解決する。 */
@@ -112,7 +124,7 @@ object Font:
   def fallbackChain(family: String = "monospace", max: Int = 4): Vector[String] = FontconfigC.sortedFiles(family, max)
 
   /** パス指定で開く。fallbacks はフォールバックチェーン(先頭 face に無い文字用)。 */
-  def open(path: String, pixelSize: Int, fallbacks: Seq[String] = Nil): Either[String, Font] =
+  def open(path: String, pixelSize: Int, fallbacks: Seq[String] = Nil, styles: Map[Int, String] = Map.empty): Either[String, Font] =
     require(pixelSize > 0)
     val primary = FreeTypeC.newFace(path, 0)
     if primary == 0L then Left(s"cannot open font: $path")
@@ -127,7 +139,15 @@ object Font:
           if f != 0L then FreeTypeC.doneFace(f)
           None
       }
-      Right(new Font(path, pixelSize, primary +: rest.toVector))
+      // 太字・斜体の専用 face(通常と同じファイルなら使わない)
+      val vs = styles.filter(_._2 != path).flatMap { case (st, p) =>
+        val f = FreeTypeC.newFace(p, 0)
+        if f != 0L && FreeTypeC.setPixelSize(f, pixelSize) then Some(st -> f)
+        else
+          if f != 0L then FreeTypeC.doneFace(f)
+          None
+      }
+      Right(new Font(path, pixelSize, primary +: rest.toVector, vs))
 
   /** 既定のフォントを開く: 環境変数 FLUORITE_TEST_FONT があればそれ、無ければ fontconfig の monospace。 */
   def openDefault(pixelSize: Int): Either[String, Font] =

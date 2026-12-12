@@ -6,6 +6,13 @@ object Cli:
       selftest: Boolean = false,
       relay: Boolean = false,
       smoke: Boolean = false,
+      /** stdin(または FILE)のバイト列を Grid に流して、画面をテキストでダンプする(M9)。 */
+      dump: Boolean = false,
+      dumpFile: Option[String] = None,
+      dumpCols: Int = 80,
+      dumpRows: Int = 24,
+      /** 処理量を測る(M9)。 */
+      bench: Boolean = false,
       help: Boolean = false,
       version: Boolean = false,
       /** -e / --command。空ならシェルを起動する。 */
@@ -15,7 +22,7 @@ object Cli:
       workingDirectory: Option[String] = None,
   )
 
-  val Version = "fluorite 0.1.0-SNAPSHOT"
+  val Version = "fluorite 0.1.0"
 
   val Usage: String =
     """Usage: fluorite [OPTIONS] [-e <COMMAND>...]
@@ -27,7 +34,10 @@ object Cli:
       |  -e, --command <COMMAND>...        Command and args to execute (must be the last argument)
       |      --selftest                    Run the built-in self tests
       |      --relay                       Relay a shell through stdin/stdout (no window)
-      |      --smoke                       Open the window for 30 loop iterations and exit
+      |      --smoke                       Open the window for a few loop iterations and exit
+      |      --dump [FILE]                 Feed FILE (or stdin) to the terminal model and print the screen as text
+      |      --size <COLSxROWS>            Terminal size for --dump (default 80x24)
+      |      --bench                       Measure parser + grid throughput
       |  -h, --help                        Print help
       |  -V, --version                     Print version
       |""".stripMargin
@@ -57,6 +67,14 @@ object Cli:
         case "--selftest" => o = o.copy(selftest = true)
         case "--relay" => o = o.copy(relay = true)
         case "--smoke" => o = o.copy(smoke = true)
+        case "--dump" => o = o.copy(dump = true)
+        case "--bench" => o = o.copy(bench = true)
+        case "--size" =>
+          valueOf(name, inline).foreach { v =>
+            v.split('x') match
+              case Array(c, r) if c.toIntOption.exists(_ > 0) && r.toIntOption.exists(_ > 0) => o = o.copy(dumpCols = c.toInt, dumpRows = r.toInt)
+              case _ => error = Some(s"invalid size '$v' (expected COLSxROWS)")
+          }
         case "-h" | "--help" => o = o.copy(help = true)
         case "-V" | "--version" => o = o.copy(version = true)
         case "--config-file" => valueOf(name, inline).foreach(v => o = o.copy(configFile = Some(v)))
@@ -68,6 +86,7 @@ object Cli:
           if rest.isEmpty then error = Some(s"option '$name' requires a command")
           else o = o.copy(command = rest)
           i = args.length
+        case other if o.dump && o.dumpFile.isEmpty && !other.startsWith("-") => o = o.copy(dumpFile = Some(other))
         case other if other.startsWith("-") => error = Some(s"unknown option '$other'")
         case other => error = Some(s"unexpected argument '$other'")
       i += 1

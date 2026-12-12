@@ -23,6 +23,7 @@ private[c] object GlfwX:
   def glfwSetCursorPosCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CDouble, CDouble, Unit]): CVoidPtr = extern
   def glfwSetScrollCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CDouble, CDouble, Unit]): CVoidPtr = extern
   def glfwSetFramebufferSizeCallback(win: Ptr[Byte], cb: CFuncPtr3[Ptr[Byte], CInt, CInt, Unit]): CVoidPtr = extern
+  def glfwSetWindowFocusCallback(win: Ptr[Byte], cb: CFuncPtr2[Ptr[Byte], CInt, Unit]): CVoidPtr = extern
   def glfwGetCursorPos(win: Ptr[Byte], x: Ptr[CDouble], y: Ptr[CDouble]): Unit = extern
   def glfwSetWindowSize(win: Ptr[Byte], w: CInt, h: CInt): Unit = extern
   def glfwGetWindowSize(win: Ptr[Byte], w: Ptr[CInt], h: Ptr[CInt]): Unit = extern
@@ -71,6 +72,9 @@ object GlfwC:
   /** フレームバッファのピクセルサイズが変わった */
   var onFramebufferSize: (Int, Int) => Unit = (_, _) => ()
 
+  /** ウィンドウのフォーカス(true = 得た)。 */
+  var onFocus: Boolean => Unit = _ => ()
+
   /** 直近のエラーメッセージ(GLFW のエラーコールバックで更新) */
   var lastError: String = ""
 
@@ -80,6 +84,7 @@ object GlfwC:
   private def cursorCb(w: Ptr[Byte], x: CDouble, y: CDouble): Unit = onCursorPos(x, y)
   private def scrollCb(w: Ptr[Byte], x: CDouble, y: CDouble): Unit = onScroll(x, y)
   private def fbSizeCb(w: Ptr[Byte], width: CInt, height: CInt): Unit = onFramebufferSize(width, height)
+  private def focusCb(w: Ptr[Byte], focused: CInt): Unit = onFocus(focused != 0)
   private def errCb(code: CInt, msg: CString): Unit = lastError = s"GLFW error 0x${code.toHexString}: ${fromCString(msg)}"
 
   private def ptr(h: Long): Ptr[Byte] = scala.scalanative.runtime.fromRawPtr[Byte](scala.scalanative.runtime.Intrinsics.castLongToRawPtr(h))
@@ -106,6 +111,7 @@ object GlfwC:
       glfwSetCursorPosCallback(win, CFuncPtr3.fromScalaFunction(cursorCb)): Unit
       glfwSetScrollCallback(win, CFuncPtr3.fromScalaFunction(scrollCb)): Unit
       glfwSetFramebufferSizeCallback(win, CFuncPtr3.fromScalaFunction(fbSizeCb)): Unit
+      glfwSetWindowFocusCallback(win, CFuncPtr2.fromScalaFunction(focusCb)): Unit
       win.toLong
 
   def destroyWindow(h: Long): Unit = glfwDestroyWindow(ptr(h))
