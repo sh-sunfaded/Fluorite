@@ -61,6 +61,7 @@ final class InputHandler(
   /** 端末の内容の上へ重ねて描くもの(検索のマッチ・ヒントのラベル・vi カーソル・最下行の入力欄)。 */
   val overlay: Overlay = new Overlay:
     def version: Long = search.version + vi.version + hints.version + extraVersion
+    override def active: Boolean = search.active || hints.active || vi.active
     def bottomLine: Option[String] =
       if search.active then Some(search.prompt)
       else if hints.active then Some(hints.prompt(grid.cols))

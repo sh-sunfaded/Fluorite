@@ -67,6 +67,7 @@ object Gui:
     )
     renderer.setSelection(session.input.selection)
     renderer.setOverlay(session.input.overlay)
+    if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then renderer.timing = true
     // ヒントで「開く」を選ぶと xdg-open を起動する
     val envp = sys.env.map { case (k, v) => s"$k=$v" }.toArray
     session.input.opener = url => fluorite.c.PtyC.runDetached(Array("xdg-open", url), envp): Unit
@@ -91,6 +92,10 @@ object Gui:
     GlfwC.onFramebufferSize = (w, h) => pendingFb = Some((w, h))
 
     val buf = new Array[Byte](65536)
+    // M12: PTY が出力を流し続けている間は、描画 + 転送を minFrameMs 以上の間隔に抑える(読み取りとパースは止めない)。
+    // 出力が止まれば(poll がデータ無し)待たずに描くので、静かな時の遅延は増えない。0 で無効(FLUORITE_MIN_FRAME_MS で変えられる)
+    val minFrameMs = sys.env.get("FLUORITE_MIN_FRAME_MS").flatMap(_.toIntOption).getOrElse(8).toLong
+    var lastPresentMs = 0L
     // FLUORITE_FRAME_STATS=1: PTY 読み取り → swapBuffers の遅延のヒストグラムを終了時に stderr へ出す(M11)
     val frameStats = if sys.env.get("FLUORITE_FRAME_STATS").contains("1") then new FrameStats else null
     var frames = 0
@@ -167,7 +172,8 @@ object Gui:
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         val tr0 = if frameStats != null then System.nanoTime() else 0L
-        val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
+        val busy = (ready & 1) != 0 && minFrameMs > 0 && tNow - lastPresentMs < minFrameMs && w == lastW && h == lastH
+        val presented = !busy && renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
         if frameStats != null then frameStats.addRender(System.nanoTime() - tr0, presented)
         if presented then
           val ts0 = if frameStats != null then System.nanoTime() else 0L
@@ -178,6 +184,7 @@ object Gui:
             frameStats.onPresent(tn)
           lastW = w
           lastH = h
+          lastPresentMs = tNow
           frames += 1
         iterations += 1
         if maxFrames > 0 then
@@ -251,7 +258,9 @@ object Gui:
       font.close()
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
-    if frameStats != null then System.err.print(frameStats.report())
+    if frameStats != null then
+      frameStats.rendererSplit = f"damage=${renderer.damageNs / 1e6}%.0fms build=${renderer.buildNs / 1e6}%.0fms (cache hit/miss ${renderer.cacheHits}/${renderer.cacheMisses}) gl-flush=${renderer.glNs / 1e6}%.0fms blit=${renderer.blitNs / 1e6}%.0fms"
+      System.err.print(frameStats.report())
     if maxFrames > 0 then
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))

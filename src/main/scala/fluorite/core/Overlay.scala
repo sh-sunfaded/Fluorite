@@ -7,6 +7,9 @@ package fluorite.core
 trait Overlay:
   def version: Long
 
+  /** 何かを重ねているか(M12: false の間、レンダラは行ごとの描画キャッシュを使える)。既定は安全側の true。 */
+  def active: Boolean = true
+
   /** 最下行へ重ねる 1 行(検索の入力欄・vi のステータス・ヒントの一覧)。無ければ None。 */
   def bottomLine: Option[String]
 
@@ -23,6 +26,7 @@ object Overlay:
   /** 何も重ねない。 */
   val none: Overlay = new Overlay:
     def version: Long = 0L
+    override def active: Boolean = false
     def bottomLine: Option[String] = None
     def matchKind(x: Int, y: Int): Int = 0
     def label(x: Int, y: Int): Int = 0

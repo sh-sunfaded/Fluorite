@@ -211,6 +211,32 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     dirtyR(r) = true
     occ(r) = cols
 
+  /**
+   * 行 y の見た目を決める内容(使用範囲のセルの cp / fg / bg / flags と、下線色・幅 0 の文字)だけから求めるハッシュ(M12: 行キャッシュのキー。
+   * termwiz の Line::compute_shape_hash と同じ考え方)。occ 以降は空白 + tailBg なので、occ と tailBg だけ足す。
+   * 折り返しフラグ・OSC 8 のリンクは見た目に出ないので含めない。
+   */
+  def rowHash(y: Int): Long =
+    val r = lineIdx(y)
+    val b = r * cols
+    val end = occ(r)
+    var h = 0x9e3779b97f4a7c15L ^ (end.toLong * 0x100000001b3L) ^ (tailBg(r).toLong << 17)
+    var x = 0
+    while x < end do
+      val i = b + x
+      var f = fl(i)
+      h = (h ^ (cp(i).toLong | (f.toLong << 32))) * 0xff51afd7ed558ccdL
+      h ^= h >>> 32
+      h = (h ^ (fg(i).toLong | (bg(i).toLong << 32))) * 0xc4ceb9fe1a85ec53L
+      h ^= h >>> 29
+      if (f & CellFlags.Extra) != 0 then
+        val e = extras.get(i)
+        if e != null then
+          h = (h ^ (e.ul.toLong | ((if e.zw == null then 0 else e.zw.hashCode).toLong << 32))) * 0xff51afd7ed558ccdL
+          h ^= h >>> 32
+      x += 1
+    h
+
   /** 行 y の、空白でないかもしれない範囲の終わり(occ 以降の背景が既定色でなければ行末まで)。 */
   def usedEnd(y: Int): Int =
     val r = lineIdx(y)
