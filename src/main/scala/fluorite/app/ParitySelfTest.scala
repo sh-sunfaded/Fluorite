@@ -27,6 +27,30 @@ object ParitySelfTest:
 
   private val C = Mods.Control
 
+  test("pacer: interval follows the frame cost, clamped to [min, max]") {
+    val p = new FramePacer(8, 32)
+    eq("before any frame", p.adaptiveMs, 8)
+    for _ <- 0 until 20 do p.observe(1.0)
+    eq("cheap frames stay at the floor", p.adaptiveMs, 8)
+    for _ <- 0 until 40 do p.observe(9.0)
+    yes(s"costly frames raise it (${p.adaptiveMs})", p.adaptiveMs >= 16 && p.adaptiveMs <= 19)
+    for _ <- 0 until 40 do p.observe(100.0)
+    eq("clamped at the ceiling", p.adaptiveMs, 32)
+    for _ <- 0 until 80 do p.observe(1.0)
+    eq("comes back down", p.adaptiveMs, 8)
+  }
+  test("pacer: a large output backlog weakens the interval; min 0 disables pacing") {
+    val p = new FramePacer(8, 32)
+    for _ <- 0 until 40 do p.observe(10.0)
+    yes("adaptive", p.intervalMs(1000) > 8)
+    eq("backlog weakens to the floor", p.intervalMs(2L << 20), 8)
+    eq("recovers when the backlog clears", p.intervalMs(1000), p.adaptiveMs)
+    val off = new FramePacer(0, 32)
+    off.observe(50.0)
+    eq("disabled", off.intervalMs(0), 0)
+    eq("disabled with backlog", off.intervalMs(5L << 20), 0)
+  }
+
   private def show(s: String): String = s.replace(E, "\\e")
 
   private def dump(text: String, cols: Int = 20, rows: Int = 5): String = Dump.of(text.getBytes(UTF_8), cols, rows)
