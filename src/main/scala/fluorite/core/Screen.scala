@@ -94,23 +94,33 @@ final class Cursor:
 final class CellExtra(val ul: Int, val link: Int, val zw: String)
 
 /**
- * 1 画面分のセル格納(リングバッファ)。画面 rows 行 + スクロールバック maxHistory 行を 1 本のリングで持つ。
+ * 1 画面分のセル格納(リングバッファ)。画面 rows 行 + スクロールバック(最大 maxHistory 行)を 1 本のリングで持つ。
  * 行の物理位置は `lineIdx(y)`。y = 0 が画面の先頭行、y < 0 がスクロールバック(-1 が一番新しい履歴)。
  * 全ゼロのセルが「空白(デフォルト色・属性なし)」。
+ *
+ * M11(alacritty の Row::occ / Storage に倣う):
+ *  - リングの容量 cap は可変。初めは可視行だけで、履歴が要るたびに GrowStep 行ずつ maxHistory まで伸ばす。
+ *  - 物理行ごとに occ(先頭から何セル目までが「空白でないかもしれない」か)と tailBg(occ 以降のセルの背景)を持つ。
+ *    不変条件: 物理行 r の [occ(r), cols) のセルは cp = fg = fl = 0 かつ bg = tailBg(r)。
+ *    セルを書く側は touch で occ を伸ばす約束。行の消去は [0, occ) だけ掃除すればよい。
  */
 final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   require(cols > 0 && rows > 0 && maxHistory >= 0)
-  private val cap = rows + maxHistory
-  val cp = new Array[Int](cap * cols)
-  val fg = new Array[Int](cap * cols)
-  val bg = new Array[Int](cap * cols)
-  val fl = new Array[Int](cap * cols)
+  private val maxCap = rows + maxHistory
+  private var cap = rows
+  var cp = new Array[Int](cap * cols)
+  var fg = new Array[Int](cap * cols)
+  var bg = new Array[Int](cap * cols)
+  var fl = new Array[Int](cap * cols)
+  /** 物理行ごとの占有セル数と、occ 以降のセルの背景色。 */
+  private var occ = new Array[Int](cap)
+  private var tailBg = new Array[Int](cap)
   /**
    * 副表: セルの位置 → CellExtra。fl に Extra ビットがあるセルだけが意味を持つ(ビットの無いセルの古い項目は無視する。
    * 消去のたびに表を掃除しないための約束)。下線色(ul)、OSC 8 のリンク id(link)、
    * 幅 0 の文字(zw: 結合文字など。alacritty の Cell の zerowidth)。
    */
-  private val extras = new java.util.HashMap[Integer, CellExtra]()
+  private var extras = new java.util.HashMap[Integer, CellExtra]()
 
   def extraAt(i: Int): CellExtra = if (fl(i) & CellFlags.Extra) == 0 then null else extras.get(i)
   def ulAt(i: Int): Int = { val e = extraAt(i); if e == null then 0 else e.ul }
@@ -139,7 +149,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def copyExtraFrom(o: Screen, si: Int, di: Int): Unit =
     if (o.fl(si) & CellFlags.Extra) != 0 then extras.put(di, o.extras.get(si))
   /** その行が次の行へ折り返されている(自動折り返しで継続している)。 */
-  val wrapped = new Array[Boolean](cap)
+  var wrapped = new Array[Boolean](cap)
 
   /** 画面の先頭行(y = 0)のリング上の位置。 */
   private var top = 0
@@ -150,6 +160,9 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
 
   val cursor = new Cursor
   val saved = new Cursor
+
+  /** 現在確保している行数(テスト・計測用)。 */
+  def capacity: Int = cap
 
   def lineIdx(y: Int): Int =
     // 普段の y(-cap < top + y < 2 * cap)は引き算 1 回で済ませ、剰余(除算)はそれ以外の時だけにする
@@ -171,33 +184,137 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /** y が表現可能な行か(履歴を含む)。 */
   def validRow(y: Int): Boolean = y >= -histLen && y < rows
 
+  // ---- 占有(occ)
+
+  /** 行 y の [0, end) にセルを書いた(または書く)ことを記録する。 */
+  def touch(y: Int, end: Int): Unit =
+    val r = lineIdx(y)
+    if occ(r) < end then occ(r) = end
+
+  /** 行 y を全幅「使用中」にする(arraycopy などで丸ごと書いた時)。 */
+  def markFull(y: Int): Unit = occ(lineIdx(y)) = cols
+
+  /** 行 y の、空白でないかもしれない範囲の終わり(occ 以降の背景が既定色でなければ行末まで)。 */
+  def usedEnd(y: Int): Int =
+    val r = lineIdx(y)
+    if tailBg(r) != 0 then cols else occ(r)
+
+  /** 検査用: 不変条件(occ 以降は空白 + 同じ背景)が守られているか。破れていれば説明を返す。 */
+  def checkInvariants(): Option[String] =
+    var r = 0
+    while r < cap do
+      var x = occ(r)
+      while x < cols do
+        val i = r * cols + x
+        if cp(i) != 0 || fg(i) != 0 || fl(i) != 0 || bg(i) != tailBg(r) then
+          return Some(s"row $r occ=${occ(r)} tailBg=${tailBg(r)}: cell $x cp=${cp(i)} fg=${fg(i)} bg=${bg(i)} fl=${fl(i)}")
+        x += 1
+      r += 1
+    None
+
+  /** 履歴を rows + n 行ぶん確保しておく(Reflow が履歴行を直接書く前に呼ぶ)。 */
+  def reserve(n: Int): Unit = if rows + n > cap then grow(rows + n)
+
+  /**
+   * 容量を need 行以上へ伸ばす。リングを論理順(履歴の最古 → 画面の最下行)に並べ直して新しい配列へ写す
+   * (副表のキーは物理位置なので付け替える)。
+   */
+  private def grow(need: Int): Unit =
+    val newCap = math.min(maxCap, math.max(need, cap + Screen.GrowStep))
+    if newCap > cap then
+      val ncp = new Array[Int](newCap * cols)
+      val nfg = new Array[Int](newCap * cols)
+      val nbg = new Array[Int](newCap * cols)
+      val nfl = new Array[Int](newCap * cols)
+      val nocc = new Array[Int](newCap)
+      val ntail = new Array[Int](newCap)
+      val nwrapped = new Array[Boolean](newCap)
+      val total = rows + histLen
+      val inv = new Array[Int](cap)
+      java.util.Arrays.fill(inv, -1)
+      var k = 0
+      while k < total do
+        val src = lineIdx(k - histLen)
+        inv(src) = k
+        System.arraycopy(cp, src * cols, ncp, k * cols, cols)
+        System.arraycopy(fg, src * cols, nfg, k * cols, cols)
+        System.arraycopy(bg, src * cols, nbg, k * cols, cols)
+        System.arraycopy(fl, src * cols, nfl, k * cols, cols)
+        nocc(k) = occ(src)
+        ntail(k) = tailBg(src)
+        nwrapped(k) = wrapped(src)
+        k += 1
+      // 論理の範囲外の行は捨てるが、不変条件のため背景(tailBg 0)の行は 0 のまま(bg も 0)
+      if !extras.isEmpty then
+        val ne = new java.util.HashMap[Integer, CellExtra]()
+        val it = extras.entrySet().iterator()
+        while it.hasNext do
+          val e = it.next()
+          val key = e.getKey.intValue
+          val nr = inv(key / cols)
+          if nr >= 0 then ne.put(nr * cols + key % cols, e.getValue)
+        extras = ne
+      cp = ncp
+      fg = nfg
+      bg = nbg
+      fl = nfl
+      occ = nocc
+      tailBg = ntail
+      wrapped = nwrapped
+      top = histLen
+      cap = newCap
+
+  // ---- 消去・コピー
+
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
     if x1 > x0 then
+      val r = lineIdx(y)
       // 配列ごとにまとめて埋める(1 セルずつ 8 配列を回るより速い)
-      val from = base(y) + x0
-      val to = from + (x1 - x0)
+      val from = r * cols + x0
+      val to = r * cols + x1
       java.util.Arrays.fill(cp, from, to, 0)
       java.util.Arrays.fill(fg, from, to, 0)
       java.util.Arrays.fill(bg, from, to, bgColor)
       java.util.Arrays.fill(fl, from, to, 0) // Extra ビットも消える(副表の古い項目は無視される)
+      // 背景が行末の既定と違う色なら、その範囲は「使用中」
+      if bgColor != tailBg(r) && occ(r) < x1 then occ(r) = x1
 
+  /** 行を消す: 使用中の [0, occ) だけを掃除する。行末の背景が違う時だけ全幅(alacritty の Row::reset)。 */
   def clearRow(y: Int, bgColor: Int): Unit =
-    clearRange(y, 0, cols, bgColor)
-    wrapped(lineIdx(y)) = false
+    val r = lineIdx(y)
+    val n = if tailBg(r) != bgColor then cols else occ(r)
+    if n > 0 then
+      val from = r * cols
+      val to = from + n
+      java.util.Arrays.fill(cp, from, to, 0)
+      java.util.Arrays.fill(fg, from, to, 0)
+      java.util.Arrays.fill(bg, from, to, bgColor)
+      java.util.Arrays.fill(fl, from, to, 0)
+    occ(r) = 0
+    tailBg(r) = bgColor
+    wrapped(r) = false
 
   def copyRow(srcY: Int, dstY: Int): Unit =
-    val s = base(srcY)
-    val d = base(dstY)
-    System.arraycopy(cp, s, cp, d, cols)
-    System.arraycopy(fg, s, fg, d, cols)
-    System.arraycopy(bg, s, bg, d, cols)
-    System.arraycopy(fl, s, fl, d, cols)
-    if !extras.isEmpty then
-      var x = 0
-      while x < cols do
-        copyExtra(s + x, d + x)
-        x += 1
-    wrapped(lineIdx(dstY)) = wrapped(lineIdx(srcY))
+    val rs = lineIdx(srcY)
+    val rd = lineIdx(dstY)
+    val os = occ(rs)
+    var n = math.max(os, occ(rd))
+    if n < cols && tailBg(rs) != tailBg(rd) then n = cols
+    if n > 0 then
+      val s = rs * cols
+      val d = rd * cols
+      System.arraycopy(cp, s, cp, d, n)
+      System.arraycopy(fg, s, fg, d, n)
+      System.arraycopy(bg, s, bg, d, n)
+      System.arraycopy(fl, s, fl, d, n)
+      if !extras.isEmpty then
+        var x = 0
+        while x < n do
+          copyExtra(s + x, d + x)
+          x += 1
+    occ(rd) = os
+    tailBg(rd) = tailBg(rs)
+    wrapped(rd) = wrapped(rs)
 
   /** 画面全体を消去(履歴は残す)。 */
   def clearScreen(bgColor: Int): Unit =
@@ -219,8 +336,11 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     val n = math.min(n0, regBot - regTop + 1)
     if n > 0 then
       if regTop == 0 then
-        top = (top + n) % cap
-        histLen = math.min(histLen + n, maxHistory)
+        val newHist = math.min(histLen + n, maxHistory)
+        if rows + newHist > cap then grow(rows + newHist)
+        top += n
+        if top >= cap then top -= cap
+        histLen = newHist
         scrolled += n
         var r = rows - 1
         while r > regBot do
@@ -253,11 +373,13 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
         clearRow(k, bgColor)
         k += 1
 
-  /** 行内の全角の頭/スペーサの対応が壊れていたら、孤立したセルを空白にする。 */
+  /** 行内の全角の頭/スペーサの対応が壊れていたら、孤立したセルを空白にする(使用中の範囲だけ見ればよい)。 */
   def sanitizeRow(y: Int): Unit =
-    val b = base(y)
+    val r = lineIdx(y)
+    val b = r * cols
+    val end = occ(r)
     var x = 0
-    while x < cols do
+    while x < end do
       val f = fl(b + x)
       if (f & CellFlags.WideSpacer) != 0 && (x == 0 || (fl(b + x - 1) & CellFlags.Wide) == 0) then
         cp(b + x) = 0
@@ -268,3 +390,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
         fl(b + x) = f & ~CellFlags.Wide
         setZw(b + x, null)
       x += 1
+
+object Screen:
+  /** 履歴が必要になった時に一度に伸ばす行数(alacritty の MAX_CACHE_SIZE に倣う)。 */
+  final val GrowStep = 1000
