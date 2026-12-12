@@ -47,6 +47,7 @@ object GridSelfTest:
 
   private def invariants(t: Term): Unit =
     val g = t.g
+    g.checkInvariants().foreach(m => throw new Fail(s"storage invariant (occ / tail background): $m"))
     yes(s"cursor x in range (${g.cursorX})", g.cursorX >= 0 && g.cursorX < g.cols)
     yes(s"cursor y in range (${g.cursorY})", g.cursorY >= 0 && g.cursorY < g.rows)
     yes(s"region valid (${g.regTop},${g.regBot})", g.regTop >= 0 && g.regTop < g.regBot + 1 && g.regBot < g.rows)
@@ -1359,6 +1360,47 @@ object GridSelfTest:
           t.feed(frags(rng.next(frags.length)))
           invariants(t)
           i += 1
+    }
+    test("fuzz: background colors, combining marks, inserts and resizes keep the storage invariants (occ / tail background)") {
+      val frags = Vector(
+        s"$E[41m", s"$E[44m", s"$E[49m", s"$E[0m", s"$E[48;5;9m", s"$E[48;2;1;2;3m", "\u0301", "e\u0301", s"$E[2J", s"$E[H", s"$E[3J",
+        s"$E[2;4r", s"$E[r", s"$E[2L", s"$E[3M", s"$E[2@", s"$E[3P", s"$E[2X", s"$E[S", s"$E[3T", s"${E}M", s"${E}D",
+        s"$E[?1049h", s"$E[?1049l", s"$E[4h", s"$E[4l", "あ", "abc", "xyzxyzxyz", "\r\n", "\n", "\n\n\n", "\t", "\b", s"$E[K", s"$E[1K", s"$E[2K",
+        s"$E[J", s"$E[1J", s"$E#8", s"${E}c", s"$E[5;5H", s"$E[99C", s"$E[9;9H", s"$E[?7l", s"$E[?7h", s"$E]8;;u\u0007", s"$E[4m",
+      )
+      for (cols, rows, sb) <- Seq((1, 1, 5), (2, 2, 12), (6, 4, 30), (10, 5, 12), (3, 8, 2500)) do
+        val t = new Term(cols, rows, sb)
+        val rng = new Rng(11L + cols * 17 + rows)
+        var i = 0
+        while i < 6000 do
+          val r = rng.next(frags.length + 3)
+          if r >= frags.length then t.g.resize(1 + rng.next(12), 1 + rng.next(9))
+          else t.feed(frags(r))
+          if i % 7 == 0 then invariants(t)
+          i += 1
+        invariants(t)
+    }
+    test("storage: the ring grows with the history, keeps every line and stays within the limit") {
+      val t = new Term(8, 3, 2500)
+      eq("starts with the visible rows only", t.g.storageRows, 3)
+      var n = 0
+      while n < 3000 do
+        t.feed(f"\u001b[4${n % 8}m$n%04d\u001b[0m\r\n")
+        n += 1
+      eq("history is capped", t.g.historySize, 2500)
+      eq("storage is capped", t.g.storageRows, 2503)
+      // 最新の履歴は 2999 - 3 .. (画面は空行 + 2 行)。履歴の最古は 3000 + 1 - 2503 行目に当たる
+      eq("newest history line", t.g.lineText(-1), f"${2997}%04d")
+      eq("oldest history line", t.g.lineText(-2500), f"${498}%04d")
+      eq("bg survives growth", t.g.cellAt(0, -1).bg, Color.indexed(2997 % 8))
+      yes("invariants", t.g.checkInvariants().isEmpty)
+    }
+    test("storage: scrolling with a colored background and then a default one leaves no stale cells") {
+      val t = new Term(6, 3, 50)
+      t.feed(s"$E[44mabcdef\r\n$E[0mx\r\n$E[41m\r\n\r\n\r\n$E[0m\r\n\r\n\r\n")
+      eq("screen blank", t.text, Vector("", "", ""))
+      yes("default background", (0 until 6).forall(x => t.g.cellAt(x, 1).bg == 0 && t.g.cellAt(x, 1).cp == 0))
+      yes("invariants", t.g.checkInvariants().isEmpty)
     }
     test("fuzz: sequences split at random byte boundaries give the same result as one feed") {
       val frags = Vector(s"$E[1;31m", "あ", "abc", "\r\n", s"$E[2;4r", s"$E[3A", s"$E[?1049h", s"$E[?1049l", s"$E[2L", "🎉")

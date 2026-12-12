@@ -117,6 +117,11 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       if e == null then Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i), 0, 0)
       else Cell(scr.cp(i), scr.fg(i), scr.bg(i), scr.fl(i) & ~F.Extra, e.ul, e.link, if e.zw == null then "" else e.zw)
 
+  /** 検査用: セル格納の不変条件(行の使用範囲 occ 以降が空白)が両方の画面で守られているか。 */
+  def checkInvariants(): Option[String] = primary.checkInvariants().orElse(altScreen.checkInvariants())
+  /** 計測・検査用: メイン画面のリングの確保行数。 */
+  def storageRows: Int = primary.capacity
+
   def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrapped(scr.lineIdx(y))
 
   /** 1 行の文字列(全角のスペーサは飛ばし、右端の空白は除く)。 */
@@ -253,6 +258,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           ns.copyExtraFrom(a, a.base(y) + k, ns.base(y) + k)
           k += 1
         ns.wrapped(ns.lineIdx(y)) = a.wrapped(a.lineIdx(y)) && newCols == oldCols
+        ns.markFull(y)
         y += 1
       ns.cursor.copyFrom(a.cursor)
       clampCursor(ns.cursor, newCols, newRows)
@@ -339,6 +345,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     scr.fg(i) = cur.fg
     scr.bg(i) = cur.bg
     scr.fl(i) = cur.flags | extra // Extra ビットも消える
+    scr.touch(cur.y, x + 1)
     if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, null)
 
   private def mapCharset(cp: Int): Int =
@@ -354,6 +361,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       val c = mapCharset(c0)
       if cur.wrapPending then wrapline()
       if insertMode && cur.x + width < cols then
+        scr.touch(cur.y, cols)
         val b = scr.base(cur.y)
         var col = cols - width - 1
         while col >= cur.x do
@@ -384,6 +392,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     if !cur.wrapPending then x = math.max(x - 1, 0)
     if (scr.fl(scr.idx(x, cur.y)) & F.WideSpacer) != 0 then x = math.max(x - 1, 0)
     val i = scr.idx(x, cur.y)
+    scr.touch(cur.y, x + 1)
     val z = scr.zwAt(i)
     // 異常な入力(結合文字の延々とした連続)でセルが際限なく伸びないよう、1 セル 32 文字(UTF-16)で打ち切る
     if z == null then scr.setZw(i, new String(Character.toChars(c)))
@@ -442,6 +451,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           else
             cur.wrapPending = true
             rowDone = true
+        // この行で書いた最後のセルまでを使用中にする(書いた範囲は cur.x か、行末で止まった時は cols)
+        scr.touch(y, if cur.wrapPending then cols else cur.x)
       precedingChar = bytes(until - 1).toInt
 
   override def print(codePoint: Int): Unit =
@@ -469,7 +480,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     if cur.wrapPending then wrapline()
     else
       val i = scr.idx(cur.x, cur.y)
-      if scr.cp(i) == 0 || scr.cp(i) == ' ' then scr.cp(i) = '\t'
+      if scr.cp(i) == 0 || scr.cp(i) == ' ' then
+        scr.cp(i) = '\t'
+        scr.touch(cur.y, cur.x + 1)
       var done = false
       while !done do
         if cur.x + 1 == cols then done = true
@@ -538,6 +551,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     while y < rows do
       scr.clearRow(y, 0)
       val b = scr.base(y)
+      scr.touch(y, cols)
       var x = 0
       while x < cols do
         scr.cp(b + x) = 'E'
@@ -725,6 +739,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     val n = math.min(n0, cols - cur.x)
     val b = scr.base(cur.y)
     val dst = cur.x + n
+    scr.touch(cur.y, cols)
     var i = cols - 1
     while i >= dst do
       shiftCell(b + i - n, b + i)
@@ -738,6 +753,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   private def deleteChars(n0: Int): Unit =
     val n = math.min(n0, cols - cur.x)
     val b = scr.base(cur.y)
+    scr.touch(cur.y, cols)
     var i = cur.x
     while i < cols - n do
       shiftCell(b + i + n, b + i)
@@ -771,7 +787,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       if scr.wrapped(scr.lineIdx(y)) then found = y // 折り返し(WRAPLINE)の付いた行末は空ではない
       else
         val b = scr.base(y)
-        var x = cols - 1
+        var x = scr.usedEnd(y) - 1
         while x >= 0 && found < 0 do
           if !isEmptyCell(b + x) then found = y
           x -= 1

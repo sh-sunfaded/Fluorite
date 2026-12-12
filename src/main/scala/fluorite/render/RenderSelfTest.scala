@@ -703,7 +703,18 @@ object RenderSelfTest:
         for s <- steps do
           g.feed(s)
           g.draw()
-          yes(s"after ${s.replace(E, "ESC")}", java.util.Arrays.equals(g.pixels, fresh(g.grid, g)))
+          val fr = fresh(g.grid, g)
+          if !java.util.Arrays.equals(g.pixels, fr) then
+            val px = g.pixels
+            var cnt = 0; var x0 = 1 << 30; var x1 = -1; var y0 = 1 << 30; var y1 = -1
+            var k = 0
+            while k < px.length / 4 do
+              if px(k * 4) != fr(k * 4) || px(k * 4 + 1) != fr(k * 4 + 1) || px(k * 4 + 2) != fr(k * 4 + 2) then
+                cnt += 1; val xx = k % g.width; val yy = k / g.width
+                x0 = math.min(x0, xx); x1 = math.max(x1, xx); y0 = math.min(y0, yy); y1 = math.max(y1, yy)
+              k += 1
+            throw new Fail(s"DIAG $cnt px differ, bbox x=$x0..$x1 y=$y0..$y1 size=${g.width}x${g.height} cell=${g.cw}x${g.ch}")
+          yes(s"after ${s.replace(E, "ESC")}", true)
       }
     }
     test("damage: scrolling output keeps matching a fresh render") {

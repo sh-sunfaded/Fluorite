@@ -168,6 +168,7 @@ object Reflow:
     val hist = math.min(top, maxHistory)
     val first = top - hist
     val s = new Screen(newCols, newRows, maxHistory)
+    s.reserve(hist)
     s.histLen = hist
     var r = 0
     while r < hist + newRows do
@@ -186,5 +187,6 @@ object Reflow:
             s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zw(o + k))
           k += 1
         s.wrapped(s.lineIdx(yy)) = wrappedOut(srcRow) && yy < newRows - 1
+        s.markFull(yy)
       r += 1
     new Result(s, newCurCol, newCurRow - top, newPending)
