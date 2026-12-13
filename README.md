@@ -65,6 +65,8 @@ M12 から `c/`(simdutf をベンダリングした一括 UTF-8 デコーダ)を
 
 M4 以降はレンダリング用に libGL / GLFW / FreeType / fontconfig も devShell に追加する。
 
+PGO(プロファイルに基づく最適化)のビルドは opt-in。`nix develop path:. -c bash tools/pgo.sh` で `--bench` のプロファイルを取り、`target/pgo/fluorite-pgo` を作る。clang と同じメジャー版の `llvm-profdata` が要る(devShell には入れていないので、PATH か `LLVM_PROFDATA` で渡す)。既定のビルドは変わらない。
+
 ## GC の既定値と環境変数
 
 Boehm GC の初期ヒープ 128 MiB・上限 1 GiB はビルドに埋め込んである(`build.sbt` の `GarbageCollectorConfig`。M12)。環境変数があればそちらが優先で、起動前に設定すれば変えられる。
