@@ -1404,6 +1404,42 @@ object GridSelfTest:
       yes("default background", (0 until 6).forall(x => t.g.cellAt(x, 1).bg == 0 && t.g.cellAt(x, 1).cp == 0))
       yes("invariants", t.g.checkInvariants().isEmpty)
     }
+    test("storage: the style table is compacted and every cell keeps its colors and attributes (8-byte cells)") {
+      // 1 万色の truecolor を履歴に流して表を何度も片付けさせ、片付けの後も画面・履歴・代替画面のセルが同じ見た目を返すこと
+      val t = new Term(8, 4, 20000)
+      val sb = new StringBuilder
+      var k = 0
+      while k < 12000 do
+        sb.append(s"$E[38;2;${k & 0xff};${(k >> 8) & 0xff};7;${if k % 3 == 0 then 1 else 22}m")
+        sb.append(if k % 5 == 0 then "あ" else "x")
+        if k % 4 == 3 then sb.append("\r\n")
+        k += 1
+      t.feed(sb.toString)
+      yes(s"compacted (${t.g.styleCompactions})", t.g.styleCompactions > 0)
+      yes(s"table bounded (${t.g.styleCount})", t.g.styleCount < 20000)
+      // 最後に書いた行と、ずっと前の履歴の行の見た目
+      var y = -t.g.historySize
+      var checked = 0
+      while y < t.g.rows do
+        var x = 0
+        while x < t.g.cols do
+          val c = t.g.cellAt(x, y)
+          if c.cp != 0 then
+            yes(s"fg truecolor at ($x,$y)", Color.kind(c.fg) == 2 && (c.fg & 0xff) == 7)
+            if c.cp == 'あ'.toInt then yes(s"wide head at ($x,$y)", (c.flags & F.Wide) != 0)
+            checked += 1
+          x += 1
+        y += 1
+      yes(s"cells checked ($checked)", checked > 9000)
+      val last = 11999
+      eq("last cell fg", t.g.cellAt(3, t.g.cursorY - 1).fg, Color.rgb(last & 0xff, (last >> 8) & 0xff, 7))
+      eq("last cell bold", t.g.cellAt(3, t.g.cursorY - 1).flags & F.Bold, 0)
+      val first = t.g.cellAt(0, -t.g.historySize)
+      eq("oldest cell fg", first.fg, Color.rgb(0, 0, 7))
+      eq("oldest cell bold", first.flags & F.Bold, F.Bold)
+      eq("oldest cell wide", first.flags & F.Wide, F.Wide)
+      yes("invariants", t.g.checkInvariants().isEmpty)
+    }
     test("fuzz: sequences split at random byte boundaries give the same result as one feed") {
       val frags = Vector(s"$E[1;31m", "あ", "abc", "\r\n", s"$E[2;4r", s"$E[3A", s"$E[?1049h", s"$E[?1049l", s"$E[2L", "🎉")
       val rng = new Rng(99)

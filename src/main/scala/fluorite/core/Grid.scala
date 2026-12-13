@@ -25,8 +25,13 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def cols: Int = colsN
   def rows: Int = rowsN
 
-  private var primary = new Screen(initCols, initRows, scrollbackLimit)
-  private var altScreen = new Screen(initCols, initRows, 0)
+  /** セルの見た目の表(この Grid の画面すべてが共有する。8 バイトのセル)。 */
+  private val styles = new StyleTable
+  /** 計測・検査用: 見た目の表の大きさと片付けた回数。 */
+  def styleCount: Int = styles.size
+  def styleCompactions: Int = styles.compactions
+  private var primary = new Screen(initCols, initRows, scrollbackLimit, styles)
+  private var altScreen = new Screen(initCols, initRows, 0, styles)
   private var scr: Screen = primary
   private var inAlt = false
 
@@ -115,7 +120,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   /** 計測・検査用: メイン画面のリングの確保行数。 */
   def storageRows: Int = primary.capacity
 
-  def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrapped(scr.lineIdx(y))
+  def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrappedPhys(scr.lineIdx(y))
 
   /** 1 行の文字列(全角のスペーサは飛ばし、右端の空白は除く)。 */
   def lineText(y: Int): String =
@@ -257,7 +262,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       clampCursor(rr.screen.saved, newCols, newRows)
       // 代替画面
       val a = altScreen
-      val ns = new Screen(newCols, newRows, 0)
+      val ns = new Screen(newCols, newRows, 0, styles)
       var y = 0
       while y < math.min(rowsN, newRows) do
         val n = math.min(oldCols, newCols)
@@ -266,7 +271,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         while k < n do
           ns.copyExtraFrom(a, a.base(y) + k, ns.base(y) + k)
           k += 1
-        ns.wrapped(ns.lineIdx(y)) = a.wrapped(a.lineIdx(y)) && newCols == oldCols
+        ns.setWrappedPhys(ns.lineIdx(y), a.wrappedPhys(a.lineIdx(y)) && newCols == oldCols)
         ns.markFull(y)
         y += 1
       ns.cursor.copyFrom(a.cursor)
@@ -320,7 +325,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   private def erase(y: Int, x0: Int, x1: Int): Unit =
     if x1 > x0 then
       scr.clearRange(y, x0, x1, cur.bg)
-      if x1 >= cols then scr.wrapped(scr.lineIdx(y)) = false
+      if x1 >= cols then scr.setWrappedPhys(scr.lineIdx(y), false)
       scr.sanitizeRow(y)
 
   private def linefeed(): Unit =
@@ -333,7 +338,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   private def wrapline(): Unit =
     if autoWrap then
-      scr.wrapped(scr.lineIdx(cur.y)) = true
+      scr.setWrappedPhys(scr.lineIdx(cur.y), true)
       if cur.y + 1 >= regBot + 1 then linefeed() else cur.y += 1
       cur.x = 0
       cur.wrapPending = false
@@ -352,7 +357,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         val pl = scr.idx(cols - 1, cur.y - 1)
         scr.setFl(pl, scr.fl(pl) & ~F.LeadingSpacer)
         scr.markDirty(cur.y - 1)
-    if x == cols - 1 && (extra & F.LeadingSpacer) == 0 then scr.wrapped(scr.lineIdx(cur.y)) = false
+    if x == cols - 1 && (extra & F.LeadingSpacer) == 0 then scr.setWrappedPhys(scr.lineIdx(cur.y), false)
     scr.setCell(i, cpv, cur.fg, cur.bg, cur.flags | extra) // Extra ビットも消える
     scr.touch(cur.y, x + 1)
     if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, null)
@@ -440,9 +445,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           val n = math.min(until - i, cols - x)
           val k =
             if hasExtra || n < Grid.CBulkMin then 0
-            else fluorite.c.CellsC.putAscii(scr.cells, j, bytes, i, n, fg, bg, flags)
+            else fluorite.c.CellsC.putAscii(scr.cells, j, bytes, i, n, scr.styles.intern(fg, bg, flags & ~Screen.StructFlags))
           if k > 0 then
-            if x + k == cols then scr.wrapped(scr.lineIdx(y)) = false
+            if x + k == cols then scr.setWrappedPhys(scr.lineIdx(y), false)
             i += k
             if x + k < cols then cur.x = x + k
             else
@@ -453,7 +458,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
             val c = bytes(i).toInt
             if (scr.fl(j) & (F.Wide | F.WideSpacer)) != 0 then putCell(x, c, 0)
             else
-              if x == cols - 1 then scr.wrapped(scr.lineIdx(y)) = false
+              if x == cols - 1 then scr.setWrappedPhys(scr.lineIdx(y), false)
               scr.setCell(j, c, fg, bg, flags) // Extra ビットも消える
               if hasExtra then scr.setExtra(j, ul, link, null)
             i += 1
@@ -481,13 +486,13 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         var m = i + 1
         while m < until && Grid.bulkPrintable(cps(m)) do m += 1
         val w = fluorite.c.CellsC.putRun(scr.cells, scr.idx(x, y), cps, i, m - i, CharWidth.bmp, cols - x,
-          cur.fg, cur.bg, cur.flags)
+          scr.styles.intern(cur.fg, cur.bg, cur.flags & ~Screen.StructFlags))
         val used = fluorite.c.CellsC.runUsed
         if used == 0 then
           print(cp)
           i += 1
         else
-          if x + w == cols then scr.wrapped(scr.lineIdx(y)) = false
+          if x + w == cols then scr.setWrappedPhys(scr.lineIdx(y), false)
           scr.touch(y, x + w)
           if x + w < cols then cur.x = x + w
           else
@@ -731,7 +736,10 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 'K' => clearLineMode(arg(params, 0, 0))
       case 'L' => insertBlankLines(arg(params, 0, 1))
       case 'M' => deleteLines(arg(params, 0, 1))
-      case 'm' => sgr(params)
+      case 'm' =>
+        sgr(params)
+        // 見た目の表が増えすぎたら片付ける(SGR の後は、どの画面もこの表の番号だけを持っている安全な所)
+        if styles.needsCompact then styles.compact(primary, altScreen)
       case 'n' =>
         arg(params, 0, 0) match
           case 5 => reply("\u001b[0n")
@@ -807,7 +815,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     var y = rows - 1
     var found = -1
     while y >= 0 && found < 0 do
-      if scr.wrapped(scr.lineIdx(y)) then found = y // 折り返し(WRAPLINE)の付いた行末は空ではない
+      if scr.wrappedPhys(scr.lineIdx(y)) then found = y // 折り返し(WRAPLINE)の付いた行末は空ではない
       else
         val b = scr.base(y)
         var x = scr.usedEnd(y) - 1
@@ -1203,7 +1211,8 @@ object Grid:
   inline def bulkPrintable(cp: Int): Boolean = cp >= 0x20 && (cp < 0x7f || cp >= 0xa0)
 
   // C 側の全角ビットは CellFlags と同じ値であること
-  require(fluorite.c.CellsC.WideBit == CellFlags.Wide && fluorite.c.CellsC.WideSpacerBit == CellFlags.WideSpacer &&
+  require(fluorite.c.CellsC.WideBit == (CellFlags.Wide << Screen.StructShift) &&
+    fluorite.c.CellsC.WideSpacerBit == (CellFlags.WideSpacer << Screen.StructShift) &&
     fluorite.c.CellsC.CellInts == Screen.CellInts,
     "CellFlags changed: update c/fluorite_cells.cpp")
 

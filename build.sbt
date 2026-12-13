@@ -14,8 +14,21 @@ ThisBuild / licenses := Seq("LGPL-3.0-only" -> uri("https://www.gnu.org/licenses
 
 // M12: c/ の C++(simdutf をベンダリング + fluorite_utf8.cpp)は C++17 が要る。Scala Native の compileOptions は
 // 自前の .c(nativelib)にも掛かるため -std=c++17 を渡せない。そこで nativeLink の前に clang++ で .o にして、リンクに足す。
-val cppObjDir = file("target/c-objs")
-val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o")
+// PGO(既定は無効。foot の Performance wiki に倣う opt-in): tools/pgo.sh が使う。
+//   FLUORITE_PGO=gen           計測用ビルド(clang の IR 段の -fprofile-generate。Scala Native の .ll はフロントエンドを通らないので -fprofile-instr-* では計測されない)
+//   FLUORITE_PGO=use:<profdata> 計測結果で最適化したビルド
+// 環境変数を読むのは sbt の起動時だけなので、切り替えたら sbt を起動し直す。
+val pgoFlags: Seq[String] = sys.env.getOrElse("FLUORITE_PGO", "") match {
+  case "" => Nil
+  case "gen" => Seq("-fprofile-generate")
+  case s if s.startsWith("use:") =>
+    Seq(s"-fprofile-use=${file(s.drop(4)).getAbsolutePath}", "-Wno-profile-instr-unprofiled", "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin")
+  case s => sys.error(s"FLUORITE_PGO must be empty, 'gen' or 'use:<file.profdata>' (got '$s')")
+}
+val pgoLinkFlags: Seq[String] = if pgoFlags.contains("-fprofile-generate") then pgoFlags else Nil
+// PGO のビルドは c/ の .o を別の場所に置き、既定ビルドの .o と混ざらないようにする
+val cppObjDir = if pgoFlags.isEmpty then file("target/c-objs") else file(s"target/c-objs-pgo-${pgoFlags.mkString(" ").hashCode.toHexString}")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o")
 val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
@@ -32,7 +45,8 @@ def fluoriteNative(baseName: String): scala.scalanative.build.NativeConfig => sc
        .withGarbageCollectorConfig(_.withInitialHeapSize(MemorySize.mb(128)).withMaxHeapSize(MemorySize.gb(1)))
        .withMode(scala.scalanative.build.Mode.releaseFast)
        .withBaseName(baseName)
-       .withLinkingOptions(c.linkingOptions ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", "-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
+       .withCompileOptions(c.compileOptions ++ pgoFlags)
+       .withLinkingOptions(c.linkingOptions ++ pgoLinkFlags ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", "-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
 }
 
 lazy val root = (project in file("."))
@@ -50,7 +64,7 @@ lazy val root = (project in file("."))
         val newest = (src +: headers).map(_.lastModified).max
         if !obj.exists || obj.lastModified < newest then
           log.info(s"compiling $src (C++17)")
-          val cmd = Seq(cxx, "-std=c++17", "-O2", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fPIC", "-Ic", "-c", src.getPath, "-o", obj.getPath)
+          val cmd = Seq(cxx, "-std=c++17", "-O2", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fPIC", "-Ic") ++ pgoFlags ++ Seq("-c", src.getPath, "-o", obj.getPath)
           val code = Process(cmd).!
           if code != 0 then sys.error(s"$cxx failed ($code): ${cmd.mkString(" ")}")
       }

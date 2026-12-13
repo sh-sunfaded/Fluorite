@@ -46,8 +46,6 @@ final class Renderer(
 
   private val vao = Gl.genVertexArray()
   private val vbo = Gl.genBuffer()
-  private val ebo = Gl.genBuffer()
-  private var indexQuads = 0
 
   private val fboTex = Gl.genTexture()
   private val fbo = Gl.genFramebuffer()
@@ -154,13 +152,16 @@ final class Renderer(
 
   Gl.bindVertexArray(vao)
   Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
-  Gl.vertexAttribPointer(0, 2, Gl.GL_FLOAT, Shader.Stride, 0)
-  Gl.vertexAttribPointer(1, 2, Gl.GL_FLOAT, Shader.Stride, 8)
-  Gl.vertexAttribPointer(2, 4, Gl.GL_FLOAT, Shader.Stride, 16)
+  // インスタンス描画: 3 つの属性はどれもクアッド(インスタンス)ごとに 1 回進む
+  Gl.vertexAttribPointer(0, 4, Gl.GL_FLOAT, Shader.Stride, 0)
+  Gl.vertexAttribPointer(1, 4, Gl.GL_FLOAT, Shader.Stride, 16)
+  Gl.vertexAttribPointer(2, 4, Gl.GL_FLOAT, Shader.Stride, 32)
   Gl.enableVertexAttribArray(0)
   Gl.enableVertexAttribArray(1)
   Gl.enableVertexAttribArray(2)
-  Gl.bindBuffer(Gl.GL_ELEMENT_ARRAY_BUFFER, ebo)
+  Gl.vertexAttribDivisor(0, 1)
+  Gl.vertexAttribDivisor(1, 1)
+  Gl.vertexAttribDivisor(2, 1)
 
   Gl.bindTexture(Gl.GL_TEXTURE_2D, fboTex)
   Gl.texImage2D(Gl.GL_TEXTURE_2D, Gl.GL_RGBA8, width, height, Gl.GL_RGBA, Gl.GL_UNSIGNED_BYTE, null)
@@ -457,31 +458,10 @@ final class Renderer(
 
   private def drawBuffer(b: Shader.QuadBuffer): Unit =
     if b.quads > 0 then
-      ensureIndices(b.quads)
       Gl.bindBuffer(Gl.GL_ARRAY_BUFFER, vbo)
-      Gl.bufferDataFloats(Gl.GL_ARRAY_BUFFER, b.data, b.quads * 4 * Shader.FloatsPerVertex, Gl.GL_STREAM_DRAW)
-      Gl.drawElements(Gl.GL_TRIANGLES, b.quads * 6, Gl.GL_UNSIGNED_INT, 0)
+      Gl.bufferDataFloats(Gl.GL_ARRAY_BUFFER, b.data, b.quads * Shader.FloatsPerQuad, Gl.GL_STREAM_DRAW)
+      Gl.drawArraysInstanced(Gl.GL_TRIANGLE_STRIP, 0, 4, b.quads)
       b.clear()
-
-  /** 要素バッファに少なくとも quads 個分の添字(0,1,2, 0,2,3 を 4 頂点ずつずらす)を用意する。 */
-  private def ensureIndices(quads: Int): Unit =
-    if quads > indexQuads then
-      val cap = math.max(quads, math.max(1024, indexQuads * 2))
-      val idx = new Array[Int](cap * 6)
-      var q = 0
-      while q < cap do
-        val v = q * 4
-        val o = q * 6
-        idx(o) = v
-        idx(o + 1) = v + 1
-        idx(o + 2) = v + 2
-        idx(o + 3) = v
-        idx(o + 4) = v + 2
-        idx(o + 5) = v + 3
-        q += 1
-      Gl.bindBuffer(Gl.GL_ELEMENT_ARRAY_BUFFER, ebo)
-      Gl.bufferDataInts(Gl.GL_ELEMENT_ARRAY_BUFFER, idx, idx.length, Gl.GL_STATIC_DRAW)
-      indexQuads = cap
 
   // ---- 出力
 
@@ -563,7 +543,6 @@ final class Renderer(
     // 実行時のフォントサイズ変更(M9)でレンダラを作り直すので、GL のオブジェクトもすべて返す
     Gl.deleteFramebuffer(fbo)
     Gl.deleteBuffer(vbo)
-    Gl.deleteBuffer(ebo)
     Gl.deleteVertexArray(vao)
     Gl.deleteVertexArray(presentVao)
     Gl.deleteProgram(program.id)

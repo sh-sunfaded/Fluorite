@@ -1,0 +1,118 @@
+--- a/src/wl_init.c
++++ b/src/wl_init.c
+@@ -388,8 +388,15 @@
+     }
+ }
+ 
+-static GLFWbool loadCursorTheme(void)
++// Fluorite patch: the cursor theme (two sizes, every cursor of the theme read from disk) is
++// loaded on first use instead of in glfwInit. Loading it at start-up cost most of the Wayland
++// initialisation time; a terminal usually shows its first frame long before the pointer enters.
++void _glfwEnsureCursorThemeWayland(void)
+ {
++    if (_glfw.wl.cursorThemeTried)
++        return;
++    _glfw.wl.cursorThemeTried = GLFW_TRUE;
++
+     int cursorSize = 16;
+ 
+     const char* sizeString = getenv("XCURSOR_SIZE");
+@@ -408,13 +415,16 @@
+     {
+         _glfwInputError(GLFW_PLATFORM_ERROR,
+                         "Wayland: Failed to load default cursor theme");
+-        return GLFW_FALSE;
++        return;
+     }
+ 
+     // If this happens to be NULL, we just fallback to the scale=1 version.
+     _glfw.wl.cursorThemeHiDPI =
+         wl_cursor_theme_load(themeName, cursorSize * 2, _glfw.wl.shm);
++}
+ 
++static GLFWbool loadCursorTheme(void)
++{
+     _glfw.wl.cursorSurface = wl_compositor_create_surface(_glfw.wl.compositor);
+     _glfw.wl.cursorTimerfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+     return GLFW_TRUE;
+@@ -853,7 +863,8 @@
+         }
+     }
+ 
+-    if (wl_seat_get_version(_glfw.wl.seat) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION)
++    if (_glfw.wl.seat &&
++        wl_seat_get_version(_glfw.wl.seat) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION)
+     {
+         _glfw.wl.keyRepeatTimerfd =
+             timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+--- a/src/wl_platform.h
++++ b/src/wl_platform.h
+@@ -452,6 +452,7 @@
+ 
+     struct wl_cursor_theme*     cursorTheme;
+     struct wl_cursor_theme*     cursorThemeHiDPI;
++    GLFWbool                    cursorThemeTried;
+     struct wl_surface*          cursorSurface;
+     const char*                 cursorPreviousName;
+     int                         cursorTimerfd;
+@@ -609,6 +610,7 @@
+ } _GLFWcursorWayland;
+ 
+ GLFWbool _glfwConnectWayland(int platformID, _GLFWplatform* platform);
++void _glfwEnsureCursorThemeWayland(void);
+ int _glfwInitWayland(void);
+ void _glfwTerminateWayland(void);
+ 
+--- a/src/wl_window.c
++++ b/src/wl_window.c
+@@ -1488,8 +1488,11 @@
+ 
+         if (_glfw.wl.cursorPreviousName != cursorName)
+         {
++            _glfwEnsureCursorThemeWayland();
+             struct wl_surface* surface = _glfw.wl.cursorSurface;
+             struct wl_cursor_theme* theme = _glfw.wl.cursorTheme;
++            if (!theme)
++                return;
+             int scale = 1;
+ 
+             if (window->wl.bufferScale > 1 && _glfw.wl.cursorThemeHiDPI)
+@@ -2792,6 +2795,14 @@
+             break;
+     }
+ 
++    _glfwEnsureCursorThemeWayland();
++    if (!_glfw.wl.cursorTheme)
++    {
++        _glfwInputError(GLFW_CURSOR_UNAVAILABLE,
++                        "Wayland: Failed to load default cursor theme");
++        return GLFW_FALSE;
++    }
++
+     cursor->wl.cursor = wl_cursor_theme_get_cursor(_glfw.wl.cursorTheme, name);
+ 
+     if (_glfw.wl.cursorThemeHiDPI)
+@@ -3033,6 +3044,9 @@
+             setCursorImage(window, &cursor->wl);
+         else
+         {
++            _glfwEnsureCursorThemeWayland();
++            if (!_glfw.wl.cursorTheme)
++                return;
+             struct wl_cursor* defaultCursor =
+                 wl_cursor_theme_get_cursor(_glfw.wl.cursorTheme, "left_ptr");
+             if (!defaultCursor)
+@@ -3154,6 +3168,13 @@
+     _glfw_free(_glfw.wl.clipboardString);
+     _glfw.wl.clipboardString = copy;
+ 
++    if (!_glfw.wl.dataDevice)
++    {
++        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
++                        "Wayland: Clipboard requires a seat with a data device");
++        return;
++    }
++
+     _glfw.wl.selectionSource =
+         wl_data_device_manager_create_data_source(_glfw.wl.dataDeviceManager);
+     if (!_glfw.wl.selectionSource)

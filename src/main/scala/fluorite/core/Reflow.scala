@@ -74,7 +74,7 @@ object Reflow:
         val i = b + x
         if (old.fl(i) & CellFlags.LeadingSpacer) == 0 then src.push(old.cp(i), old.fg(i), old.bg(i), old.fl(i) & ~CellFlags.Extra, old.ulAt(i), old.linkAt(i), old.zwAt(i))
         x += 1
-      if !old.wrapped(old.lineIdx(y)) || y == old.rows - 1 then
+      if !old.wrappedPhys(old.lineIdx(y)) || y == old.rows - 1 then
         var end = src.len
         // カーソルの行は、カーソルの手前までは(空白でも)残す
         val keepMin = if cursorLine == lines.size then lineStart + cursorOff else lineStart
@@ -167,7 +167,7 @@ object Reflow:
     if newCurRow < top then top = newCurRow
     val hist = math.min(top, maxHistory)
     val first = top - hist
-    val s = new Screen(newCols, newRows, maxHistory)
+    val s = new Screen(newCols, newRows, maxHistory, old.styles)
     s.reserve(hist)
     s.histLen = hist
     var r = 0
@@ -183,7 +183,7 @@ object Reflow:
           if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zw(o + k) != null then
             s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zw(o + k))
           k += 1
-        s.wrapped(s.lineIdx(yy)) = wrappedOut(srcRow) && yy < newRows - 1
+        s.setWrappedPhys(s.lineIdx(yy), wrappedOut(srcRow) && yy < newRows - 1)
         s.markFull(yy)
       r += 1
     new Result(s, newCurCol, newCurRow - top, newPending)
