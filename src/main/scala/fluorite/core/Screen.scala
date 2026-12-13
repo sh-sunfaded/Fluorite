@@ -121,22 +121,34 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     cells(b + 1) = fgv
     cells(b + 2) = bgv
     cells(b + 3) = flv
-  /** 物理行ごとの占有セル数と、occ 以降のセルの背景色。 */
-  private var occ = new Array[Int](cap)
-  private var tailBg = new Array[Int](cap)
   /**
-   * M12(push 型ダメージ): 物理行ごとの「前回の描画から書き換えた」フラグ。セルを書き換える経路(touch / clearRange / clearRow /
+   * 物理行ごとの付帯情報(Ghostty の Row に倣って 1 行 = Int 4 つに並べる): occ(占有セル数)、tailBg(occ 以降のセルの背景色)、
+   * 状態ビット(RowDirty / RowWrapped)、予備。以前は occ / tailBg / dirty / wrapped を 4 本の配列に分けて持っていて、
+   * 長い履歴で一番古い行を使い回す LF のたびに冷えたキャッシュ行を 4 本読んでいた。並べれば 1 本で、隣の行の分も同じ行に乗る。
+   *
+   * dirty(M12、push 型ダメージ): 「前回の描画から書き換えた」。セルを書き換える経路(touch / clearRange / clearRow /
    * copyRow / markFull / sanitizeRow と、Grid の markDirty)が立て、描画側(Damage)が表示中の行だけ下ろす。
    * 表示していない履歴行のフラグは立ったままでよい(描き直しが 1 回増えるだけ)。
+   * wrapped: その行が次の行へ折り返されている(自動折り返しで継続している)。
    */
-  private var dirtyR = new Array[Boolean](cap)
+  private var meta = new Array[Int](cap * Screen.MetaInts)
+  private inline def occ(r: Int): Int = meta(r << 2)
+  private inline def setOcc(r: Int, v: Int): Unit = meta(r << 2) = v
+  private inline def tailBg(r: Int): Int = meta((r << 2) + 1)
+  private inline def setTailBg(r: Int, v: Int): Unit = meta((r << 2) + 1) = v
+  private inline def setDirtyR(r: Int): Unit = meta((r << 2) + 2) |= Screen.RowDirty
   /** この Screen の識別子と、リングの再配置(grow)の世代。変わったら描画側は全行を描き直す。 */
   private val id = Screen.nextId()
   private var gen = 0
   def token: Long = (id.toLong << 32) | gen.toLong
-  def markDirty(y: Int): Unit = dirtyR(lineIdx(y)) = true
-  def isDirtyPhys(r: Int): Boolean = dirtyR(r)
-  def clearDirtyPhys(r: Int): Unit = dirtyR(r) = false
+  def markDirty(y: Int): Unit = setDirtyR(lineIdx(y))
+  def isDirtyPhys(r: Int): Boolean = (meta((r << 2) + 2) & Screen.RowDirty) != 0
+  def clearDirtyPhys(r: Int): Unit = meta((r << 2) + 2) &= ~Screen.RowDirty
+  /** 物理行 r が次の行へ折り返されているか。 */
+  def wrappedPhys(r: Int): Boolean = (meta((r << 2) + 2) & Screen.RowWrapped) != 0
+  def setWrappedPhys(r: Int, v: Boolean): Unit =
+    val k = (r << 2) + 2
+    meta(k) = if v then meta(k) | Screen.RowWrapped else meta(k) & ~Screen.RowWrapped
   /**
    * 副表: セルの位置 → CellExtra。fl に Extra ビットがあるセルだけが意味を持つ(ビットの無いセルの古い項目は無視する。
    * 消去のたびに表を掃除しないための約束)。下線色(ul)、OSC 8 のリンク id(link)、
@@ -170,8 +182,6 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /** 別の Screen のセル si の副表を、このセル di へ写す(fl は呼び出し側がコピー済み)。 */
   def copyExtraFrom(o: Screen, si: Int, di: Int): Unit =
     if (o.fl(si) & CellFlags.Extra) != 0 then extras.put(di, o.extras.get(si))
-  /** その行が次の行へ折り返されている(自動折り返しで継続している)。 */
-  var wrapped = new Array[Boolean](cap)
 
   /** 画面の先頭行(y = 0)のリング上の位置。 */
   private var top = 0
@@ -211,14 +221,14 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   /** 行 y の [0, end) にセルを書いた(または書く)ことを記録する。 */
   def touch(y: Int, end: Int): Unit =
     val r = lineIdx(y)
-    dirtyR(r) = true
-    if occ(r) < end then occ(r) = end
+    setDirtyR(r)
+    if occ(r) < end then setOcc(r, end)
 
   /** 行 y を全幅「使用中」にする(arraycopy などで丸ごと書いた時)。 */
   def markFull(y: Int): Unit =
     val r = lineIdx(y)
-    dirtyR(r) = true
-    occ(r) = cols
+    setDirtyR(r)
+    setOcc(r, cols)
 
   /**
    * 行 y の見た目を決める内容(使用範囲のセルの cp / fg / bg / flags と、下線色・幅 0 の文字)だけから求めるハッシュ(M12: 行キャッシュのキー。
@@ -275,9 +285,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     val newCap = math.min(maxCap, math.max(need, cap + Screen.GrowStep))
     if newCap > cap then
       val ncells = new Array[Int](newCap * cols * Screen.CellInts)
-      val nocc = new Array[Int](newCap)
-      val ntail = new Array[Int](newCap)
-      val nwrapped = new Array[Boolean](newCap)
+      val nmeta = new Array[Int](newCap * Screen.MetaInts)
       val total = rows + histLen
       val inv = new Array[Int](cap)
       java.util.Arrays.fill(inv, -1)
@@ -286,9 +294,10 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
         val src = lineIdx(k - histLen)
         inv(src) = k
         System.arraycopy(cells, src * cols * Screen.CellInts, ncells, k * cols * Screen.CellInts, cols * Screen.CellInts)
-        nocc(k) = occ(src)
-        ntail(k) = tailBg(src)
-        nwrapped(k) = wrapped(src)
+        // dirty は落とす(gen が変わるので描画側は全行を描き直す)。wrapped は残す
+        nmeta(k << 2) = occ(src)
+        nmeta((k << 2) + 1) = tailBg(src)
+        nmeta((k << 2) + 2) = meta((src << 2) + 2) & Screen.RowWrapped
         k += 1
       // 論理の範囲外の行は捨てるが、不変条件のため背景(tailBg 0)の行は 0 のまま(bg も 0)
       if !extras.isEmpty then
@@ -301,10 +310,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
           if nr >= 0 then ne.put(nr * cols + key % cols, e.getValue)
         extras = ne
       cells = ncells
-      occ = nocc
-      tailBg = ntail
-      wrapped = nwrapped
-      dirtyR = new Array[Boolean](newCap)
+      meta = nmeta
       gen += 1
       top = histLen
       cap = newCap
@@ -327,25 +333,24 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
     if x1 > x0 then
       val r = lineIdx(y)
-      dirtyR(r) = true
+      setDirtyR(r)
       blankCells(r * cols + x0, x1 - x0, bgColor) // Extra ビットも消える(副表の古い項目は無視される)
       // 背景が行末の既定と違う色なら、その範囲は「使用中」
-      if bgColor != tailBg(r) && occ(r) < x1 then occ(r) = x1
+      if bgColor != tailBg(r) && occ(r) < x1 then setOcc(r, x1)
 
   /** 行を消す: 使用中の [0, occ) だけを掃除する。行末の背景が違う時だけ全幅(alacritty の Row::reset)。 */
   def clearRow(y: Int, bgColor: Int): Unit =
     val r = lineIdx(y)
-    dirtyR(r) = true
     val n = if tailBg(r) != bgColor then cols else occ(r)
     if n > 0 then blankCells(r * cols, n, bgColor)
-    occ(r) = 0
-    tailBg(r) = bgColor
-    wrapped(r) = false
+    val k = r << 2
+    meta(k) = 0
+    meta(k + 1) = bgColor
+    meta(k + 2) = Screen.RowDirty // wrapped も下ろす
 
   def copyRow(srcY: Int, dstY: Int): Unit =
     val rs = lineIdx(srcY)
     val rd = lineIdx(dstY)
-    dirtyR(rd) = true
     val os = occ(rs)
     var n = math.max(os, occ(rd))
     if n < cols && tailBg(rs) != tailBg(rd) then n = cols
@@ -358,9 +363,9 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
         while x < n do
           copyExtra(s + x, d + x)
           x += 1
-    occ(rd) = os
-    tailBg(rd) = tailBg(rs)
-    wrapped(rd) = wrapped(rs)
+    setOcc(rd, os)
+    setTailBg(rd, tailBg(rs))
+    meta((rd << 2) + 2) = (meta((rs << 2) + 2) & Screen.RowWrapped) | Screen.RowDirty
 
   /** 画面全体を消去(履歴は残す)。 */
   def clearScreen(bgColor: Int): Unit =
@@ -428,12 +433,12 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     while x < end do
       val f = fl(b + x)
       if (f & CellFlags.WideSpacer) != 0 && (x == 0 || (fl(b + x - 1) & CellFlags.Wide) == 0) then
-        dirtyR(r) = true
+        setDirtyR(r)
         setCp(b + x, 0)
         setFl(b + x, f & ~CellFlags.WideSpacer)
         setZw(b + x, null)
       else if (f & CellFlags.Wide) != 0 && (x == cols - 1 || (fl(b + x + 1) & CellFlags.WideSpacer) == 0) then
-        dirtyR(r) = true
+        setDirtyR(r)
         setCp(b + x, 0)
         setFl(b + x, f & ~CellFlags.Wide)
         setZw(b + x, null)
@@ -442,6 +447,12 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
 object Screen:
   /** 1 セルの Int の数(cells の並び。fluorite.c.CellsC.CellInts と同じ)。 */
   final val CellInts = 4
+  /** 1 行の付帯情報の Int の数(occ, tailBg, 状態ビット, 予備)。 */
+  final val MetaInts = 4
+  /** 行の状態ビット: 前回の描画から書き換えた。 */
+  final val RowDirty = 0x1
+  /** 行の状態ビット: 次の行へ折り返されている。 */
+  final val RowWrapped = 0x2
   private var idCounter = 0
   private def nextId(): Int =
     idCounter += 1
