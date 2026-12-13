@@ -94,7 +94,10 @@ final class Pty:
    * master と otherFd(負なら無視)を poll。ビット 1 = master が読める、2 = otherFd、
    * 4 = 送信キューがあり master へ書ける(flush を呼ぶ)。0 はタイムアウト、-1 はエラー。
    */
-  def poll(otherFd: Int, timeoutMs: Int): Int = PtyC.pollIo(masterFd, outQ.nonEmpty, otherFd, timeoutMs)
+  def poll(otherFd: Int, timeoutMs: Int): Int = PtyC.pollIo(masterFd, otherFd, writeWaitFd, timeoutMs)
+
+  /** 送信キューがある間は master fd(書き込み可を待つ fd)、無ければ -1。読み取りスレッドを使う時に PtyC.pollIo へ渡す。 */
+  def writeWaitFd: Int = if outQ.nonEmpty then masterFd else -1
 
   def resize(cols: Int, rows: Int): Unit =
     if masterFd >= 0 then PtyC.setWinsize(masterFd, cols, rows): Unit

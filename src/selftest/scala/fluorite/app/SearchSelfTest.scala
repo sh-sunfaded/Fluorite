@@ -498,27 +498,50 @@ object SearchSelfTest:
       r.feed("\r\nfoo again")
       eq("two", r.input.search.matches.length, 2)
     }
-
-  // ---- ビューポート
-
-  // ---- 出力中の検索(差分での求め直し・読まれるまで遅らせる)
+    test("search: matches kept across output (only new rows are searched) equal a full search after every chunk") {
+      // 折り返した長い行・履歴の上限を超えるスクロール(先頭が切れた論理行)・行頭の全角(直前の行の印を変える)・
+      // 履歴の消去(CSI 3 J)・代替画面・リサイズを混ぜて流し、出力ごとの一致が毎回の全探索と同じであることを確かめる。
+      // 行頭に掛かる ^ と、行をまたぐ最長一致は、先頭が切れた論理行で結果が変わるので別に試す
+      for q <- Vector("ab", "^[ab]", "b[a-z ]*z") do
+        val r = new Rig(12, 4, sb = 30)
+        r.key(70, C | S): Unit
+        r.chars(q)
+        val rnd = new scala.util.Random(7)
+        val parts = Vector("ab", "xab", "a", "b", "\r\n", "\r\n", "\r\n", "abababababababab", "bxxxxxxxxxxxxxxxxxxxxxxxz", "日本ab", "あ",
+          "zz ab zz ", "\u001b[3J", "\u001b[?1049h", "\u001b[?1049l", "\u001b[2J", "\u001b[5;1H", "\u001b[1;12H日")
+        var i = 0
+        var bad = ""
+        var maxHist = 0
+        while i < 600 && bad.isEmpty do
+          val sb = new StringBuilder
+          var k = rnd.nextInt(6) + 1
+          while k > 0 do
+            sb ++= parts(rnd.nextInt(parts.length))
+            k -= 1
+          r.feed(sb.toString)
+          if i == 300 then
+            r.grid.resize(9, 5)
+            r.input.reset()
+          maxHist = math.max(maxHist, r.grid.historySize)
+          val full = Search.findAll(r.grid, r.input.search.regex.get)
+          if r.input.search.matches != full then bad = s"chunk $i: ${r.input.search.matches} vs $full"
+          i += 1
+        eq(s"$q: all chunks agree", bad, "")
+        eq(s"$q: history reached its limit", maxHist, 30)
+    }
 
   private def incrementalTests(): Unit =
-    test("search update: the incremental result equals a full rescan after random output, scrolling, clears, alt screen and resizes") {
+    test("search update: after random output, RIS, scroll regions, cursor moves, alt screen and resizes, refresh equals a full search") {
       val queries = Vector("a", "ab", "b c", "^a", "x$", "a.*b", "c ?c")
-      val E = "\u001b"
       var seed = 1
       while seed <= 40 do
         val rnd = new scala.util.Random(seed)
         val g = new Grid(12, 4, 25)
         val p = new VtParser(g)
         val q = queries(seed % queries.length)
-        val inc = new SearchState
-        val full = new SearchState
-        full.incremental = false
-        for st <- Seq(inc, full) do
-          st.begin(true, 0, 0)
-          st.setQuery(g, q)
+        val st = new SearchState
+        st.begin(true, 0, 0)
+        st.setQuery(g, q)
         val re = Regex.compileSmart(q).toOption.get
         var step = 0
         while step < 150 do
@@ -536,47 +559,13 @@ object SearchSelfTest:
           else if r < 90 then p.advance(s"${E}c".getBytes(UTF_8))
           else if r < 93 then g.resize(8 + rnd.nextInt(8), 3 + rnd.nextInt(3))
           else p.advance(("\n" * (1 + rnd.nextInt(30))).getBytes(UTF_8))
-          // 半分は refresh、半分は印だけ付けて読んだ時に求め直す
-          if rnd.nextBoolean() then inc.refresh(g) else inc.markStale(g)
-          full.refresh(g)
-          val label = s"seed $seed step $step /$q/"
-          eq(s"$label: matches", inc.matches, full.matches)
-          eq(s"$label: focus", inc.focus, full.focus)
-          eq(s"$label: same as findAll", inc.matches, Search.findAll(g, re))
+          st.refresh(g)
+          eq(s"seed $seed step $step /$q/: same as findAll", st.matches, Search.findAll(g, re))
           step += 1
         seed += 1
     }
-    test("search update: output only marks the result stale; it is recomputed once when read") {
-      val r = new Rig(20, 5, 1000)
-      r.feed(lines(50))
-      r.input.beginSearch(true)
-      r.chars("l1")
-      val before = r.input.search.rowsScanned
-      for i <- 0 until 100 do r.feed(s"\r\nl1x$i")
-      eq("nothing scanned while output arrives", r.input.search.rowsScanned, before)
-      eq("matches after reading", r.input.search.matches, Search.findAll(r.grid, Regex.compileSmart("l1").toOption.get))
-      val once = r.input.search.rowsScanned - before
-      yes(s"scanned $once rows once", once > 0 && once <= 100 + 5 + 1)
-      r.input.search.matches: Unit
-      eq("reading again scans nothing", r.input.search.rowsScanned - before, once)
-    }
-    test("search update: with a long history, one new line rescans only the screen, not the history") {
-      val g = new Grid(20, 5, 10000)
-      val p = new VtParser(g)
-      p.advance((0 until 8000).map(i => s"line $i").mkString("\r\n").getBytes(UTF_8))
-      val st = new SearchState
-      st.begin(true, 0, 0)
-      st.setQuery(g, "7")
-      val after = st.rowsScanned
-      yes(s"first search scans everything ($after rows)", after >= 8000)
-      for i <- 0 until 50 do
-        p.advance(s"\r\nnew 7 $i".getBytes(UTF_8))
-        st.markStale(g)
-        st.matches: Unit
-      val per = (st.rowsScanned - after) / 50.0
-      yes(s"about one screen per update ($per rows)", per <= 5 + 2)
-      eq("still the same as a full search", st.matches, Search.findAll(g, Regex.compileSmart("7").toOption.get))
-    }
+
+  // ---- ビューポート
 
   private def viewportTests(): Unit =
     test("viewport: starts at the bottom and shows the screen") {

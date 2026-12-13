@@ -157,29 +157,34 @@ object PtyC:
    * fdA と fdB の読み取り可否を poll する(負の fd は無視される)。
    * 戻り値のビット: 1 = fdA が読める(HUP/ERR 含む), 2 = fdB が読める。0 = タイムアウト, -1 = エラー。
    */
-  def pollIn(fdA: Int, fdB: Int, timeoutMs: Int): Int = pollIo(fdA, false, fdB, timeoutMs)
+  def pollIn(fdA: Int, fdB: Int, timeoutMs: Int): Int = pollIo(fdA, fdB, -1, timeoutMs)
 
   /**
-   * pollIn に加えて、writeA なら fdA の書き込み可否も待つ。戻り値のビット 4 = fdA へ書ける(送信キューを掃き出せる)。
+   * pollIn に加えて、fdW(負なら無視)の書き込み可否も待つ。戻り値のビット 4 = fdW へ書ける、または fdW が HUP/ERR
+   * (送信キューを掃き出す。エラーなら flush がキューを捨てる)。fdW は fdA と同じ fd でもよい。
    */
-  def pollIo(fdA: Int, writeA: Boolean, fdB: Int, timeoutMs: Int): Int =
-    val fds = stackalloc[PollFd](2)
+  def pollIo(fdA: Int, fdB: Int, fdW: Int, timeoutMs: Int): Int =
+    val fds = stackalloc[PollFd](3)
     val a = fds
     val b = fds + 1
+    val w = fds + 2
     a._1 = fdA
-    a._2 = if writeA then (POLLIN | POLLOUT).toShort else POLLIN
+    a._2 = POLLIN
     a._3 = 0.toShort
     b._1 = fdB
     b._2 = POLLIN
     b._3 = 0.toShort
-    val r = Posix.poll(fds, 2.toUSize, timeoutMs)
+    w._1 = fdW
+    w._2 = POLLOUT
+    w._3 = 0.toShort
+    val r = Posix.poll(fds, 3.toUSize, timeoutMs)
     if r < 0 then (if errno.errno == EINTR then 0 else -1)
     else
       val mask = (POLLIN | POLLERR | POLLHUP).toShort
       var out = 0
       if (a._3 & mask) != 0 then out |= 1
       if (b._3 & mask) != 0 then out |= 2
-      if writeA && (a._3 & POLLOUT) != 0 then out |= 4
+      if (w._3 & (POLLOUT | POLLERR | POLLHUP).toShort) != 0 then out |= 4
       out
 
   /** 子の終了を非ブロッキングで確認。-1: まだ実行中 / -2: waitpid エラー / >=0: 終了コード(シグナル死は 128+sig)。 */

@@ -177,6 +177,14 @@ final class VtParser(handler: TermHandler):
   import ParserState.*
   import VtParser.*
 
+  /**
+   * ハンドラが Grid ならその参照(それ以外は null)。advance の速い経路(印字の run・Ground の C0・CSI fast-path)では
+   * final クラスの Grid を直接呼び、トレイト TermHandler 経由の動的ディスパッチを避ける(LF scroll のプロファイルで約 6%)。
+   */
+  private val grid: Grid = handler match
+    case g: Grid => g
+    case _ => null
+
   private val MaxIntermediates = 2
   private val MaxOscParams = 16
   private val MaxOscRaw = 1 << 20
@@ -230,18 +238,22 @@ final class VtParser(handler: TermHandler):
         // 印字可能な ASCII の連続はまとめて渡す(1 文字ずつの print と同じ結果になる)
         var j = i + 1
         while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
-        handler.printAscii(bytes, i, j)
+        if grid ne null then grid.printAscii(bytes, i, j) else handler.printAscii(bytes, i, j)
         i = j
       else if b >= 0x80 && st == SGround && utf8Count == 0 then
         // M12: 非 ASCII を含む run は ESC の手前まで C の一括デコーダ(simdutf)に通す。途中で切れた末尾だけ 1 バイトずつの経路へ
         val n = fluorite.c.Utf8C.decode(bytes, i, math.min(end - i, cpBuf.length), cpBuf)
         val used = fluorite.c.Utf8C.consumed
         if used > 0 then
-          handler.printRun(cpBuf, 0, n)
+          if grid ne null then grid.printRun(cpBuf, 0, n) else handler.printRun(cpBuf, 0, n)
           i += used
         else
           step(b)
           i += 1
+      else if b < 0x20 && b != 0x1b && st == SGround && utf8Count == 0 then
+        // Ground の C0(CR / LF など)は状態機械を通さずに execute(ground() の b < 0x20 の枝と同じ)
+        if grid ne null then grid.execute(b) else handler.execute(b)
+        i += 1
       else if b == 0x1b && st == SGround && utf8Count == 0 then
         val j = csiFast(bytes, i, end)
         if j > i then i = j
@@ -256,6 +268,9 @@ final class VtParser(handler: TermHandler):
    * M12 の CSI fast-path。bytes(i) = ESC で Ground の時、`ESC [ 数字と ; ... 終端(0x40-0x7e)` を状態機械を通さず 1 回で読んで
    * handler.csiSimple に渡す。読めたら終端の次の位置、読めなければ(別の文字・32 個超のパラメータ・チャンクの途中で終わる)i を返し、
    * 呼び出し側が 1 バイトずつの経路に戻る(この時点では状態を何も変えていない)。結果は状態機械を通した時と同じ。
+   * Ghostty の stream.zig に倣って、先頭のプライベートマーカー(`? > < =`、DECSET の `ESC [ ? 25 h` など)と
+   * サブパラメータ(`:`、`ESC [ 38 : 2 :: r : g : b m` など)もこの経路で読む。マーカーは intermediates 1 個として渡す
+   * (状態機械の csiEntry が collect するのと同じ)。2 個目以降のマーカーなど、状態機械が ignore にする形は読まずに戻る。
    */
   private def csiFast(bytes: Array[Byte], i: Int, end: Int): Int =
     if i + 2 >= end || bytes(i + 1) != '[' then i
@@ -263,6 +278,9 @@ final class VtParser(handler: TermHandler):
       params.clear()
       var pv = 0
       var j = i + 2
+      val m = bytes(j).toInt
+      val marker = if m >= 0x3c && m <= 0x3f then m else 0
+      if marker != 0 then j += 1
       var result = i
       var go = true
       while go && j < end do
@@ -276,13 +294,23 @@ final class VtParser(handler: TermHandler):
             params.push(pv)
             pv = 0
             j += 1
+        else if c == 0x3a then
+          if params.isFull then go = false
+          else
+            params.extend(pv)
+            pv = 0
+            j += 1
         else if c >= 0x40 && c <= 0x7e then
           if !params.isFull then
             params.push(pv)
             param = 0
             intermediateIdx = 0
             ignoring = false
-            handler.csiSimple(params, c.toChar)
+            if marker == 0 then
+              if grid ne null then grid.csiSimple(params, c.toChar) else handler.csiSimple(params, c.toChar)
+            else
+              val im = VtParser.OneIntermediate(marker)
+              if grid ne null then grid.csiDispatch(params, im, false, c.toChar) else handler.csiDispatch(params, im, false, c.toChar)
             result = j + 1
           go = false
         else go = false
