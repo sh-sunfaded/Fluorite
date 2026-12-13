@@ -177,6 +177,14 @@ final class VtParser(handler: TermHandler):
   import ParserState.*
   import VtParser.*
 
+  /**
+   * ハンドラが Grid ならその参照(それ以外は null)。advance の速い経路(印字の run・Ground の C0・CSI fast-path)では
+   * final クラスの Grid を直接呼び、トレイト TermHandler 経由の動的ディスパッチを避ける(LF scroll のプロファイルで約 6%)。
+   */
+  private val grid: Grid = handler match
+    case g: Grid => g
+    case _ => null
+
   private val MaxIntermediates = 2
   private val MaxOscParams = 16
   private val MaxOscRaw = 1 << 20
@@ -230,18 +238,22 @@ final class VtParser(handler: TermHandler):
         // 印字可能な ASCII の連続はまとめて渡す(1 文字ずつの print と同じ結果になる)
         var j = i + 1
         while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
-        handler.printAscii(bytes, i, j)
+        if grid ne null then grid.printAscii(bytes, i, j) else handler.printAscii(bytes, i, j)
         i = j
       else if b >= 0x80 && st == SGround && utf8Count == 0 then
         // M12: 非 ASCII を含む run は ESC の手前まで C の一括デコーダ(simdutf)に通す。途中で切れた末尾だけ 1 バイトずつの経路へ
         val n = fluorite.c.Utf8C.decode(bytes, i, math.min(end - i, cpBuf.length), cpBuf)
         val used = fluorite.c.Utf8C.consumed
         if used > 0 then
-          handler.printRun(cpBuf, 0, n)
+          if grid ne null then grid.printRun(cpBuf, 0, n) else handler.printRun(cpBuf, 0, n)
           i += used
         else
           step(b)
           i += 1
+      else if b < 0x20 && b != 0x1b && st == SGround && utf8Count == 0 then
+        // Ground の C0(CR / LF など)は状態機械を通さずに execute(ground() の b < 0x20 の枝と同じ)
+        if grid ne null then grid.execute(b) else handler.execute(b)
+        i += 1
       else if b == 0x1b && st == SGround && utf8Count == 0 then
         val j = csiFast(bytes, i, end)
         if j > i then i = j
@@ -282,7 +294,7 @@ final class VtParser(handler: TermHandler):
             param = 0
             intermediateIdx = 0
             ignoring = false
-            handler.csiSimple(params, c.toChar)
+            if grid ne null then grid.csiSimple(params, c.toChar) else handler.csiSimple(params, c.toChar)
             result = j + 1
           go = false
         else go = false
