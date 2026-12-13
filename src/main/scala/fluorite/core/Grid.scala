@@ -117,6 +117,11 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   def isWrapped(y: Int): Boolean = scr.validRow(y) && scr.wrapped(scr.lineIdx(y))
 
+  /** セル (x, y) の文字(cellAt と同じ値。Cell を作らない)。範囲外は 0。 */
+  def cpAt(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.cp(scr.idx(x, y))
+  /** セル (x, y) のフラグ(cellAt と同じ値。Cell を作らない)。範囲外は 0。 */
+  def flagsAt(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.fl(scr.idx(x, y)) & ~F.Extra
+
   /** 1 行の文字列(全角のスペーサは飛ばし、右端の空白は除く)。 */
   def lineText(y: Int): String =
     if !scr.validRow(y) then ""
@@ -228,6 +233,8 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   /** 現在の画面の先頭から履歴へ押し出した行数の累計。選択範囲(絶対行 = y + scrollEpoch)の基準。 */
   def scrollEpoch: Long = scr.scrolled
+  /** 表示中の画面で履歴を消した回数(ED 3・RIS)。履歴の中身が scrollEpoch と無関係に変わったことを示す。 */
+  def historyClears: Long = scr.historyClears
 
   /**
    * 桁数・行数を変える。メイン画面は履歴を含めて新しい幅で折り直す(折り返しフラグに従う)。

@@ -92,6 +92,7 @@ object SearchSelfTest:
     if tests.isEmpty then
       regexTests()
       searchTests()
+      incrementalTests()
       viewportTests()
       viTests()
       hintTests()
@@ -499,6 +500,83 @@ object SearchSelfTest:
     }
 
   // ---- ビューポート
+
+  // ---- 出力中の検索(差分での求め直し・読まれるまで遅らせる)
+
+  private def incrementalTests(): Unit =
+    test("search update: the incremental result equals a full rescan after random output, scrolling, clears, alt screen and resizes") {
+      val queries = Vector("a", "ab", "b c", "^a", "x$", "a.*b", "c ?c")
+      val E = "\u001b"
+      var seed = 1
+      while seed <= 40 do
+        val rnd = new scala.util.Random(seed)
+        val g = new Grid(12, 4, 25)
+        val p = new VtParser(g)
+        val q = queries(seed % queries.length)
+        val inc = new SearchState
+        val full = new SearchState
+        full.incremental = false
+        for st <- Seq(inc, full) do
+          st.begin(true, 0, 0)
+          st.setQuery(g, q)
+        val re = Regex.compileSmart(q).toOption.get
+        var step = 0
+        while step < 150 do
+          val r = rnd.nextInt(100)
+          if r < 70 then
+            val n = 1 + rnd.nextInt(40)
+            val sb = new java.lang.StringBuilder
+            for _ <- 0 until n do sb.append("aabbcx  \r\n漢"(rnd.nextInt(11)))
+            p.advance(sb.toString.getBytes(UTF_8))
+          else if r < 74 then p.advance(s"$E[3J".getBytes(UTF_8))
+          else if r < 78 then p.advance(s"$E[2J$E[H".getBytes(UTF_8))
+          else if r < 82 then p.advance(s"$E[${1 + rnd.nextInt(4)};${1 + rnd.nextInt(12)}H".getBytes(UTF_8))
+          else if r < 85 then p.advance((if rnd.nextBoolean() then s"$E[?1049h" else s"$E[?1049l").getBytes(UTF_8))
+          else if r < 88 then p.advance((if rnd.nextBoolean() then s"$E[2;3r" else s"$E[r").getBytes(UTF_8))
+          else if r < 90 then p.advance(s"${E}c".getBytes(UTF_8))
+          else if r < 93 then g.resize(8 + rnd.nextInt(8), 3 + rnd.nextInt(3))
+          else p.advance(("\n" * (1 + rnd.nextInt(30))).getBytes(UTF_8))
+          // 半分は refresh、半分は印だけ付けて読んだ時に求め直す
+          if rnd.nextBoolean() then inc.refresh(g) else inc.markStale(g)
+          full.refresh(g)
+          val label = s"seed $seed step $step /$q/"
+          eq(s"$label: matches", inc.matches, full.matches)
+          eq(s"$label: focus", inc.focus, full.focus)
+          eq(s"$label: same as findAll", inc.matches, Search.findAll(g, re))
+          step += 1
+        seed += 1
+    }
+    test("search update: output only marks the result stale; it is recomputed once when read") {
+      val r = new Rig(20, 5, 1000)
+      r.feed(lines(50))
+      r.input.beginSearch(true)
+      r.chars("l1")
+      val before = r.input.search.rowsScanned
+      for i <- 0 until 100 do r.feed(s"\r\nl1x$i")
+      eq("nothing scanned while output arrives", r.input.search.rowsScanned, before)
+      eq("matches after reading", r.input.search.matches, Search.findAll(r.grid, Regex.compileSmart("l1").toOption.get))
+      val once = r.input.search.rowsScanned - before
+      yes(s"scanned $once rows once", once > 0 && once <= 100 + 5 + 1)
+      r.input.search.matches: Unit
+      eq("reading again scans nothing", r.input.search.rowsScanned - before, once)
+    }
+    test("search update: with a long history, one new line rescans only the screen, not the history") {
+      val g = new Grid(20, 5, 10000)
+      val p = new VtParser(g)
+      p.advance((0 until 8000).map(i => s"line $i").mkString("\r\n").getBytes(UTF_8))
+      val st = new SearchState
+      st.begin(true, 0, 0)
+      st.setQuery(g, "7")
+      val after = st.rowsScanned
+      yes(s"first search scans everything ($after rows)", after >= 8000)
+      for i <- 0 until 50 do
+        p.advance(s"\r\nnew 7 $i".getBytes(UTF_8))
+        st.markStale(g)
+        st.matches: Unit
+      val per = (st.rowsScanned - after) / 50.0
+      yes(s"about one screen per update ($per rows)", per <= 5 + 2)
+      eq("still the same as a full search", st.matches, Search.findAll(g, Regex.compileSmart("7").toOption.get))
+    }
 
   private def viewportTests(): Unit =
     test("viewport: starts at the bottom and shows the screen") {
