@@ -228,6 +228,20 @@ void fl_reader_stop() {
   masterFd = -1;
 }
 
+// foot の delayed-render(下限): リングの書き込み位置が lowerNs 以内に進むか(EOF も)を 50 us 刻みで見る。進めば 1。
+// メインスレッドが「今あるものを描く前に、続きがすぐ来るなら待つ」ために使う(上限は呼び出し側が持つ)
+int fl_reader_wait_more(long long lowerNs) {
+  if (!running) return 0;
+  uint64_t h0 = head.load(std::memory_order_acquire);
+  long t0 = nowNs();
+  for (;;) {
+    if (head.load(std::memory_order_acquire) != h0 || eofFlag.load(std::memory_order_acquire)) return 1;
+    if (nowNs() - t0 >= lowerNs) return 0;
+    timespec ts = {0, 50000};
+    nanosleep(&ts, nullptr);
+  }
+}
+
 long long fl_reader_wakeups() { return (long long)wakeups.load(); }
 long long fl_reader_full_waits() { return (long long)fullWaits.load(); }
 long long fl_reader_reads() { return (long long)reads.load(); }

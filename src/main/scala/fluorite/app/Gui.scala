@@ -77,6 +77,14 @@ object Gui:
     val reader = !sys.env.get("FLUORITE_READER").contains("0") && fluorite.c.ReaderC.start(pty.masterFd)
     val dataFd = if reader then fluorite.c.ReaderC.notifyFd else pty.masterFd
     var reapedAt = 0L
+    // foot の delayed-render: 出力を描く前に、続きが 0.5 ms 以内に来るなら待つ。最初に待ち始めてから 8.3 ms で打ち切って描く。
+    // 細切れに届く出力(1 行ずつ書くプログラム等)を 1 フレームにまとめ、途中の状態を描く無駄を減らす。FLUORITE_DELAYED_RENDER=0 で無効。
+    // Wayland の frame callback を使う時は合成器がすでにフレームの数を抑えているので使わない(計測で差が無く、待つ分だけ CPU が増えた)
+    val delayedRender = reader && !wlFrames && !sys.env.get("FLUORITE_DELAYED_RENDER").contains("0")
+    val delayLowerNs = 500000L
+    val delayUpperNs = 8300000L
+    var delayStartNs = 0L
+    var delayedWaits = 0L
     val (bindings, bindingWarnings) = KeyBindings.withConfig(cfg.keyboardBindings)
     bindingWarnings.foreach(w => System.err.println(s"fluorite: warning: $w"))
     def geometryFor(fw: Int): Geometry =
@@ -155,7 +163,13 @@ object Gui:
           rounds += 1
           ready =
             if done then 0
-            else if reader then (if fluorite.c.ReaderC.available > 0 then 1 else 0)
+            else if reader then
+              if fluorite.c.ReaderC.available > 0 then 1
+              else if delayedRender && bytesSincePresent > 0 && {
+                  if delayStartNs == 0L then delayStartNs = System.nanoTime()
+                  System.nanoTime() - delayStartNs < delayUpperNs
+                } && { delayedWaits += 1; fluorite.c.ReaderC.waitMore(delayLowerNs) } then 1
+              else 0
             else pty.poll(-1, 0)
         GlfwC.pollEvents()
         if session.input.quitRequested then done = true
@@ -238,6 +252,7 @@ object Gui:
             fullSwaps += 1
           pacer.observe((System.nanoTime() - tFrame0) / 1e6)
           bytesSincePresent = 0L
+          delayStartNs = 0L
           lastW = w
           lastH = h
           lastPresentMs = tNow
@@ -322,7 +337,7 @@ object Gui:
       GlfwC.terminate()
     if maxFrames > 0 then
       if wlFrames then println(s"gui smoke: wayland frame callbacks: requested=${fluorite.c.WaylandC.requests} done=${fluorite.c.WaylandC.dones} timeouts=$wlTimeouts")
-      if reader then println(s"gui smoke: pty reader thread: wakeups=${fluorite.c.ReaderC.wakeups} full-waits=${fluorite.c.ReaderC.fullWaits}")
+      if reader then println(s"gui smoke: pty reader thread: wakeups=${fluorite.c.ReaderC.wakeups} full-waits=${fluorite.c.ReaderC.fullWaits} delayed-render waits=$delayedWaits")
       println(s"gui smoke: egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported} damage-swaps=$damageSwaps full-swaps=$fullSwaps")
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))

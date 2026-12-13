@@ -13,6 +13,7 @@ private[c] object ReaderX:
   def fl_reader_wakeups(): CLongLong = extern
   def fl_reader_full_waits(): CLongLong = extern
   def fl_reader_reads(): CLongLong = extern
+  def fl_reader_wait_more(lowerNs: CLongLong): CInt = extern
 
 /**
  * M17: PTY の読み取りスレッド(C 側、c/fluorite_reader.cpp)。スレッドは C の中で作り、Scala のオブジェクトには触れない。
@@ -33,6 +34,8 @@ object ReaderC:
   def eof: Boolean = fl_reader_eof() != 0
   /** スレッドを止めて join する。master fd はこの後で閉じる。 */
   def stop(): Unit = fl_reader_stop()
+  /** 続きが lowerNs 以内に届くか待つ(foot の delayed-render の下限)。届いたら(または EOF)true。 */
+  def waitMore(lowerNs: Long): Boolean = fl_reader_wait_more(lowerNs) != 0
   def wakeups: Long = fl_reader_wakeups()
   def fullWaits: Long = fl_reader_full_waits()
   def reads: Long = fl_reader_reads()
