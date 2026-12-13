@@ -177,12 +177,9 @@ object Reflow:
       if srcRow < rowsOut then
         val d = s.base(yy)
         val o = srcRow * newCols
-        System.arraycopy(out.cp, o, s.cp, d, newCols)
-        System.arraycopy(out.fg, o, s.fg, d, newCols)
-        System.arraycopy(out.bg, o, s.bg, d, newCols)
-        System.arraycopy(out.fl, o, s.fl, d, newCols)
         var k = 0
         while k < newCols do
+          s.setCell(d + k, out.cp(o + k), out.fg(o + k), out.bg(o + k), out.fl(o + k))
           if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zw(o + k) != null then
             s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zw(o + k))
           k += 1
