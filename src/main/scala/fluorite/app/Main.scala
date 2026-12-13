@@ -67,8 +67,55 @@ object Main:
         System.err.println(s"fluorite: error: ${e.getMessage}")
         1
 
+  /**
+   * `FLUORITE_BENCH=search fluorite --bench`: 履歴 10000 行を埋めた端末で、検索(/error)やヒントを開いたまま出力を流した時の処理量。
+   * GUI と同じく 4 KiB ずつ Session.feed に渡す(1 回ごとに検索の一致とヒントを求め直す)。
+   */
+  private def benchSearch(): Int =
+    val hist = sys.env.get("FLUORITE_BENCH_HIST").flatMap(_.toIntOption).getOrElse(10000)
+    val mb = sys.env.get("FLUORITE_BENCH_MB").flatMap(_.toIntOption).getOrElse(2)
+    def text(i: Int): String =
+      (i % 4) match
+        case 0 => s"src/main/scala/fluorite/core/Grid.scala:$i:12: error: value foo is not a member of Bar ($i)\r\n"
+        case 1 => s"[info] compiling ${i % 97} Scala sources to /tmp/work/target/classes ...\r\n"
+        case 2 => s"see https://github.com/example/repo/issues/$i for details, or ./docs/notes-$i.md\r\n"
+        case _ => s"  at fluorite.core.Grid.print(Grid.scala:${i % 1000}) plain text line number $i padding padding\r\n"
+    val fill = (0 until hist + 100).map(text).mkString.getBytes(StandardCharsets.UTF_8)
+    val stream = {
+      val out = new ByteArrayOutputStream(mb << 20)
+      var i = 0
+      while out.size < (mb << 20) do
+        val b = text(i).getBytes(StandardCharsets.UTF_8)
+        out.write(b, 0, b.length)
+        i += 1
+      out.toByteArray
+    }
+    for mode <- Vector("plain", "search", "hints") do
+      val g = new fluorite.core.Grid(120, 40, hist)
+      val s = new Session(g, _ => (), new fluorite.core.MemoryClipboard, fluorite.core.Osc52Mode.CopyPaste,
+        fluorite.core.KeyBindings.default, Geometry(10, 20, 0, 0))
+      s.feed(fill, 0, fill.length)
+      mode match
+        case "search" =>
+          s.input.search.begin(true, 0, 0)
+          s.input.search.setQuery(g, "error")
+        case "hints" => s.input.hints.begin(g)
+        case _ => ()
+      val t0 = System.nanoTime()
+      var off = 0
+      var calls = 0
+      while off < stream.length do
+        val n = math.min(4096, stream.length - off)
+        s.feed(stream, off, n)
+        off += n
+        calls += 1
+      val secs = (System.nanoTime() - t0) / 1e9
+      println(f"bench-search: $mode%-7s hist=$hist ${stream.length / 1048576.0}%.0f MiB in ${secs}%.3f s = ${stream.length / 1048576.0 / secs}%.2f MiB/s, ${secs * 1000 / calls}%.3f ms per 4 KiB")
+    0
+
   /** `--bench`: パーサ + Grid の処理量(MB/s)。vtebench の代わりの簡易計測(M9)。 */
   private def bench(): Int =
+    if sys.env.get("FLUORITE_BENCH").contains("search") then return benchSearch()
     val mb = 32
     def mk(chunk: String): Array[Byte] =
       val c = chunk.getBytes(StandardCharsets.UTF_8)

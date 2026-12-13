@@ -224,6 +224,14 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   /** 表示上の行 yView(0 = 表示の先頭)のセル。オフセットを反映する。 */
   def viewCellAt(x: Int, yView: Int): Cell = cellAt(x, yView - displayOffset)
 
+  /** 今の画面(メイン / 代替)の器。リサイズや画面の切り替えで別のものになる(検索のキャッシュを捨てる目印)。 */
+  private[core] def contentKey: AnyRef = scr
+
+  /** cellAt(x, y).cp と同じ値を、Cell を作らずに返す(検索・ヒントの走査用。範囲外は 0)。 */
+  def cpAt(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.cp(scr.idx(x, y))
+  /** cellAt(x, y).flags と同じ値を、Cell を作らずに返す。 */
+  def flagsAt(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.fl(scr.idx(x, y)) & ~F.Extra
+
   // ------------------------------------------------------------------ リサイズ(M6)
 
   /** 現在の画面の先頭から履歴へ押し出した行数の累計。選択範囲(絶対行 = y + scrollEpoch)の基準。 */
