@@ -25,8 +25,13 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   def cols: Int = colsN
   def rows: Int = rowsN
 
-  private var primary = new Screen(initCols, initRows, scrollbackLimit)
-  private var altScreen = new Screen(initCols, initRows, 0)
+  /** セルの見た目の表(この Grid の画面すべてが共有する。8 バイトのセル)。 */
+  private val styles = new StyleTable
+  /** 計測・検査用: 見た目の表の大きさと片付けた回数。 */
+  def styleCount: Int = styles.size
+  def styleCompactions: Int = styles.compactions
+  private var primary = new Screen(initCols, initRows, scrollbackLimit, styles)
+  private var altScreen = new Screen(initCols, initRows, 0, styles)
   private var scr: Screen = primary
   private var inAlt = false
 
@@ -257,7 +262,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       clampCursor(rr.screen.saved, newCols, newRows)
       // 代替画面
       val a = altScreen
-      val ns = new Screen(newCols, newRows, 0)
+      val ns = new Screen(newCols, newRows, 0, styles)
       var y = 0
       while y < math.min(rowsN, newRows) do
         val n = math.min(oldCols, newCols)
@@ -440,7 +445,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           val n = math.min(until - i, cols - x)
           val k =
             if hasExtra || n < Grid.CBulkMin then 0
-            else fluorite.c.CellsC.putAscii(scr.cells, j, bytes, i, n, fg, bg, flags)
+            else fluorite.c.CellsC.putAscii(scr.cells, j, bytes, i, n, scr.styles.intern(fg, bg, flags & ~Screen.StructFlags))
           if k > 0 then
             if x + k == cols then scr.setWrappedPhys(scr.lineIdx(y), false)
             i += k
@@ -481,7 +486,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         var m = i + 1
         while m < until && Grid.bulkPrintable(cps(m)) do m += 1
         val w = fluorite.c.CellsC.putRun(scr.cells, scr.idx(x, y), cps, i, m - i, CharWidth.bmp, cols - x,
-          cur.fg, cur.bg, cur.flags)
+          scr.styles.intern(cur.fg, cur.bg, cur.flags & ~Screen.StructFlags))
         val used = fluorite.c.CellsC.runUsed
         if used == 0 then
           print(cp)
@@ -731,7 +736,10 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       case 'K' => clearLineMode(arg(params, 0, 0))
       case 'L' => insertBlankLines(arg(params, 0, 1))
       case 'M' => deleteLines(arg(params, 0, 1))
-      case 'm' => sgr(params)
+      case 'm' =>
+        sgr(params)
+        // 見た目の表が増えすぎたら片付ける(SGR の後は、どの画面もこの表の番号だけを持っている安全な所)
+        if styles.needsCompact then styles.compact(primary, altScreen)
       case 'n' =>
         arg(params, 0, 0) match
           case 5 => reply("\u001b[0n")
@@ -1203,7 +1211,8 @@ object Grid:
   inline def bulkPrintable(cp: Int): Boolean = cp >= 0x20 && (cp < 0x7f || cp >= 0xa0)
 
   // C 側の全角ビットは CellFlags と同じ値であること
-  require(fluorite.c.CellsC.WideBit == CellFlags.Wide && fluorite.c.CellsC.WideSpacerBit == CellFlags.WideSpacer &&
+  require(fluorite.c.CellsC.WideBit == (CellFlags.Wide << Screen.StructShift) &&
+    fluorite.c.CellsC.WideSpacerBit == (CellFlags.WideSpacer << Screen.StructShift) &&
     fluorite.c.CellsC.CellInts == Screen.CellInts,
     "CellFlags changed: update c/fluorite_cells.cpp")
 

@@ -167,7 +167,7 @@ object Reflow:
     if newCurRow < top then top = newCurRow
     val hist = math.min(top, maxHistory)
     val first = top - hist
-    val s = new Screen(newCols, newRows, maxHistory)
+    val s = new Screen(newCols, newRows, maxHistory, old.styles)
     s.reserve(hist)
     s.histLen = hist
     var r = 0

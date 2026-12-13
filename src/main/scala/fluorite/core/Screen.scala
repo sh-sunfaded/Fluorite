@@ -96,31 +96,61 @@ final class CellExtra(val ul: Int, val link: Int, val zw: String)
  *    不変条件: 物理行 r の [occ(r), cols) のセルは cp = fg = fl = 0 かつ bg = tailBg(r)。
  *    セルを書く側は touch で occ を伸ばす約束。行の消去は [0, occ) だけ掃除すればよい。
  */
-final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
+final class Screen(val cols: Int, val rows: Int, val maxHistory: Int, val styles: StyleTable):
   require(cols > 0 && rows > 0 && maxHistory >= 0)
   private val maxCap = rows + maxHistory
   private var cap = rows
   /**
-   * セル: 1 セル = Int 4 つ(cp, fg, bg, fl)を並べた 1 本の配列。セル i の cp は cells(4i)。
-   * 4 本の配列に分けていた時は、LF で一番古い行を使い回すたびに冷えたキャッシュ行を 4 本読んでいた(履歴 10000 行で LF が半分の速さ)。
-   * 並べておけば 1 本で済む。C 側(fluorite.c.CellsC)も同じ並びを前提にする。
+   * セル: 1 セル = Int 2 つ = 8 バイト(Ghostty の Cell + style id に倣う)。セル i の 2 つは cells(2i), cells(2i + 1)。
+   *  - cells(2i): コードポイント(下位 21 ビット)+ セルの形のビット(Wide / WideSpacer / LeadingSpacer / Extra を StructShift だけ上へ)
+   *  - cells(2i + 1): 見た目(fg, bg, 属性ビット)の表(StyleTable)の番号。0 は既定(0, 0, 0)
+   * 以前は cp, fg, bg, fl の Int 4 つ(16 バイト)で、行の書き込み・コピー・消去・LF の使い回しが触るメモリが倍あった。
+   * 外から見た値(cp / fg / bg / fl)は以前と同じ。C 側(fluorite.c.CellsC)も同じ並びを前提にする。
    */
   var cells = new Array[Int](cap * cols * Screen.CellInts)
-  inline def cp(i: Int): Int = cells(i << 2)
-  inline def fg(i: Int): Int = cells((i << 2) + 1)
-  inline def bg(i: Int): Int = cells((i << 2) + 2)
-  inline def fl(i: Int): Int = cells((i << 2) + 3)
-  inline def setCp(i: Int, v: Int): Unit = cells(i << 2) = v
-  inline def setFg(i: Int, v: Int): Unit = cells((i << 2) + 1) = v
-  inline def setBg(i: Int, v: Int): Unit = cells((i << 2) + 2) = v
-  inline def setFl(i: Int, v: Int): Unit = cells((i << 2) + 3) = v
-  /** セル i の 4 つをまとめて書く(副表はそのまま。fl に Extra ビットが無ければ無視される)。 */
+  inline def cp(i: Int): Int = cells(i << 1) & Screen.CpMask
+  /** セル i の見た目の番号(StyleTable)。 */
+  inline def sid(i: Int): Int = cells((i << 1) + 1)
+  inline def fg(i: Int): Int = styles.fg(cells((i << 1) + 1))
+  inline def bg(i: Int): Int = styles.bg(cells((i << 1) + 1))
+  inline def fl(i: Int): Int = styles.fl(cells((i << 1) + 1)) | ((cells(i << 1) >>> Screen.StructShift) & Screen.StructFlags)
+  inline def setCp(i: Int, v: Int): Unit =
+    val b = i << 1
+    cells(b) = (cells(b) & ~Screen.CpMask) | (v & Screen.CpMask)
+  def setFg(i: Int, v: Int): Unit =
+    val s = sid(i)
+    cells((i << 1) + 1) = styles.intern(v, styles.bg(s), styles.fl(s))
+  def setBg(i: Int, v: Int): Unit =
+    val s = sid(i)
+    cells((i << 1) + 1) = styles.intern(styles.fg(s), v, styles.fl(s))
+  /** fl を書く: 形のビットはセルへ、属性ビットは見た目の番号へ(属性が変わらなければ番号はそのまま)。 */
+  def setFl(i: Int, v: Int): Unit =
+    val b = i << 1
+    cells(b) = (cells(b) & Screen.CpMask) | ((v & Screen.StructFlags) << Screen.StructShift)
+    val s = cells(b + 1)
+    val a = v & ~Screen.StructFlags
+    if styles.fl(s) != a then cells(b + 1) = styles.intern(styles.fg(s), styles.bg(s), a)
+  /** セル i をまとめて書く(副表はそのまま。fl に Extra ビットが無ければ無視される)。 */
   inline def setCell(i: Int, cpv: Int, fgv: Int, bgv: Int, flv: Int): Unit =
-    val b = i << 2
-    cells(b) = cpv
-    cells(b + 1) = fgv
-    cells(b + 2) = bgv
-    cells(b + 3) = flv
+    val b = i << 1
+    cells(b) = (cpv & Screen.CpMask) | ((flv & Screen.StructFlags) << Screen.StructShift)
+    cells(b + 1) = styles.intern(fgv, bgv, flv & ~Screen.StructFlags)
+
+  /** StyleTable.compact 用: このリングのセルが使っている見た目の番号に印を付ける(論理の範囲外の行も含めて全部)。 */
+  private[core] def markStyles(used: Array[Boolean]): Unit =
+    var k = 1
+    val e = cells.length
+    while k < e do
+      used(cells(k)) = true
+      k += 2
+
+  /** StyleTable.compact 用: 見た目の番号を付け替える。 */
+  private[core] def remapStyles(remap: Array[Int]): Unit =
+    var k = 1
+    val e = cells.length
+    while k < e do
+      cells(k) = remap(cells(k))
+      k += 2
   /**
    * 物理行ごとの付帯情報(Ghostty の Row に倣って 1 行 = Int 4 つに並べる): occ(占有セル数)、tailBg(occ 以降のセルの背景色)、
    * 状態ビット(RowDirty / RowWrapped)、予備。以前は occ / tailBg / dirty / wrapped を 4 本の配列に分けて持っていて、
@@ -322,13 +352,15 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
    * java.util.Arrays.fill は Scala Native 0.5 では範囲検査で値をボックス化するので使わない(LF scroll の約 6 割を使っていた)。
    */
   private def blankCells(from: Int, n: Int, bgColor: Int): Unit =
+    val s = styles.blank(bgColor)
     if n < Screen.ShortClear then
-      var i = from
-      val to = from + n
-      while i < to do
-        setCell(i, 0, 0, bgColor, 0)
-        i += 1
-    else fluorite.c.CellsC.clear(cells, from, n, bgColor)
+      var k = from << 1
+      val to = (from + n) << 1
+      while k < to do
+        cells(k) = 0
+        cells(k + 1) = s
+        k += 2
+    else fluorite.c.CellsC.clear(cells, from, n, s)
 
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
     if x1 > x0 then
@@ -446,7 +478,13 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
 
 object Screen:
   /** 1 セルの Int の数(cells の並び。fluorite.c.CellsC.CellInts と同じ)。 */
-  final val CellInts = 4
+  final val CellInts = 2
+  /** cells(2i) のうちコードポイントの部分(U+10FFFF まで入る 21 ビット)。 */
+  final val CpMask = 0x1fffff
+  /** セルの形のビット(fl のうち見た目の表に入れず、セル自身が持つもの)。 */
+  final val StructFlags = CellFlags.Wide | CellFlags.WideSpacer | CellFlags.LeadingSpacer | CellFlags.Extra
+  /** 形のビットを cells(2i) のどこに置くか(0xf000 << 9 = ビット 21–24。コードポイントの上)。 */
+  final val StructShift = 9
   /** 1 行の付帯情報の Int の数(occ, tailBg, 状態ビット, 予備)。 */
   final val MetaInts = 4
   /** 行の状態ビット: 前回の描画から書き換えた。 */
@@ -463,3 +501,135 @@ object Screen:
 
   /** これより短い範囲の消去は C を呼ばずにその場で書く(LF scroll のように 1 セルだけの消去が多い時の呼び出しの手間を省く)。 */
   final val ShortClear = 16
+
+/**
+ * セルの見た目(fg, bg, 属性ビット)の表(Ghostty の style set に倣う)。セルは表の番号だけを持つ(Screen.cells)。
+ * Grid ごとに 1 つで、その Grid の画面(メイン・代替・リサイズで作り直したもの)が共有する。番号 0 は既定(0, 0, 0)。
+ * 番号は使われなくなっても残るので、増えすぎたら Grid が安全な所(SGR の後)で compact を呼び、
+ * 全セルを走査して使われている番号だけに詰め直す。
+ */
+final class StyleTable:
+  private var fgA = new Array[Int](StyleTable.InitCap)
+  private var bgA = new Array[Int](StyleTable.InitCap)
+  private var flA = new Array[Int](StyleTable.InitCap)
+  private var n = 1
+  /** 開番地法の表: 番号 + 1(0 = 空き)。 */
+  private var slots = new Array[Int](StyleTable.InitCap * 2)
+  private var limit = StyleTable.CompactAt
+  // 直近に引いた 1 件(カーソルの見た目はたいてい続けて使う)と、空白(0, bg, 0)の 1 件
+  private var lastFg = 0
+  private var lastBg = 0
+  private var lastFl = 0
+  private var lastId = 0
+  private var blankBg = 0
+  private var blankId = 0
+  /** 検査・計測用: 片付けた回数。 */
+  var compactions = 0
+
+  def size: Int = n
+  inline def fg(id: Int): Int = fgA(id)
+  inline def bg(id: Int): Int = bgA(id)
+  inline def fl(id: Int): Int = flA(id)
+  /** 番号が増えすぎた(compact を呼ぶ頃合い)。 */
+  def needsCompact: Boolean = n >= limit
+
+  /** (fg, bg, 属性ビット)の番号。無ければ足す。 */
+  def intern(f: Int, b: Int, a: Int): Int =
+    if f == lastFg && b == lastBg && a == lastFl then lastId
+    else
+      val id = lookup(f, b, a)
+      lastFg = f
+      lastBg = b
+      lastFl = a
+      lastId = id
+      id
+
+  /** 空白のセル(0, bg, 0)の番号。 */
+  def blank(b: Int): Int =
+    if b == blankBg then blankId
+    else
+      val id = lookup(0, b, 0)
+      blankBg = b
+      blankId = id
+      id
+
+  private def slotOf(f: Int, b: Int, a: Int): Int =
+    var h = f * 0x9e3779b1 ^ Integer.rotateLeft(b * 0x85ebca6b, 13) ^ Integer.rotateLeft(a * 0xc2b2ae35, 7)
+    h ^= h >>> 16
+    h & (slots.length - 1)
+
+  private def lookup(f: Int, b: Int, a: Int): Int =
+    var s = slotOf(f, b, a)
+    var found = -1
+    while found < 0 do
+      val v = slots(s)
+      if v == 0 then
+        found = add(f, b, a)
+      else
+        val id = v - 1
+        if fgA(id) == f && bgA(id) == b && flA(id) == a then found = id
+        else s = (s + 1) & (slots.length - 1)
+    found
+
+  private def add(f: Int, b: Int, a: Int): Int =
+    if n == fgA.length then
+      fgA = java.util.Arrays.copyOf(fgA, n * 2)
+      bgA = java.util.Arrays.copyOf(bgA, n * 2)
+      flA = java.util.Arrays.copyOf(flA, n * 2)
+    val id = n
+    fgA(id) = f
+    bgA(id) = b
+    flA(id) = a
+    n += 1
+    if n * 2 > slots.length then rehash(slots.length * 2) else insertSlot(id)
+    id
+
+  private def insertSlot(id: Int): Unit =
+    var s = slotOf(fgA(id), bgA(id), flA(id))
+    while slots(s) != 0 do s = (s + 1) & (slots.length - 1)
+    slots(s) = id + 1
+
+  private def rehash(size: Int): Unit =
+    slots = new Array[Int](size)
+    var id = 0
+    while id < n do
+      insertSlot(id)
+      id += 1
+
+  /**
+   * 使われている番号だけに詰め直す。screens はこの表を共有する画面すべて(どれかを漏らすとその画面の番号が壊れる)。
+   * 走査はセルの数に比例するので、次に呼ぶ頃合い(limit)は詰めた後の数の 2 倍に延ばす。
+   */
+  def compact(screens: Screen*): Unit =
+    val used = new Array[Boolean](n)
+    used(0) = true
+    screens.foreach(_.markStyles(used))
+    val remap = new Array[Int](n)
+    var live = 0
+    var id = 0
+    while id < n do
+      if used(id) then
+        remap(id) = live
+        fgA(live) = fgA(id)
+        bgA(live) = bgA(id)
+        flA(live) = flA(id)
+        live += 1
+      id += 1
+    n = live
+    var cap = StyleTable.InitCap
+    while cap < n * 2 do cap *= 2
+    rehash(cap)
+    screens.foreach(_.remapStyles(remap))
+    lastFg = 0
+    lastBg = 0
+    lastFl = 0
+    lastId = 0
+    blankBg = 0
+    blankId = 0
+    limit = math.max(StyleTable.CompactAt, n * 2)
+    compactions += 1
+
+object StyleTable:
+  final val InitCap = 256
+  /** 番号がこの数に達したら片付ける(最初の目安)。 */
+  final val CompactAt = 4096
