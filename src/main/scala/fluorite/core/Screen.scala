@@ -366,6 +366,10 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def clearHistory(): Unit =
     // 履歴行は画面の先頭より前にある。リングを進めずに論理的に捨てるだけでよい(中身は再利用時に上書きされる)
     histLen = 0
+    historyClears += 1
+
+  /** clearHistory を呼んだ回数(検索の差分更新が、履歴が消されたことに気づくため)。 */
+  var historyClears = 0L
 
   /**
    * [regTop, regBot](両端含む)を n 行上へスクロール。空いた下側は bgColor で埋める。

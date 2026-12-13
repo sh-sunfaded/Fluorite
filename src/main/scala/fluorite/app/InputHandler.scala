@@ -75,7 +75,8 @@ final class InputHandler(
   /** 出力のたびに呼ぶ: 検索・ヒント・vi カーソルを、スクロールした内容に合わせ直す。 */
   def onOutput(): Unit =
     vi.sync()
-    if search.active then search.refresh(grid)
+    // 検索は印を付けるだけ。一致は次に読まれた時(描画など)に一度だけ、差分で求め直す
+    search.markStale(grid)
     if hints.active then hints.begin(grid)
 
   /** PTY へ打鍵を送る。表示が上にスクロールしていたら末尾へ戻す(alacritty と同じ)。 */
