@@ -253,10 +253,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
       var y = 0
       while y < math.min(rowsN, newRows) do
         val n = math.min(oldCols, newCols)
-        System.arraycopy(a.cp, a.base(y), ns.cp, ns.base(y), n)
-        System.arraycopy(a.fg, a.base(y), ns.fg, ns.base(y), n)
-        System.arraycopy(a.bg, a.base(y), ns.bg, ns.base(y), n)
-        System.arraycopy(a.fl, a.base(y), ns.fl, ns.base(y), n)
+        System.arraycopy(a.cells, a.base(y) * Screen.CellInts, ns.cells, ns.base(y) * Screen.CellInts, n * Screen.CellInts)
         var k = 0
         while k < n do
           ns.copyExtraFrom(a, a.base(y) + k, ns.base(y) + k)
@@ -338,20 +335,17 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     val i = scr.idx(x, cur.y)
     val old = scr.fl(i)
     if (old & (F.Wide | F.WideSpacer)) != 0 then
-      if (old & F.Wide) != 0 && x < cols - 1 then scr.fl(i + 1) = scr.fl(i + 1) & ~F.WideSpacer
+      if (old & F.Wide) != 0 && x < cols - 1 then scr.setFl(i + 1, scr.fl(i + 1) & ~F.WideSpacer)
       else if x > 0 then
-        scr.cp(i - 1) = 0
-        scr.fl(i - 1) = scr.fl(i - 1) & ~F.Wide
+        scr.setCp(i - 1, 0)
+        scr.setFl(i - 1, scr.fl(i - 1) & ~F.Wide)
         scr.setZw(i - 1, null)
       if x <= 1 && scr.validRow(cur.y - 1) then
         val pl = scr.idx(cols - 1, cur.y - 1)
-        scr.fl(pl) = scr.fl(pl) & ~F.LeadingSpacer
+        scr.setFl(pl, scr.fl(pl) & ~F.LeadingSpacer)
         scr.markDirty(cur.y - 1)
     if x == cols - 1 && (extra & F.LeadingSpacer) == 0 then scr.wrapped(scr.lineIdx(cur.y)) = false
-    scr.cp(i) = cpv
-    scr.fg(i) = cur.fg
-    scr.bg(i) = cur.bg
-    scr.fl(i) = cur.flags | extra // Extra ビットも消える
+    scr.setCell(i, cpv, cur.fg, cur.bg, cur.flags | extra) // Extra ビットも消える
     scr.touch(cur.y, x + 1)
     if cur.ul != 0 || cur.link != 0 then scr.setExtra(i, cur.ul, cur.link, null)
 
@@ -403,17 +397,11 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   /** セルの中身を dst へ移す(src は呼び出し側が後で上書きする前提のスワップ相当)。 */
   private def shiftCell(src: Int, dst: Int): Unit =
-    scr.cp(dst) = scr.cp(src)
-    scr.fg(dst) = scr.fg(src)
-    scr.bg(dst) = scr.bg(src)
-    scr.fl(dst) = scr.fl(src)
+    scr.setCell(dst, scr.cp(src), scr.fg(src), scr.bg(src), scr.fl(src))
     scr.copyExtra(src, dst)
 
   private def blankCell(i: Int): Unit =
-    scr.cp(i) = 0
-    scr.fg(i) = 0
-    scr.bg(i) = cur.bg
-    scr.fl(i) = 0 // Extra ビットも消える(下線色・リンク・画像・幅 0 の文字もなくなる)
+    scr.setCell(i, 0, 0, cur.bg, 0) // Extra ビットも消える(下線色・リンク・画像・幅 0 の文字もなくなる)
 
   // ------------------------------------------------------------------ TermHandler
 
@@ -444,7 +432,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
           val n = math.min(until - i, cols - x)
           val k =
             if hasExtra || n < Grid.CBulkMin then 0
-            else fluorite.c.CellsC.putAscii(scr.cp, scr.fg, scr.bg, scr.fl, j, bytes, i, n, fg, bg, flags)
+            else fluorite.c.CellsC.putAscii(scr.cells, j, bytes, i, n, fg, bg, flags)
           if k > 0 then
             if x + k == cols then scr.wrapped(scr.lineIdx(y)) = false
             i += k
@@ -458,10 +446,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
             if (scr.fl(j) & (F.Wide | F.WideSpacer)) != 0 then putCell(x, c, 0)
             else
               if x == cols - 1 then scr.wrapped(scr.lineIdx(y)) = false
-              scr.cp(j) = c
-              scr.fg(j) = fg
-              scr.bg(j) = bg
-              scr.fl(j) = flags // Extra ビットも消える
+              scr.setCell(j, c, fg, bg, flags) // Extra ビットも消える
               if hasExtra then scr.setExtra(j, ul, link, null)
             i += 1
             if x + 1 < cols then cur.x = x + 1
@@ -487,7 +472,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         val x = cur.x
         var m = i + 1
         while m < until && Grid.bulkPrintable(cps(m)) do m += 1
-        val w = fluorite.c.CellsC.putRun(scr.cp, scr.fg, scr.bg, scr.fl, scr.idx(x, y), cps, i, m - i, CharWidth.bmp, cols - x,
+        val w = fluorite.c.CellsC.putRun(scr.cells, scr.idx(x, y), cps, i, m - i, CharWidth.bmp, cols - x,
           cur.fg, cur.bg, cur.flags)
         val used = fluorite.c.CellsC.runUsed
         if used == 0 then
@@ -531,7 +516,7 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
     else
       val i = scr.idx(cur.x, cur.y)
       if scr.cp(i) == 0 || scr.cp(i) == ' ' then
-        scr.cp(i) = '\t'
+        scr.setCp(i, '\t')
         scr.touch(cur.y, cur.x + 1)
       var done = false
       while !done do
@@ -1210,7 +1195,8 @@ object Grid:
   inline def bulkPrintable(cp: Int): Boolean = cp >= 0x20 && (cp < 0x7f || cp >= 0xa0)
 
   // C 側の全角ビットは CellFlags と同じ値であること
-  require(fluorite.c.CellsC.WideBit == CellFlags.Wide && fluorite.c.CellsC.WideSpacerBit == CellFlags.WideSpacer,
+  require(fluorite.c.CellsC.WideBit == CellFlags.Wide && fluorite.c.CellsC.WideSpacerBit == CellFlags.WideSpacer &&
+    fluorite.c.CellsC.CellInts == Screen.CellInts,
     "CellFlags changed: update c/fluorite_cells.cpp")
 
   private val ansi16: Array[Int] = Array(
