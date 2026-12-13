@@ -74,8 +74,12 @@ object ParitySelfTest:
       input.mouseButton(0, 1, mods)
       input.mouseButton(0, 0, mods)
 
+  // 上の pacer のテストはオブジェクトの初期化時に登録されるので、tests.isEmpty では「定義済みか」を判定できない
+  private var defined = false
+
   private def define(): Unit =
-    if tests.isEmpty then
+    if !defined then
+      defined = true
       dumpTests()
       focusTests()
       fontSizeTests()
