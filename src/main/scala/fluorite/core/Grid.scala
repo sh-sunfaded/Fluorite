@@ -435,56 +435,73 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
         val ul = cur.ul
         val link = cur.link
         val hasExtra = ul != 0 || link != 0
-        // 行末に達するか(折り返し待ちになるか)、入力が尽きるまで、同じ行に書く
+        // 行末に達するか(折り返し待ちになるか)、入力が尽きるまで、同じ行に書く。
+        // 下線色・リンクが無く、残りが Grid.CBulkMin 文字以上なら C でまとめて書く(全角系のセルの手前で止まるので、そのセルは下の 1 文字の経路)
         var rowDone = false
         while i < until && !rowDone do
           val x = cur.x
-          val c = bytes(i).toInt
           val j = b + x
-          if (scr.fl(j) & (F.Wide | F.WideSpacer)) != 0 then putCell(x, c, 0)
+          val n = math.min(until - i, cols - x)
+          val k =
+            if hasExtra || n < Grid.CBulkMin then 0
+            else fluorite.c.CellsC.putAscii(scr.cp, scr.fg, scr.bg, scr.fl, j, bytes, i, n, fg, bg, flags)
+          if k > 0 then
+            if x + k == cols then scr.wrapped(scr.lineIdx(y)) = false
+            i += k
+            if x + k < cols then cur.x = x + k
+            else
+              cur.x = cols - 1
+              cur.wrapPending = true
+              rowDone = true
           else
-            if x == cols - 1 then scr.wrapped(scr.lineIdx(y)) = false
-            scr.cp(j) = c
-            scr.fg(j) = fg
-            scr.bg(j) = bg
-            scr.fl(j) = flags // Extra ビットも消える
-            if hasExtra then scr.setExtra(j, ul, link, null)
-          i += 1
-          if x + 1 < cols then cur.x = x + 1
-          else
-            cur.wrapPending = true
-            rowDone = true
+            val c = bytes(i).toInt
+            if (scr.fl(j) & (F.Wide | F.WideSpacer)) != 0 then putCell(x, c, 0)
+            else
+              if x == cols - 1 then scr.wrapped(scr.lineIdx(y)) = false
+              scr.cp(j) = c
+              scr.fg(j) = fg
+              scr.bg(j) = bg
+              scr.fl(j) = flags // Extra ビットも消える
+              if hasExtra then scr.setExtra(j, ul, link, null)
+            i += 1
+            if x + 1 < cols then cur.x = x + 1
+            else
+              cur.wrapPending = true
+              rowDone = true
         // この行で書いた最後のセルまでを使用中にする(書いた範囲は cur.x か、行末で止まった時は cols)
         scr.touch(y, if cur.wrapPending then cols else cur.x)
       precedingChar = bytes(until - 1).toInt
 
-  private var asciiScratch = new Array[Byte](256)
-
   /**
-   * 一括デコードされた run(M12)。ASCII の印字可能文字の連続は printAscii の行ごと一括書き込みに回し、
-   * それ以外は print / execute を 1 つずつ呼ぶ(結果はパーサが 1 バイトずつ渡した時と同じ)。
+   * 一括デコードされた run(M12)。印字可能な文字の連続(ASCII も BMP の全角も)は、挿入モードでなく、折り返し待ちでなく、
+   * 下線色・リンクも無ければ、行の残りへ C(CellsC.putRun)でまとめて書く。幅 0・BMP 外・全角系のセルの上書き・行末に収まらない全角など、
+   * 後始末や折り返しが要る文字に当たったら、その 1 文字は print(input の 1 文字ずつの経路)に任せる。制御文字は execute。
+   * 結果はパーサが 1 文字ずつ渡した時と同じ。
    */
   override def printRun(cps: Array[Int], from: Int, until: Int): Unit =
     var i = from
     while i < until do
       val cp = cps(i)
-      if cp >= 0x20 && cp < 0x7f then
-        var j = i + 1
-        while j < until && { val c = cps(j); c >= 0x20 && c < 0x7f } do j += 1
-        if j - i == 1 || insertMode then
-          var k = i
-          while k < j do
-            print(cps(k))
-            k += 1
+      if Grid.bulkPrintable(cp) && !insertMode && !cur.wrapPending && cur.ul == 0 && cur.link == 0 then
+        val y = cur.y
+        val x = cur.x
+        var m = i + 1
+        while m < until && Grid.bulkPrintable(cps(m)) do m += 1
+        val w = fluorite.c.CellsC.putRun(scr.cp, scr.fg, scr.bg, scr.fl, scr.idx(x, y), cps, i, m - i, CharWidth.bmp, cols - x,
+          cur.fg, cur.bg, cur.flags)
+        val used = fluorite.c.CellsC.runUsed
+        if used == 0 then
+          print(cp)
+          i += 1
         else
-          val n = j - i
-          if asciiScratch.length < n then asciiScratch = new Array[Byte](math.max(n, asciiScratch.length * 2))
-          var k = 0
-          while k < n do
-            asciiScratch(k) = cps(i + k).toByte
-            k += 1
-          printAscii(asciiScratch, 0, n)
-        i = j
+          if x + w == cols then scr.wrapped(scr.lineIdx(y)) = false
+          scr.touch(y, x + w)
+          if x + w < cols then cur.x = x + w
+          else
+            cur.x = cols - 1
+            cur.wrapPending = true
+          precedingChar = cps(i + used - 1)
+          i += used
       else
         if cp < 0x20 || (cp >= 0x80 && cp <= 0x9f) then execute(cp) else print(cp)
         i += 1
@@ -1185,6 +1202,16 @@ object Grid:
 
   /** Secondary DA の version(alacritty 0.17.0 → 1700 相当)。 */
   final val VersionNumber = 1700
+
+  /** printAscii が C(CellsC.putAscii)でまとめて書く最小の文字数。これより短い run は Scala の 1 文字ずつの方が速い。 */
+  final val CBulkMin = 8
+
+  /** printRun の速い経路に載せる文字(C0・DEL・C1 以外)。 */
+  inline def bulkPrintable(cp: Int): Boolean = cp >= 0x20 && (cp < 0x7f || cp >= 0xa0)
+
+  // C 側の全角ビットは CellFlags と同じ値であること
+  require(fluorite.c.CellsC.WideBit == CellFlags.Wide && fluorite.c.CellsC.WideSpacerBit == CellFlags.WideSpacer,
+    "CellFlags changed: update c/fluorite_cells.cpp")
 
   private val ansi16: Array[Int] = Array(
     0x181818, 0xac4242, 0x90a959, 0xf4bf75, 0x6a9fb5, 0xaa759f, 0x75b5aa, 0xd8d8d8,
