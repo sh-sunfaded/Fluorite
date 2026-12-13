@@ -37,6 +37,18 @@ object Gui:
     GlfwC.swapInterval(baseInterval)
     // M13: EGL のサーフェスなら eglSwapBuffersWithDamage(あれば)で swap する
     fluorite.c.EglSwapC.init(GlfwC.eglDisplay(), GlfwC.eglSurface(win))
+    // Wayland では frame callback でフレームを制御する(kitty / foot と同じ): swap interval は常に 0 にして eglSwapBuffers を
+    // vsync で止めず、代わりに swap の前に wl_surface.frame を要求し、コンポジタの done が届くまで次の描画を待つ。
+    // 待っている間も PTY は読み続ける。X11 や FLUORITE_WL_FRAME=0 では従来どおり(interval 1 + バックログ時 0)
+    val wlFrames = !sys.env.get("FLUORITE_WL_FRAME").contains("0") && fluorite.c.WaylandC.init(win)
+    if wlFrames then
+      GlfwC.swapInterval(0)
+      curInterval = 0
+    val wlFd = if wlFrames then fluorite.c.WaylandC.displayFd else -1
+    // done が届かないまま(隠れて描画されないウィンドウ等)これだけ経ったら要求を捨てて描く
+    val wlFrameTimeoutMs = 1000L
+    var wlWaitStartMs = 0L
+    var wlTimeouts = 0
     var damageSwaps = 0
     // M14 T5: 1 回のループで読むラウンド数の下限と読み取りバッファの大きさ
     val readRounds = 16
@@ -124,7 +136,7 @@ object Gui:
     try
       while !done && !GlfwC.shouldClose(win) do
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
-        var ready = pty.poll(-1, 16)
+        var ready = pty.poll(wlFd, 16)
         var rounds = 0
         while !done && (ready & 1) != 0 && (rounds < readRounds || nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent)) do
           val n = pty.read(buf)
@@ -181,12 +193,27 @@ object Gui:
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         val tFrame0 = System.nanoTime()
-        val presented = renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
+        // Wayland: 前のフレームの done が届くまで描かない(届かないまま wlFrameTimeoutMs 経ったら諦めて描く)
+        val frameAllowed =
+          if !wlFrames || !fluorite.c.WaylandC.framePending then
+            wlWaitStartMs = 0L
+            true
+          else
+            if wlWaitStartMs == 0L then wlWaitStartMs = tNow
+            if tNow - wlWaitStartMs >= wlFrameTimeoutMs then
+              fluorite.c.WaylandC.abandonFrame()
+              wlWaitStartMs = 0L
+              wlTimeouts += 1
+              true
+            else false
+        val presented = frameAllowed && renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
         if presented then
-          val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
-          if want != curInterval then
-            GlfwC.swapInterval(want)
-            curInterval = want
+          if wlFrames then fluorite.c.WaylandC.requestFrame()
+          else
+            val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
+            if want != curInterval then
+              GlfwC.swapInterval(want)
+              curInterval = want
           val nd = renderer.takeDamage()
           if fluorite.c.EglSwapC.available then
             if nd > 0 && w == renderer.width && h == renderer.height then
@@ -277,6 +304,7 @@ object Gui:
       GlfwC.destroyWindow(win)
       GlfwC.terminate()
     if maxFrames > 0 then
+      if wlFrames then println(s"gui smoke: wayland frame callbacks: requested=${fluorite.c.WaylandC.requests} done=${fluorite.c.WaylandC.dones} timeouts=$wlTimeouts")
       println(s"gui smoke: egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported} damage-swaps=$damageSwaps full-swaps=$fullSwaps")
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))
