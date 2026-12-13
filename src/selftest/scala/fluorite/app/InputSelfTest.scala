@@ -79,6 +79,7 @@ object InputSelfTest:
       mouseTests()
       clipboardTests()
       replyTests()
+      ptyWriteTests()
       resizeTests()
       glTests()
 
@@ -866,6 +867,83 @@ object InputSelfTest:
             if n > 0 then s.feed(buf, 0, n) else if n == 0 then done = true
           done = done || g.screenText.exists(_.contains(":END"))
         eq("screen", g.screenText.exists(_.contains("GOT:033[0n:END")), true)
+      finally
+        pty.terminate()
+        pty.close()
+    }
+
+  // ---- PTY への書き込み(待たない書き込み + 送信キュー)
+
+  private def ptyWriteTests(): Unit =
+    test("pty write: the send queue keeps the byte order across push, partial consume and growth") {
+      val q = new WriteQueue
+      val src = Array.tabulate[Byte](10000)(i => (i % 251).toByte)
+      q.push(src, 0, 3000)
+      q.consume(1000)
+      q.push(src, 3000, 7000)
+      eq("size", q.size, 9000)
+      val got = java.util.Arrays.copyOfRange(q.array, q.offset, q.offset + q.size)
+      eq("content", got.toVector, src.slice(1000, 10000).toVector)
+      q.consume(9000)
+      eq("empty", q.isEmpty, true)
+      q.push(src, 5, 2)
+      eq("reused from the front", (q.offset, q.size, q.array(q.offset), q.array(q.offset + 1)), (0, 2, src(5), src(6)))
+    }
+    test("pty write: a large paste to a child that is not reading returns at once and the rest waits in the queue") {
+      val pty = new Pty
+      pty.open(40, 6, Vector("sleep", "5"))
+      try
+        val g = new Grid(40, 6, 10)
+        val s = new Session(g, b => pty.write(b): Unit, new MemoryClipboard, Osc52Mode.CopyPaste, KeyBindings.default, Geometry(8, 16, 0, 0))
+        val text = ("x" * 99 + "\n") * 10000 // 1 MB。カーネルの PTY バッファ(数 KiB)よりずっと大きい
+        val t0 = System.nanoTime()
+        s.input.paste(text)
+        val ms = (System.nanoTime() - t0) / 1000000L
+        yes(s"paste returned in ${ms}ms (< 1000ms)", ms < 1000)
+        yes(s"queued ${pty.pendingBytes} bytes", pty.pendingBytes > 0 && pty.pendingBytes <= text.length)
+        yes("still pending after a flush while the child sleeps", pty.flush() > 0)
+      finally
+        pty.terminate()
+        pty.close()
+    }
+    test("pty write: more than the queue limit is refused (Overflow) without blocking, and smaller writes still work") {
+      val pty = new Pty
+      pty.open(40, 6, Vector("sleep", "5"))
+      try
+        val t0 = System.nanoTime()
+        eq("overflow", pty.write(new Array[Byte](Pty.MaxPending + 1)), Pty.Overflow)
+        eq("nothing queued", pty.pendingBytes, 0)
+        eq("small write accepted", pty.write("ok".getBytes(UTF_8)), 2)
+        yes("did not block", (System.nanoTime() - t0) / 1000000L < 1000)
+      finally
+        pty.terminate()
+        pty.close()
+    }
+    test("pty write: a big paste into cat while reading its echo and output does not deadlock, and everything arrives") {
+      val pty = new Pty
+      pty.open(80, 24, Vector("cat"))
+      try
+        val marker = "FLUORITE_PASTE_END"
+        val payload = (("y" * 99 + "\n") * 3000 + marker + "\n").getBytes(UTF_8) // 約 300 KB
+        eq("accepted", pty.write(payload), payload.length)
+        val buf = new Array[Byte](65536)
+        val acc = new java.io.ByteArrayOutputStream
+        val deadline = System.nanoTime() / 1000000L + 20000
+        var seen = 0
+        var eof = false
+        while !eof && seen < 2 && System.nanoTime() / 1000000L < deadline do
+          val ready = pty.poll(-1, 100)
+          if ready < 0 then eof = true
+          else
+            if (ready & 4) != 0 then pty.flush(): Unit
+            if (ready & 1) != 0 then
+              val n = pty.read(buf)
+              if n > 0 then acc.write(buf, 0, n) else if n == 0 then eof = true
+          // tty のエコーと cat の出力で、マーカーは 2 回出る
+          val t = new String(acc.toByteArray, UTF_8)
+          seen = t.split(marker, -1).length - 1
+        eq(s"marker seen twice (got ${acc.size} bytes)", seen, 2)
+        eq("queue drained", pty.pendingBytes, 0)
       finally
         pty.terminate()
         pty.close()

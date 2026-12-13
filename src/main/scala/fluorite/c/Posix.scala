@@ -37,5 +37,8 @@ object Posix:
   @name("ioctl")
   def ioctlPtr(fd: CInt, request: CUnsignedLongInt, arg: Ptr[Byte]): CInt = extern
   def poll(fds: Ptr[PollFd], nfds: CUnsignedLongInt, timeout: CInt): CInt = extern
+  /** fcntl の第 3 引数が int のとき用。可変長引数(CVarArg)で渡すと値が正しく渡らなかったため、ioctlPtr と同じく固定引数で呼ぶ。 */
+  @name("fcntl")
+  def fcntlInt(fd: CInt, cmd: CInt, arg: CInt): CInt = extern
 
   // termios(構造体は不透明バッファとして扱う。Linux の sizeof(struct termios) = 60)

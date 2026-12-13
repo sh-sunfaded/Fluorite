@@ -6,12 +6,17 @@ import fluorite.c.PtyC
  * PTY 管理(M1)。posix_openpt/grantpt/unlockpt/ptsname_r でペアを作り、
  * slave 側で $SHELL(無ければ /bin/sh)を fork + setsid + TIOCSCTTY + dup2 + execve で起動する。
  * 単スレッド・poll ベース。unsafe な処理は fluorite.c.PtyC に閉じ込めてある。
+ *
+ * master は O_NONBLOCK。書き込みは待たない: カーネルのバッファに入りきらなかった分は送信キュー(WriteQueue)に積み、
+ * poll が書き込み可(ビット 4)を返した時に flush で掃き出す。子が標準入力を読まない間に大きな貼り付けや応答を送っても、
+ * GUI のループが止まらず、子の出力を読み続けられる(書き込み待ちと読み取り待ちのデッドロックを起こさない)。
  */
 final class Pty:
   var masterFd: Int = -1
   var slaveName: String = ""
   var childPid: Int = -1
   private var exitCode: Int = -1 // -1: 未終了 / 未取得
+  private val outQ = new WriteQueue
 
   /**
    * PTY を作ってシェルを起動する。失敗時は IOException。
@@ -34,22 +39,62 @@ final class Pty:
       close()
       throw new java.io.IOException("fork failed")
     childPid = pid
+    if PtyC.setNonBlocking(m) < 0 then
+      terminate()
+      close()
+      throw new java.io.IOException("fcntl(O_NONBLOCK) failed")
 
-  /** master へ全バイトを書く。戻り値は書いたバイト数、失敗時 -1。 */
+  /** 送信キューに残っている(まだ子へ渡せていない)バイト数。 */
+  def pendingBytes: Int = outQ.size
+
+  /**
+   * master へ書く。待たない: 今書けた分の残りは送信キューへ積み、順序を保って後で flush が送る。
+   * 戻り値は受け付けたバイト数(= bytes.length)、Pty.Overflow(キューが上限を超えるので受け付けなかった)、
+   * -1(書き込みエラー。子が終了したなど。キューは捨てる)。
+   */
   def write(bytes: Array[Byte]): Int =
-    var off = 0
-    var failed = false
-    while off < bytes.length && !failed do
-      val n = PtyC.writeFd(masterFd, bytes, off, bytes.length - off)
-      if n > 0 then off += n
-      else if n != PtyC.Retry then failed = true
-    if failed then -1 else off
+    if masterFd < 0 then -1
+    else if bytes.isEmpty then 0
+    else if outQ.size.toLong + bytes.length > Pty.MaxPending then Pty.Overflow
+    else if outQ.nonEmpty then
+      outQ.push(bytes, 0, bytes.length)
+      bytes.length
+    else
+      var off = 0
+      var stop = false
+      while off < bytes.length && !stop do
+        val n = PtyC.writeFd(masterFd, bytes, off, bytes.length - off)
+        if n > 0 then off += n
+        else if n == PtyC.Retry then stop = true // カーネルのバッファが満杯(EAGAIN)。残りはキューへ
+        else
+          outQ.clear()
+          return -1
+      if off < bytes.length then outQ.push(bytes, off, bytes.length - off)
+      bytes.length
+
+  /**
+   * 送信キューを、書ける限り掃き出す(待たない)。戻り値は残りのバイト数、書き込みエラー時は -1(キューは捨てる)。
+   * poll がビット 4(書き込み可)を返した時に呼ぶ。キューが空なら何もしない(システムコールも呼ばない)。
+   */
+  def flush(): Int =
+    var stop = false
+    while outQ.nonEmpty && !stop do
+      val n = PtyC.writeFd(masterFd, outQ.array, outQ.offset, outQ.size)
+      if n > 0 then outQ.consume(n)
+      else if n == PtyC.Retry then stop = true
+      else
+        outQ.clear()
+        return -1
+    outQ.size
 
   /** master から読む。>0: バイト数 / 0: EOF(子が slave を閉じた) / -2: 再試行 / -1: エラー。 */
   def read(buf: Array[Byte]): Int = PtyC.readFd(masterFd, buf, buf.length)
 
-  /** master と otherFd(負なら無視)を poll。ビット 1 = master、2 = otherFd。0 はタイムアウト、-1 はエラー。 */
-  def poll(otherFd: Int, timeoutMs: Int): Int = PtyC.pollIn(masterFd, otherFd, timeoutMs)
+  /**
+   * master と otherFd(負なら無視)を poll。ビット 1 = master が読める、2 = otherFd、
+   * 4 = 送信キューがあり master へ書ける(flush を呼ぶ)。0 はタイムアウト、-1 はエラー。
+   */
+  def poll(otherFd: Int, timeoutMs: Int): Int = PtyC.pollIo(masterFd, outQ.nonEmpty, otherFd, timeoutMs)
 
   def resize(cols: Int, rows: Int): Unit =
     if masterFd >= 0 then PtyC.setWinsize(masterFd, cols, rows): Unit
@@ -81,11 +126,17 @@ final class Pty:
         waitExit(500): Unit
 
   def close(): Unit =
+    outQ.clear()
     if masterFd >= 0 then
       PtyC.closeFd(masterFd): Unit
       masterFd = -1
 
 object Pty:
+  /** 送信キューの上限(バイト)。子が読まないまま貼り付けや応答が溜まり続けても、メモリを使い切らない。 */
+  final val MaxPending: Int = 16 * 1024 * 1024
+  /** write の戻り値: キューが上限を超えるため受け付けなかった。 */
+  final val Overflow: Int = -3
+
   /**
    * 起動する argv。command も cwd も無ければ従来どおりシェル 1 つ。
    * それ以外は /bin/sh -c で「cwd へ移動 → exec」する(PATH 検索と chdir を sh に任せ、fork 後のコードは増やさない)。
