@@ -268,6 +268,9 @@ final class VtParser(handler: TermHandler):
    * M12 の CSI fast-path。bytes(i) = ESC で Ground の時、`ESC [ 数字と ; ... 終端(0x40-0x7e)` を状態機械を通さず 1 回で読んで
    * handler.csiSimple に渡す。読めたら終端の次の位置、読めなければ(別の文字・32 個超のパラメータ・チャンクの途中で終わる)i を返し、
    * 呼び出し側が 1 バイトずつの経路に戻る(この時点では状態を何も変えていない)。結果は状態機械を通した時と同じ。
+   * Ghostty の stream.zig に倣って、先頭のプライベートマーカー(`? > < =`、DECSET の `ESC [ ? 25 h` など)と
+   * サブパラメータ(`:`、`ESC [ 38 : 2 :: r : g : b m` など)もこの経路で読む。マーカーは intermediates 1 個として渡す
+   * (状態機械の csiEntry が collect するのと同じ)。2 個目以降のマーカーなど、状態機械が ignore にする形は読まずに戻る。
    */
   private def csiFast(bytes: Array[Byte], i: Int, end: Int): Int =
     if i + 2 >= end || bytes(i + 1) != '[' then i
@@ -275,6 +278,9 @@ final class VtParser(handler: TermHandler):
       params.clear()
       var pv = 0
       var j = i + 2
+      val m = bytes(j).toInt
+      val marker = if m >= 0x3c && m <= 0x3f then m else 0
+      if marker != 0 then j += 1
       var result = i
       var go = true
       while go && j < end do
@@ -288,13 +294,23 @@ final class VtParser(handler: TermHandler):
             params.push(pv)
             pv = 0
             j += 1
+        else if c == 0x3a then
+          if params.isFull then go = false
+          else
+            params.extend(pv)
+            pv = 0
+            j += 1
         else if c >= 0x40 && c <= 0x7e then
           if !params.isFull then
             params.push(pv)
             param = 0
             intermediateIdx = 0
             ignoring = false
-            if grid ne null then grid.csiSimple(params, c.toChar) else handler.csiSimple(params, c.toChar)
+            if marker == 0 then
+              if grid ne null then grid.csiSimple(params, c.toChar) else handler.csiSimple(params, c.toChar)
+            else
+              val im = VtParser.OneIntermediate(marker)
+              if grid ne null then grid.csiDispatch(params, im, false, c.toChar) else handler.csiDispatch(params, im, false, c.toChar)
             result = j + 1
           go = false
         else go = false
