@@ -12,48 +12,71 @@ object Search:
   final class Line(val text: Array[Int], val xs: Array[Int], val ys: Array[Int], val widths: Array[Int])
 
   /** 履歴を含む全行を論理行に分ける。最後の行の末尾の「未使用のセル」は含めない。 */
-  def logicalLines(g: Grid): Vector[Line] =
+  def logicalLines(g: Grid): Vector[Line] = logicalLines(g, -g.historySize, g.rows - 1)
+
+  /**
+   * 行 [yFrom, yTo] に掛かる論理行だけを、上から順に(yFrom を含む論理行はその先頭の行から)。
+   * 箱詰めを避けるため、Int の可変長配列に直接書き、セルは Cell を作らずに読む。
+   */
+  def logicalLines(g: Grid, yFrom: Int, yTo: Int): Vector[Line] =
     val out = Vector.newBuilder[Line]
-    val t = new java.util.ArrayList[Int]
-    val xs = new java.util.ArrayList[Int]
-    val ys = new java.util.ArrayList[Int]
-    val ws = new java.util.ArrayList[Int]
-    def flush(): Unit =
-      // 末尾の未使用セル(cp == 0 だった空白)を落とす。実際に書かれた空白は残す
-      out += new Line(t.stream().mapToInt(i => i).toArray, xs.stream().mapToInt(i => i).toArray, ys.stream().mapToInt(i => i).toArray, ws.stream().mapToInt(i => i).toArray)
-      t.clear()
-      xs.clear()
-      ys.clear()
-      ws.clear()
-    var y = -g.historySize
-    while y < g.rows do
+    val t = new IntBuf
+    val xs = new IntBuf
+    val ys = new IntBuf
+    val ws = new IntBuf
+    val lo = -g.historySize
+    var y = math.max(yFrom, lo)
+    while y > lo && g.isWrapped(y - 1) do y -= 1
+    val end = math.min(yTo, g.rows - 1)
+    var go = y <= end
+    while go do
       // この行の最後の使用済みセル(連続する行の途中では全セルを使う)
       var last = g.cols - 1
       val cont = g.isWrapped(y) && y < g.rows - 1
       if !cont then
-        while last >= 0 && g.cellAt(last, y).cp == 0 && (g.cellAt(last, y).flags & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 do last -= 1
+        while last >= 0 && g.cpAt(last, y) == 0 && (g.flagsAt(last, y) & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 do last -= 1
       var x = 0
       while x <= last do
-        val c = g.cellAt(x, y)
-        if (c.flags & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 then
-          t.add(if c.cp == 0 then ' ' else c.cp)
-          xs.add(x)
-          ys.add(y)
-          ws.add(if (c.flags & CellFlags.Wide) != 0 then 2 else 1)
+        val f = g.flagsAt(x, y)
+        if (f & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 then
+          val cp = g.cpAt(x, y)
+          t += (if cp == 0 then ' ' else cp)
+          xs += x
+          ys += y
+          ws += (if (f & CellFlags.Wide) != 0 then 2 else 1)
         x += 1
-      if !cont then flush()
+      if !cont then
+        // 末尾の未使用セル(cp == 0 だった空白)を落とす。実際に書かれた空白は残す
+        out += new Line(t.result(), xs.result(), ys.result(), ws.result())
+        t.clear(); xs.clear(); ys.clear(); ws.clear()
+        if y >= end then go = false
       y += 1
+      if y >= g.rows then go = false
     out.result()
+
+  /** Int の可変長配列(java.util.ArrayList[Int] は 1 要素ごとに箱を作るので使わない)。 */
+  private final class IntBuf:
+    private var a = new Array[Int](256)
+    private var n = 0
+    def +=(v: Int): Unit =
+      if n == a.length then a = java.util.Arrays.copyOf(a, n * 2)
+      a(n) = v
+      n += 1
+    def clear(): Unit = n = 0
+    def result(): Array[Int] = java.util.Arrays.copyOf(a, n)
 
   private def toMatch(l: Line, s: Int, e: Int): Match =
     val last = e - 1
     Match(l.xs(s), l.ys(s), l.xs(last) + l.widths(last) - 1, l.ys(last))
 
   /** バッファ全体(履歴含む)の一致を、上から下の順に。limit 件まで。 */
-  def findAll(g: Grid, re: Regex, limit: Int = 10000): Vector[Match] =
+  def findAll(g: Grid, re: Regex, limit: Int = 10000): Vector[Match] = findIn(g, re, -g.historySize, g.rows - 1, limit)
+
+  /** 行 [yFrom, yTo] に掛かる論理行の一致を、上から下の順に。limit 件まで。 */
+  def findIn(g: Grid, re: Regex, yFrom: Int, yTo: Int, limit: Int): Vector[Match] =
     val out = Vector.newBuilder[Match]
     var n = 0
-    for l <- logicalLines(g) if n < limit do
+    for l <- logicalLines(g, yFrom, yTo) if n < limit do
       if l.text.nonEmpty then
         for (s, e) <- re.findAll(l.text) if n < limit do
           out += toMatch(l, s, e)
@@ -82,6 +105,22 @@ final class SearchState:
 
   private var byRow: Map[Int, Vector[(Int, Int, Int)]] = Map.empty
 
+  // 出力のたびの求め直し(refresh)を、新しく出た行だけで済ませるためのキャッシュ。
+  // 履歴の行は押し出された後は変わらないので、「最新の履歴行(y = -1)を含む論理行より上」で終わる論理行の一致は
+  // 絶対行(y + scrollEpoch)で覚えておき、次は境界から下だけを探す。画面の器(リサイズ・代替画面)・クエリ・上限で捨てる。
+  private var frozen: Vector[Match] = Vector.empty // y は frozenEpoch 基準
+  private var frozenEpoch = 0L
+  private var frozenEndAbs = Long.MinValue // この絶対行から下はまだ探していない(論理行の先頭)
+  private var frozenKey: AnyRef = null
+  private var frozenRe: Regex = null
+  private val Limit = 10000
+
+  private def dropCache(): Unit =
+    frozen = Vector.empty
+    frozenKey = null
+    frozenRe = null
+    frozenEndAbs = Long.MinValue
+
   def focused: Option[Match] = if focus >= 0 && focus < matches.length then Some(matches(focus)) else None
 
   def begin(fwd: Boolean, x: Int, y: Int): Unit =
@@ -98,6 +137,7 @@ final class SearchState:
 
   def close(): Unit =
     active = false
+    dropCache()
     matches = Vector.empty
     focus = -1
     reindex()
@@ -112,7 +152,9 @@ final class SearchState:
   /** 内容が変わった(出力があった)時に一致を求め直す。フォーカスは同じ位置の一致に寄せる。 */
   def refresh(g: Grid): Unit =
     val prev = focused
-    recompute(g)
+    regex match
+      case Some(r) if query.nonEmpty => matches = incremental(g, r)
+      case _ => recompute(g)
     focus = prev match
       case Some(p) =>
         val i = matches.indexWhere(m => m.y0 == p.y0 && m.x0 == p.x0)
@@ -130,11 +172,49 @@ final class SearchState:
         case Right(r) =>
           regex = Some(r)
           error = None
-          matches = Search.findAll(g, r)
+          dropCache()
+          matches = incremental(g, r)
         case Left(e) =>
           regex = None
           error = Some(e)
           matches = Vector.empty
+
+  /** Search.findAll(g, r) と同じ結果を、前回から凍結できた一致を使い回して求める。 */
+  private def incremental(g: Grid, r: Regex): Vector[Match] =
+    val epoch = g.scrollEpoch
+    val hist = g.historySize
+    if (frozenKey ne g.contentKey) || (frozenRe ne r) || epoch < frozenEpoch then dropCache()
+    // 次の境界: 最新の履歴行(y = -1)を含む論理行の先頭。そこより上で終わる論理行の一致は次から探さない
+    var bound = 0
+    if hist > 0 then
+      bound = -1
+      while bound > -hist && g.isWrapped(bound - 1) do bound -= 1
+    val result =
+      if frozenKey == null then Search.findAll(g, r, Limit)
+      else
+        val shift = (epoch - frozenEpoch).toInt
+        val from = math.max((frozenEndAbs - epoch).toInt, -hist)
+        // 一番上の論理行は、先頭が押し出されて切れていることがあるので探し直す(from より上にある時だけ)
+        var topEnd = -hist
+        while topEnd < g.rows - 1 && g.isWrapped(topEnd) do topEnd += 1
+        val top = if topEnd < from then Search.findIn(g, r, -hist, topEnd, Limit) else Vector.empty
+        val b = Vector.newBuilder[Match]
+        b ++= top
+        val cut = if topEnd < from then topEnd else -hist - 1
+        for m <- frozen do
+          val y0 = m.y0 - shift
+          if y0 > cut && y0 >= -hist then b += Match(m.x0, y0, m.x1, m.y1 - shift)
+        val kept = b.result()
+        if kept.length >= Limit then Search.findAll(g, r, Limit)
+        else kept ++ Search.findIn(g, r, from, g.rows - 1, Limit - kept.length)
+    if result.length >= Limit then dropCache()
+    else
+      frozen = result.takeWhile(_.y1 < bound)
+      frozenEpoch = epoch
+      frozenEndAbs = bound.toLong + epoch
+      frozenKey = g.contentKey
+      frozenRe = r
+    result
 
   private def initialFocus(): Int =
     if matches.isEmpty then -1
