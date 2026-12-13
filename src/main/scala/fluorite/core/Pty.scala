@@ -147,22 +147,31 @@ object Pty:
       val prog = if command.isEmpty then Vector(shell) else command.toVector
       Array("/bin/sh", "-c", "if [ -n \"$0\" ]; then cd -- \"$0\" || exit 1; fi; exec \"$@\"", cwd.getOrElse("")) ++ prog
 
-  /** 最小限の環境変数に、設定の [env] を重ねたもの(設定が優先。空文字の値は変数を消す)。 */
-  def environment(shell: String, extra: Map[String, String]): Array[String] =
-    val base = minimalEnv(shell).map { kv => val i = kv.indexOf('='); (kv.substring(0, i), kv.substring(i + 1)) }
+  /**
+   * 子プロセスに渡す環境変数: 親(Fluorite 自身)の環境をそのまま引き継ぎ、端末として決まっている値で上書きし、
+   * 設定の [env] を重ねたもの(設定が優先。空文字の値は変数を消す)。
+   * WAYLAND_DISPLAY / DISPLAY / SSH_AUTH_SOCK / XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS などはここで子へ渡る。
+   * 順序は、上書きする 3 つ(TERM / COLORTERM / SHELL)→ 親から引き継いだもの(名前順)→ [env] で増えたもの(名前順)。
+   */
+  def environment(shell: String, extra: Map[String, String], parent: Map[String, String] = sys.env): Array[String] =
+    val base = baseEnv(shell, parent)
     val merged = (base.toMap ++ extra).filter(_._2.nonEmpty)
-    // 元の順序を保ち、新しいキーは後ろへ
-    val order = base.map(_._1).distinct ++ extra.keys.toVector.sorted.filterNot(k => base.exists(_._1 == k))
+    val baseKeys = base.map(_._1)
+    val baseSet = baseKeys.toSet
+    val order = baseKeys ++ extra.keys.toVector.sorted.filterNot(baseSet.contains)
     order.filter(merged.contains).map(k => s"$k=${merged(k)}").toArray
 
-  /** 子プロセスに渡す最小限の環境変数。 */
-  private[core] def minimalEnv(shell: String): Array[String] =
-    val e = sys.env
-    val b = Array.newBuilder[String]
-    b += "TERM=xterm-256color"
-    b += "COLORTERM=truecolor"
-    b += s"SHELL=$shell"
-    b += s"PATH=${e.getOrElse("PATH", "/usr/bin:/bin")}"
-    for k <- Seq("HOME", "USER", "LOGNAME", "LANG", "PWD") do
-      e.get(k).foreach(v => b += s"$k=$v")
-    b.result()
+  /** 子へ渡さない変数。起動通知のトークンは Fluorite 自身のためのもので、子が使うと別のウィンドウの起動扱いになる。
+   * LINES / COLUMNS は親の端末の大きさで、子の端末の大きさとは合わない(大きさは TIOCSWINSZ で伝える)。 */
+  val Dropped: Set[String] = Set("DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "LINES", "COLUMNS")
+
+  /** 設定の [env] を重ねる前の環境(キーと値の組、順序つき)。 */
+  private[core] def baseEnv(shell: String, parent: Map[String, String]): Vector[(String, String)] =
+    val fixed = Vector("TERM" -> "xterm-256color", "COLORTERM" -> "truecolor", "SHELL" -> shell)
+    val fixedKeys = fixed.map(_._1).toSet
+    val inherited = parent.iterator
+      .filter((k, v) => k.nonEmpty && v.nonEmpty && !k.contains('=') && !fixedKeys.contains(k) && !Dropped.contains(k))
+      .toVector
+      .sortBy(_._1)
+    val path = if parent.get("PATH").exists(_.nonEmpty) then Vector.empty else Vector("PATH" -> "/usr/bin:/bin")
+    (fixed ++ inherited ++ path)
