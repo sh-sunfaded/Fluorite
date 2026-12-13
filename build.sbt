@@ -15,7 +15,7 @@ ThisBuild / licenses := Seq("LGPL-3.0-only" -> uri("https://www.gnu.org/licenses
 // M12: c/ の C++(simdutf をベンダリング + fluorite_utf8.cpp)は C++17 が要る。Scala Native の compileOptions は
 // 自前の .c(nativelib)にも掛かるため -std=c++17 を渡せない。そこで nativeLink の前に clang++ で .o にして、リンクに足す。
 val cppObjDir = file("target/c-objs")
-val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o")
 val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
