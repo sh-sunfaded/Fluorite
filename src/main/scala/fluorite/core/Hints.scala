@@ -40,7 +40,7 @@ object Hints:
   /** 表示中の行(Grid の y が [yTop, yBottom])にあるヒントの一覧。最下段の候補が先頭(ラベル '1')。 */
   def scan(g: Grid, yTop: Int, yBottom: Int): Vector[Hint] =
     val found = scala.collection.mutable.ArrayBuffer.empty[(String, String, Match)]
-    for l <- Search.logicalLines(g) if l.text.nonEmpty && l.ys.last >= yTop && l.ys.head <= yBottom do
+    for l <- Search.logicalLines(g, yTop, yBottom) if l.text.nonEmpty && l.ys.last >= yTop && l.ys.head <= yBottom do
       def add(kind: String, re: Regex, trim: String => String): Unit =
         for (s, e) <- re.findAll(l.text) do
           val raw0 = new String(l.text, s, e - s)
