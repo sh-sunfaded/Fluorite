@@ -60,6 +60,8 @@ private[c] object GlX:
   def glFramebufferTexture2D(target: CInt, attachment: CInt, texTarget: CInt, tex: CInt, level: CInt): Unit = extern
   def glCheckFramebufferStatus(target: CInt): CInt = extern
   def glDrawArrays(mode: CInt, first: CInt, count: CInt): Unit = extern
+  def glDrawArraysInstanced(mode: CInt, first: CInt, count: CInt, instances: CInt): Unit = extern
+  def glVertexAttribDivisor(idx: CInt, divisor: CInt): Unit = extern
 
 /**
  * GL の安全なラッパ。公開 API は Int / Float / String / Array だけ(unsafe な型は外に出さない)。
@@ -230,3 +232,6 @@ object GlC:
     glFramebufferTexture2D(target, attachment, texTarget, tex, 0)
   def checkFramebufferStatus(target: Int): Int = glCheckFramebufferStatus(target)
   def drawArrays(mode: Int, first: Int, count: Int): Unit = glDrawArrays(mode, first, count)
+  def drawArraysInstanced(mode: Int, first: Int, count: Int, instances: Int): Unit = glDrawArraysInstanced(mode, first, count, instances)
+  /** 頂点属性 idx をインスタンスごと(divisor = 1)に進める。 */
+  def vertexAttribDivisor(idx: Int, divisor: Int): Unit = glVertexAttribDivisor(idx, divisor)
