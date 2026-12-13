@@ -497,6 +497,37 @@ object SearchSelfTest:
       r.feed("\r\nfoo again")
       eq("two", r.input.search.matches.length, 2)
     }
+    test("search: matches kept across output (only new rows are searched) equal a full search after every chunk") {
+      // 折り返した長い行・履歴の上限を超えるスクロール(先頭が切れた論理行)・行頭の全角(直前の行の印を変える)・
+      // 履歴の消去(CSI 3 J)・代替画面・リサイズを混ぜて流し、出力ごとの一致が毎回の全探索と同じであることを確かめる。
+      // 行頭に掛かる ^ と、行をまたぐ最長一致は、先頭が切れた論理行で結果が変わるので別に試す
+      for q <- Vector("ab", "^[ab]", "b[a-z ]*z") do
+        val r = new Rig(12, 4, sb = 30)
+        r.key(70, C | S): Unit
+        r.chars(q)
+        val rnd = new scala.util.Random(7)
+        val parts = Vector("ab", "xab", "a", "b", "\r\n", "\r\n", "\r\n", "abababababababab", "bxxxxxxxxxxxxxxxxxxxxxxxz", "日本ab", "あ",
+          "zz ab zz ", "\u001b[3J", "\u001b[?1049h", "\u001b[?1049l", "\u001b[2J", "\u001b[5;1H", "\u001b[1;12H日")
+        var i = 0
+        var bad = ""
+        var maxHist = 0
+        while i < 600 && bad.isEmpty do
+          val sb = new StringBuilder
+          var k = rnd.nextInt(6) + 1
+          while k > 0 do
+            sb ++= parts(rnd.nextInt(parts.length))
+            k -= 1
+          r.feed(sb.toString)
+          if i == 300 then
+            r.grid.resize(9, 5)
+            r.input.reset()
+          maxHist = math.max(maxHist, r.grid.historySize)
+          val full = Search.findAll(r.grid, r.input.search.regex.get)
+          if r.input.search.matches != full then bad = s"chunk $i: ${r.input.search.matches} vs $full"
+          i += 1
+        eq(s"$q: all chunks agree", bad, "")
+        eq(s"$q: history reached its limit", maxHist, 30)
+    }
 
   // ---- ビューポート
 

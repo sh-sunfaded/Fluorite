@@ -100,10 +100,27 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   require(cols > 0 && rows > 0 && maxHistory >= 0)
   private val maxCap = rows + maxHistory
   private var cap = rows
-  var cp = new Array[Int](cap * cols)
-  var fg = new Array[Int](cap * cols)
-  var bg = new Array[Int](cap * cols)
-  var fl = new Array[Int](cap * cols)
+  /**
+   * セル: 1 セル = Int 4 つ(cp, fg, bg, fl)を並べた 1 本の配列。セル i の cp は cells(4i)。
+   * 4 本の配列に分けていた時は、LF で一番古い行を使い回すたびに冷えたキャッシュ行を 4 本読んでいた(履歴 10000 行で LF が半分の速さ)。
+   * 並べておけば 1 本で済む。C 側(fluorite.c.CellsC)も同じ並びを前提にする。
+   */
+  var cells = new Array[Int](cap * cols * Screen.CellInts)
+  inline def cp(i: Int): Int = cells(i << 2)
+  inline def fg(i: Int): Int = cells((i << 2) + 1)
+  inline def bg(i: Int): Int = cells((i << 2) + 2)
+  inline def fl(i: Int): Int = cells((i << 2) + 3)
+  inline def setCp(i: Int, v: Int): Unit = cells(i << 2) = v
+  inline def setFg(i: Int, v: Int): Unit = cells((i << 2) + 1) = v
+  inline def setBg(i: Int, v: Int): Unit = cells((i << 2) + 2) = v
+  inline def setFl(i: Int, v: Int): Unit = cells((i << 2) + 3) = v
+  /** セル i の 4 つをまとめて書く(副表はそのまま。fl に Extra ビットが無ければ無視される)。 */
+  inline def setCell(i: Int, cpv: Int, fgv: Int, bgv: Int, flv: Int): Unit =
+    val b = i << 2
+    cells(b) = cpv
+    cells(b + 1) = fgv
+    cells(b + 2) = bgv
+    cells(b + 3) = flv
   /** 物理行ごとの占有セル数と、occ 以降のセルの背景色。 */
   private var occ = new Array[Int](cap)
   private var tailBg = new Array[Int](cap)
@@ -136,10 +153,10 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   def setExtra(i: Int, ul: Int, link: Int, zw: String): Unit =
     if ul == 0 && link == 0 && zw == null then
       if (fl(i) & CellFlags.Extra) != 0 then
-        fl(i) &= ~CellFlags.Extra
+        setFl(i, fl(i) & ~CellFlags.Extra)
         extras.remove(i)
     else
-      fl(i) |= CellFlags.Extra
+      setFl(i, fl(i) | CellFlags.Extra)
       extras.put(i, new CellExtra(ul, link, zw))
 
   def setZw(i: Int, z: String): Unit =
@@ -257,10 +274,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
   private def grow(need: Int): Unit =
     val newCap = math.min(maxCap, math.max(need, cap + Screen.GrowStep))
     if newCap > cap then
-      val ncp = new Array[Int](newCap * cols)
-      val nfg = new Array[Int](newCap * cols)
-      val nbg = new Array[Int](newCap * cols)
-      val nfl = new Array[Int](newCap * cols)
+      val ncells = new Array[Int](newCap * cols * Screen.CellInts)
       val nocc = new Array[Int](newCap)
       val ntail = new Array[Int](newCap)
       val nwrapped = new Array[Boolean](newCap)
@@ -271,10 +285,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       while k < total do
         val src = lineIdx(k - histLen)
         inv(src) = k
-        System.arraycopy(cp, src * cols, ncp, k * cols, cols)
-        System.arraycopy(fg, src * cols, nfg, k * cols, cols)
-        System.arraycopy(bg, src * cols, nbg, k * cols, cols)
-        System.arraycopy(fl, src * cols, nfl, k * cols, cols)
+        System.arraycopy(cells, src * cols * Screen.CellInts, ncells, k * cols * Screen.CellInts, cols * Screen.CellInts)
         nocc(k) = occ(src)
         ntail(k) = tailBg(src)
         nwrapped(k) = wrapped(src)
@@ -289,10 +300,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
           val nr = inv(key / cols)
           if nr >= 0 then ne.put(nr * cols + key % cols, e.getValue)
         extras = ne
-      cp = ncp
-      fg = nfg
-      bg = nbg
-      fl = nfl
+      cells = ncells
       occ = nocc
       tailBg = ntail
       wrapped = nwrapped
@@ -303,17 +311,24 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
 
   // ---- 消去・コピー
 
+  /**
+   * [from, from + n) のセルを空白にする(cp = fg = fl = 0、bg = bgColor)。短い範囲はその場で、長い範囲は C でまとめて埋める。
+   * java.util.Arrays.fill は Scala Native 0.5 では範囲検査で値をボックス化するので使わない(LF scroll の約 6 割を使っていた)。
+   */
+  private def blankCells(from: Int, n: Int, bgColor: Int): Unit =
+    if n < Screen.ShortClear then
+      var i = from
+      val to = from + n
+      while i < to do
+        setCell(i, 0, 0, bgColor, 0)
+        i += 1
+    else fluorite.c.CellsC.clear(cells, from, n, bgColor)
+
   def clearRange(y: Int, x0: Int, x1: Int, bgColor: Int): Unit =
     if x1 > x0 then
       val r = lineIdx(y)
       dirtyR(r) = true
-      // 配列ごとにまとめて埋める(1 セルずつ 8 配列を回るより速い)
-      val from = r * cols + x0
-      val to = r * cols + x1
-      java.util.Arrays.fill(cp, from, to, 0)
-      java.util.Arrays.fill(fg, from, to, 0)
-      java.util.Arrays.fill(bg, from, to, bgColor)
-      java.util.Arrays.fill(fl, from, to, 0) // Extra ビットも消える(副表の古い項目は無視される)
+      blankCells(r * cols + x0, x1 - x0, bgColor) // Extra ビットも消える(副表の古い項目は無視される)
       // 背景が行末の既定と違う色なら、その範囲は「使用中」
       if bgColor != tailBg(r) && occ(r) < x1 then occ(r) = x1
 
@@ -322,13 +337,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     val r = lineIdx(y)
     dirtyR(r) = true
     val n = if tailBg(r) != bgColor then cols else occ(r)
-    if n > 0 then
-      val from = r * cols
-      val to = from + n
-      java.util.Arrays.fill(cp, from, to, 0)
-      java.util.Arrays.fill(fg, from, to, 0)
-      java.util.Arrays.fill(bg, from, to, bgColor)
-      java.util.Arrays.fill(fl, from, to, 0)
+    if n > 0 then blankCells(r * cols, n, bgColor)
     occ(r) = 0
     tailBg(r) = bgColor
     wrapped(r) = false
@@ -343,10 +352,7 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
     if n > 0 then
       val s = rs * cols
       val d = rd * cols
-      System.arraycopy(cp, s, cp, d, n)
-      System.arraycopy(fg, s, fg, d, n)
-      System.arraycopy(bg, s, bg, d, n)
-      System.arraycopy(fl, s, fl, d, n)
+      System.arraycopy(cells, s * Screen.CellInts, cells, d * Screen.CellInts, n * Screen.CellInts)
       if !extras.isEmpty then
         var x = 0
         while x < n do
@@ -423,17 +429,19 @@ final class Screen(val cols: Int, val rows: Int, val maxHistory: Int):
       val f = fl(b + x)
       if (f & CellFlags.WideSpacer) != 0 && (x == 0 || (fl(b + x - 1) & CellFlags.Wide) == 0) then
         dirtyR(r) = true
-        cp(b + x) = 0
-        fl(b + x) = f & ~CellFlags.WideSpacer
+        setCp(b + x, 0)
+        setFl(b + x, f & ~CellFlags.WideSpacer)
         setZw(b + x, null)
       else if (f & CellFlags.Wide) != 0 && (x == cols - 1 || (fl(b + x + 1) & CellFlags.WideSpacer) == 0) then
         dirtyR(r) = true
-        cp(b + x) = 0
-        fl(b + x) = f & ~CellFlags.Wide
+        setCp(b + x, 0)
+        setFl(b + x, f & ~CellFlags.Wide)
         setZw(b + x, null)
       x += 1
 
 object Screen:
+  /** 1 セルの Int の数(cells の並び。fluorite.c.CellsC.CellInts と同じ)。 */
+  final val CellInts = 4
   private var idCounter = 0
   private def nextId(): Int =
     idCounter += 1
@@ -441,3 +449,6 @@ object Screen:
 
   /** 履歴が必要になった時に一度に伸ばす行数(alacritty の MAX_CACHE_SIZE に倣う)。 */
   final val GrowStep = 1000
+
+  /** これより短い範囲の消去は C を呼ばずにその場で書く(LF scroll のように 1 セルだけの消去が多い時の呼び出しの手間を省く)。 */
+  final val ShortClear = 16
