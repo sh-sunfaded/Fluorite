@@ -444,6 +444,49 @@ object ParitySelfTest:
       eq("again", Pty.environment("/bin/sh", Map("ZZ" -> "1", "AA" -> "2")).toVector, a)
       eq("tail", a.takeRight(2), Vector("AA=2", "ZZ=1"))
     }
+    test("env: the parent's environment is inherited (WAYLAND_DISPLAY, SSH_AUTH_SOCK, ...) and the terminal's values win") {
+      val parent = Map(
+        "WAYLAND_DISPLAY" -> "wayland-1", "SSH_AUTH_SOCK" -> "/run/agent.sock", "PATH" -> "/p",
+        "TERM" -> "dumb", "SHELL" -> "/bin/zsh", "COLORTERM" -> "", "EMPTY" -> ""
+      )
+      eq("env", Pty.environment("/bin/sh", Map.empty, parent).toVector,
+        Vector("TERM=xterm-256color", "COLORTERM=truecolor", "SHELL=/bin/sh", "PATH=/p", "SSH_AUTH_SOCK=/run/agent.sock", "WAYLAND_DISPLAY=wayland-1"))
+    }
+    test("env: startup tokens and the parent's LINES / COLUMNS are not passed on") {
+      val parent = Map("DESKTOP_STARTUP_ID" -> "id", "XDG_ACTIVATION_TOKEN" -> "tok", "LINES" -> "10", "COLUMNS" -> "20", "PATH" -> "/p")
+      eq("env", Pty.environment("/bin/sh", Map.empty, parent).toVector,
+        Vector("TERM=xterm-256color", "COLORTERM=truecolor", "SHELL=/bin/sh", "PATH=/p"))
+    }
+    test("env: without PATH in the parent a default PATH is given, and [env] can remove or override inherited variables") {
+      val parent = Map("SSH_AUTH_SOCK" -> "/run/agent.sock", "LANG" -> "C.UTF-8")
+      eq("env", Pty.environment("/bin/sh", Map("SSH_AUTH_SOCK" -> "", "LANG" -> "ja_JP.UTF-8", "NEW" -> "1"), parent).toVector,
+        Vector("TERM=xterm-256color", "COLORTERM=truecolor", "SHELL=/bin/sh", "LANG=ja_JP.UTF-8", "PATH=/usr/bin:/bin", "NEW=1"))
+    }
+    test("env: a real child process sees a variable of Fluorite's own environment that was not passed before") {
+      val old = Set("TERM", "COLORTERM", "SHELL", "PATH", "HOME", "USER", "LOGNAME", "LANG", "PWD", "OLDPWD", "SHLVL", "_", "IFS", "PS1", "PS2", "PS4", "OPTIND")
+      val ident = "[A-Za-z_][A-Za-z0-9_]*".r
+      val pick = sys.env.toVector.sortBy(_._1).find { (k, v) =>
+        ident.matches(k) && !old.contains(k) && !Pty.Dropped.contains(k) && v.nonEmpty && v.forall(c => c >= ' ' && c < 0x7f)
+      }
+      pick match
+        case None => yes("no suitable variable in this environment (skipped)", true)
+        case Some((k, v)) =>
+          val pty = new Pty
+          pty.open(200, 24, Seq("sh", "-c", "printf '<%s>' \"$" + k + "\""))
+          val sb = new java.lang.StringBuilder
+          val buf = new Array[Byte](4096)
+          var tries = 0
+          var eof = false
+          while !eof && tries < 200 do
+            if (pty.poll(-1, 50) & 1) != 0 then
+              val n = pty.read(buf)
+              if n > 0 then sb.append(new String(buf, 0, n, UTF_8))
+              else if n == 0 then eof = true
+            tries += 1
+          pty.terminate()
+          pty.close()
+          yes(s"$k: output was <${sb.toString.trim}>", sb.toString.contains(s"<$v>"))
+    }
     test("env: a real child process sees the configured variable") {
       val pty = new Pty
       pty.open(80, 24, Seq("sh", "-c", "echo \"M9=$FLUORITE_M9_TEST\""), None, Map("FLUORITE_M9_TEST" -> "visible-in-child"))
