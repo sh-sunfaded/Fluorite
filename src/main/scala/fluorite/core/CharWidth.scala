@@ -101,8 +101,11 @@ object CharWidth:
     0x1fadf, 0x1faeb, 0x1faef, 0x1fafa, 0x20000, 0x2fffd, 0x30000, 0x3fffd,
   )
 
-  /** BMP(U+0000..U+FFFF)の幅を 1 バイトずつ引ける表(幅 + 1: 0 = 制御、1 = 幅 0、2 = 半角、3 = 全角)。 */
-  private val bmp: Array[Byte] =
+  /**
+   * BMP(U+0000..U+FFFF)の幅を 1 バイトずつ引ける表(幅 + 1: 0 = 制御、1 = 幅 0、2 = 半角、3 = 全角)。
+   * Grid が印字の run を C(CellsC.putRun)でまとめて書く時にもこの表を渡す。書き換えないこと。
+   */
+  private[fluorite] val bmp: Array[Byte] =
     val t = new Array[Byte](0x10000)
     java.util.Arrays.fill(t, 2.toByte)
     var i = 0
