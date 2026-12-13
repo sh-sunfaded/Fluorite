@@ -72,6 +72,11 @@ object Gui:
         GlfwC.destroyWindow(win)
         GlfwC.terminate()
         return 1
+    // M17: PTY は C 側の読み取りスレッドが読み、1 MiB のリングへ溜める(メインスレッドは drain するだけ)。
+    // swap や描画で止まっている間も子の出力を受け取り続ける。FLUORITE_READER=0 か、スレッドが作れなければ従来どおりここで読む
+    val reader = !sys.env.get("FLUORITE_READER").contains("0") && fluorite.c.ReaderC.start(pty.masterFd)
+    val dataFd = if reader then fluorite.c.ReaderC.notifyFd else pty.masterFd
+    var reapedAt = 0L
     val (bindings, bindingWarnings) = KeyBindings.withConfig(cfg.keyboardBindings)
     bindingWarnings.foreach(w => System.err.println(s"fluorite: warning: $w"))
     def geometryFor(fw: Int): Geometry =
@@ -136,16 +141,22 @@ object Gui:
     try
       while !done && !GlfwC.shouldClose(win) do
         // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
-        var ready = pty.poll(wlFd, 16)
+        var ready = fluorite.c.PtyC.pollIn(dataFd, wlFd, if reader && fluorite.c.ReaderC.available > 0 then 0 else 16)
+        if reader && fluorite.c.ReaderC.available > 0 then ready |= 1
         var rounds = 0
         while !done && (ready & 1) != 0 && (rounds < readRounds || nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent)) do
-          val n = pty.read(buf)
+          val n = if reader then fluorite.c.ReaderC.drain(buf) else pty.read(buf)
           if n > 0 then
             bytesSincePresent += n
             session.feed(buf, 0, n)
+          else if reader then
+            if fluorite.c.ReaderC.eof && fluorite.c.ReaderC.available == 0 then done = true // シェルが終了した
           else if n == 0 then done = true // シェルが終了した
           rounds += 1
-          ready = if done then 0 else pty.poll(-1, 0)
+          ready =
+            if done then 0
+            else if reader then (if fluorite.c.ReaderC.available > 0 then 1 else 0)
+            else pty.poll(-1, 0)
         GlfwC.pollEvents()
         if session.input.quitRequested then done = true
         // フォントサイズの変更(M9): フォントを開き直し、レンダラを作り直し、同じウィンドウの大きさで桁数・行数を求め直す
@@ -210,7 +221,7 @@ object Gui:
         if presented then
           if wlFrames then fluorite.c.WaylandC.requestFrame()
           else
-            val want = if bytesSincePresent >= pacer.backlogBytes || (pty.poll(-1, 0) & 1) != 0 then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
+            val want = if bytesSincePresent >= pacer.backlogBytes || (if reader then fluorite.c.ReaderC.available > 0 else (pty.poll(-1, 0) & 1) != 0) then 0 else baseInterval // 未処理の出力が残っている / 大量に読んだ = バックログ
             if want != curInterval then
               GlfwC.swapInterval(want)
               curInterval = want
@@ -295,9 +306,15 @@ object Gui:
               smokeM7 += s"font reset: cell=${font.cellWidth}x${font.cellHeight} grid=${grid.cols}x${grid.rows} changes=$smokeFontChanges"
             case _ => ()
           if iterations >= maxFrames then done = true
-        if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then done = true
+        if !done && pty.tryReap() >= 0 && (ready & 1) == 0 then
+          if !reader then done = true
+          else if fluorite.c.ReaderC.available == 0 then
+            // 子は終わった。読み取りスレッドがカーネルに残った出力を拾い終える(EOF)のを少しだけ待つ
+            if reapedAt == 0L then reapedAt = nowMs()
+            if fluorite.c.ReaderC.eof || nowMs() - reapedAt >= 50 then done = true
     finally
       pty.terminate()
+      if reader then fluorite.c.ReaderC.stop()
       pty.close()
       renderer.close()
       font.close()
@@ -305,6 +322,7 @@ object Gui:
       GlfwC.terminate()
     if maxFrames > 0 then
       if wlFrames then println(s"gui smoke: wayland frame callbacks: requested=${fluorite.c.WaylandC.requests} done=${fluorite.c.WaylandC.dones} timeouts=$wlTimeouts")
+      if reader then println(s"gui smoke: pty reader thread: wakeups=${fluorite.c.ReaderC.wakeups} full-waits=${fluorite.c.ReaderC.fullWaits}")
       println(s"gui smoke: egl=${fluorite.c.EglSwapC.available} swap-with-damage=${fluorite.c.EglSwapC.damageSupported} buffer-age=${fluorite.c.EglSwapC.bufferAgeSupported} damage-swaps=$damageSwaps full-swaps=$fullSwaps")
       println(s"gui smoke: $iterations loop iterations, $frames frames presented, window ${fbW}x$fbH (${cols}x$rows cells), resized $smokeResizes time(s) to ${grid.cols}x${grid.rows} cells, clipboard round trip: ${if smokeClipboard == "fluorite-smoke-clipboard" then "ok" else s"got '$smokeClipboard'"}")
       smokeM7.foreach(l => println(s"gui smoke M7/M8: $l"))
