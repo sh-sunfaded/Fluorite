@@ -305,7 +305,9 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
 
   /** alacritty の goto: DECOM ならリージョン相対。 */
   private def goto(line: Int, col: Int): Unit =
-    val (off, maxY) = if originMode then (regTop, regBot) else (0, rows - 1)
+    // タプルで受けると呼ぶたびに Tuple2 を確保する(cursor movement の確保はすべてここだった)ので、別々に求める
+    val off = if originMode then regTop else 0
+    val maxY = if originMode then regBot else rows - 1
     cur.y = math.max(math.min(line + off, maxY), 0)
     cur.x = math.min(math.max(col, 0), cols - 1)
     cur.wrapPending = false
