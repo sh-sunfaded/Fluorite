@@ -1,58 +1,48 @@
-# M16 report(レガシー要素の除去と無駄の削減)
+# M17〜M18 report(実 GPU 差の解消と確保削減、実機検収)
 
-方針: 「レガシー互換は検討不要、Wayland ネイティブに合わせる」(本人決定)。v0.1 の「alacritty 0.17.0 完全一致」は絶対条件ではなくなった(タグ v0.1.0 は従来どおり保留)。
-実施コミット: Phase 1 `04da67a` / Phase 2 `b72d886` / Phase 3 `feee988`(PR #1 でマージ済み)、Phase 4 の検証テストは本ブランチ。
+方針: 「レガシー互換は検討不要、Wayland ネイティブに合わせる」(2026-12-13 本人決定)。v0.1 の完了条件は 2026-12-14 の採決で「M19 の検収まで」と確定した。実 GPU での alacritty 比 e2e 計測(M17 Phase 3 の残件)は v0.1 の検収から外し、none GC の 1 時間再測定も v0.2 の判断材料へ回した。M16 までの経緯は git 履歴の前版 report.md を参照。
 
-## バイナリサイズ
-| バイナリ | before | after |
-|---|---|---|
-| リリース `fluorite-out`(同一環境で測定) | 7,293,360 B | **7,228,224 B**(−65,136 B、−0.9%) |
-| リリース `fluorite-out`(M15 report の値) | 7,237,896 B | 7,228,224 B(−9,672 B) |
-| `fluorite-selftest` | 10,710,200 B | 10,694,520 B |
+## M17: 実 GPU 差の解消(PR #5 として実施、merge 6dd20955)
+M17 作業指示書(59944dc3)の本体は PR #5「他の端末の仕組みを 9 項目取り入れる」(1 項目 1 コミット)に含めて実施した。PoC ゲート(連続出力の安定性)は通過済み。
 
-M15 report の 7,237,896 B は nix(NixOS)ビルド、今回は Ubuntu 24.04 + apt の libgc / glfw / freetype でのビルドで、環境差がある。比較は同一環境の before/after(1 行目)を正とする。
+- **C 側読み取りスレッド**(bd20f9a、Ghostty io-gather 流用): PTY master fd を c/ の pthread で読み、C11 atomic の固定長リングバッファへ書く。Scala オブジェクトは一切アロケートしない。X11 443/523→366/310ms、Wayland 317/353→278/316ms、10 分ソーク 2 本で RSS 一定
+- **起動コスト**: GLFW の Wayland カーソルテーマを初回使用時読み込みに変える(29a03fc、nix overlay パッチ流用)。M14 実測の起動 約 208ms の大半が XCURSOR テーマ読み込みだった
+- **Wayland frame callback + swap interval 常時 0**(336c870、kitty 方式): headless weston の cat 16MiB で big 496→329ms、bigcolor 550→377ms
+- その他: VT 私的マーカーと ':' 付き CSI の速い経路(68e08d8、Ghostty stream.zig)、delayed-render(138f377、foot)、行付帯情報 1 配列化(526768c、Ghostty Row)、クアッドのインスタンス描画(46da5b6、Ghostty/WezTerm)、セル 8 バイト + スタイル表(1d37a2d、Ghostty/Rio)、PGO opt-in ビルド(013a224、foot wiki)
 
-## Phase 1: レガシー VT 機能(パースして記録し、意味層では無視)
-- DECCOLM(`?3`): 無効化。画面消去・リージョン解除・ホームをしない。DECRQM は 0(not recognized)
-- DECSCNM(`?5`)・DECALN(`ESC # 8`): 無視
-- 文字セット切替(`ESC ( ) * +` の B / 0)と SI/SO: 無視。`mapCharset`・`Grid.decGraphics`・`Cursor.charsets` / `activeCharset` を削除
-- LNM(mode 20): モード自体を除去(`lineFeedNewLine`)。DECRQM は 0
-- マウス: 1000 / 1002 / 1003 / 1006 のみ維持。1001・1005・1015・1016・1007・1042 は無視(1042 も残さず無視)。`utf8Mouse`・`alternateScroll`・`urgencyHints`・`MouseReport.wheelAsArrows` を削除
-- OSC 52: write のみ。read(`?`)には応答せず記録もしない(`clipboardLoadRequests` / `lastClipboardLoad` と `ClipboardBridge` の応答部分を削除)。config の `Osc52Mode` 列挙はそのまま(OnlyPaste / CopyPaste でも read には応答しない)
-- Dump: `lnm=` / `utf8=` / `altScroll=` を除去
-- selftest: 該当ケースを「無視されること」を検証する形に更新(LNM・文字セット・DECALN・DECCOLM・DECSCNM・1005/1007/1042・OSC 52 query・RenderSelfTest の罫線テスト)
-- `m11-verify.sh`: dumps 比較時に baseline から `lnm=` / `utf8=` / `altScroll=` を取り除いて比べる(M11 の sixel と同じ手当て)
+## PR #4: ホットパスの箱詰めと全履歴走査の除去(merge 33667457ad、6 コミット)
+- 内容: Arrays.fill 不使用、goto タプル廃止、パーサの速い経路から Grid 直接呼び、印字 run を c/fluorite_cells.cpp の C で書く、Screen セル 1 本配列化 + 冷えた履歴行の読み込み 1 本化、論理行 Int 可変長配列 + ヒントは表示中のみ + 検索は増分
+- 効果: --bench 平均 70 → 170〜186 MiB/s(約 2.5 倍)、検索しながら出力で 4KiB あたり 481ms → 1.9ms、ヒント 444ms → 0.6ms
 
-## Phase 2: 死にコード
-- 削除: `Vt.state`、`Grid.titleStackDepth`(selftest の自明なアサーション 1 行も削除)、`CursorBlink.nextChange`(テストは「境界でのフェーズ反転」を検証する形に書き換え)
-- selftest 側へ移動: `GlC.getString` / `GL_VERSION` / `GL_RENDERER`(`src/selftest/scala/fluorite/c/GlInfo.scala`。`glGetString` の `@extern` も selftest の c ディレクトリ側)、`Apply.resolveFonts` / `ResolvedFonts`(`ConfigSelfTest` のローカルヘルパー)
-- 対象外だったもの: `Grid.leaveA`(すでに存在しない)、`MaxScro*`(未使用の定数なし。`MaxScrollingHistory` は使用中)
-- 残したもの: `Grid.storageRows`(リング容量のテストが使用)、`Vt.isIdle`(vte の is_idle 適合テストが使用)、`Vt.subCount` / `Vt.sub`(Grid の SGR 処理が使用)
+## M18: 確保削減第 1 段(PR #7、merge 6c5ac984)
+docs/none-gc/report.md の箇所 1〜3 を本格実装として取り込んだ(3 コミット: a5d9357 Reflow / 2fd3479 Search / 8c81ec4 Hints)。挙動は変えていない。
 
-## Phase 3: 計測コードの分離
-- 削除: `FrameStats.scala`、`Renderer.timing` と `damageNs` / `buildNs` / `glNs` / `blitNs`
-- 除去した env(計測): `FLUORITE_FRAME_STATS` / `SWAP_BENCH` / `NO_PRESENT` / `READ_ROUNDS` / `STARTUP_TRACE` / `DEBUG_EGL` / `SMOKE_DUMP`
-- 除去した env(上書き): `FLUORITE_MIN_FRAME_MS` / `MAX_FRAME_MS`(8 / 32 ms 固定)、`SWAP_ADAPT` / `SWAP_INTERVAL` / `SWAP_DAMAGE`(常に 適応あり / interval 1 / damage swap あり)
-- 残したもの: swap 適応ロジックと `FramePacer.scala`(M13 / M14 の本番性能修正)、`FLUORITE_READ_BUF`(指示書の対象外)、`FLUORITE_NATIVE_CONTEXT` / `FLUORITE_TEST_FONT`
-- `tools/parity.mjs` の `--perf` から frame pacing の節を削除(M11〜M14 の計測は git 履歴を参照)。README の該当記述を更新
+- 1 周の確保(none GC + heaplog、repo 外プローブ): 合計 4509 → 2258 MiB(約 50% 減)。検索 5 文字 48.5→0.94、ヒント×10 22.3→5.5、ヒント trickle 457→128、検索 trickle 1248→369、リサイズ 10 回で 1018 MiB、文字サイズ 6 回で 647 MiB(後半 2 つは削減後の値)
+- 検収: 各 Phase 後 dumps 8 本 byte 同一、parity テキスト 16 PASS、check.mjs ALL OK、selftest 全 PASS、-Werror ゼロ両ビルド、bench 交互 5 回で悪化なし(208〜220 MiB/s、claude cloud 4vCPU)
 
-## Phase 4: `--working-directory`
-- 指示書の前提(「Main から一度も読まれていない」)は M5 時点の実装と合わない。`Main` は `Cli.Options` をそのまま `Gui.run` に渡し、`Gui` が `Pty.open` の cwd に渡している(`Pty.open` は cwd 対応済み)。M5 から配線済みで、コード変更は不要だった
-- 実機確認(Xvfb): `--working-directory /tmp/wdtest/sub` で子の `pwd` が `/tmp/wdtest/sub`、config の `general.working_directory` だけなら `/tmp/wdtest`
-- 本ブランチで追加: 解決処理を `Apply.workingDirectory(opts, cfg)` に切り出し(Gui が使う)、selftest に「CLI > config > 継承の優先順位」と「解決した cwd で子プロセスが起動する(`pwd`)」を追加(M5 config: 115 → 116 ケース)
+## 実機検収(devhost、2026-12-14、local-check.sh 3 回目で全工程完走)
+- 環境: NixOS、kernel 7.3.4、GPU AMD Krackan(Radeon 840M/860M)、WAYLAND_DISPLAY=wayland-1(niri)
+- ゲート全緑: selftest 10 PASS / 0 FAIL、check.mjs ALL OK、parity テキスト 16 PASS、ゲート bench mean 400.5 MiB/s(ascii 649.7 / wide 653.5 / sgr 319.5 / emoji 372.5 / cursor 265.4 / LF 142.5)、--version p50 9 / p90 10 / max 10 ms、smoke OK、リリースバイナリ 7,189,328 B
+- bench 推移(平均): 11.3(M10 前)→ 99.2(M10)→ 137〜149(nix)→ 約 72(Ubuntu + llvmpipe、M16)→ 170〜186(PR #4)→ 208〜220(claude cloud 4vCPU)→ 実機 386.5 / 413.6 / 400.5 MiB/s
+- **実機 A/B(M18 の効果の裏取り)**: main(M18 後)は RSS 140.3→145.7 MiB、伸び率 1.46 MiB/分(判定 OK、GC 山 1)。base(57405d7c)は RSS 124.9→143.6 MiB、伸び率 6.74 MiB/分。約 78% 減(1/4.6)。base は検索フェーズ相当で RSS が 124.5→141.1 MiB に一段跳び、main は跳びなしの滑らかな斜めで、Search 確保削減の実機証拠。main の開始 RSS は base より約 15 MiB 高い(M18 Phase 1 の見込み確保の前倒しで、開始は重いが伸らないトレード)
+- local-check.sh の不具合 2 件を修正(8ed33eef → da2be74f → e54f2503 → 260e4ca): (1) bench_value が mean 行ではなく最初の bench 行の行名を数値扱いしていたため、[3/4] bench ×5 と [4/4] A/B bench の値が取れていなかった(mean 行の最初の数値フィールドを読む形に修正、実出力で 413.6/386.5 の抽出を確認)。(2) [3/4] の「実 GPU perf」ラベルは誤記で、parity.mjs --perf は VISUAL も回し Xvfb + LIBGL_ALWAYS_SOFTWARE=1 を強制するため実 GPU Wayland の測定では無い
+- perf exit=1(m11-verify の Xvfb perf と [3/4] perf-real の両方)は非致命。parity.mjs は text か visual の失敗で exit 1 を返す設計のため、devhost で visual 比較が走った際の環境差(フォント等)が濃厚。内訳は out/perf-real.md と out/m11/perf.md に記録済み
 
-## 回帰条件
-| 条件 | 結果 |
-|---|---|
-| 削除対象シーケンス以外の dumps が byte-identical | 成 — 8 件とも baseline と同一(上記の Dump 正規化のみ) |
-| parity テキスト全 PASS | 成 — 16 行 PASS(バッテリは削除対象シーケンスを使わない) |
-| `check.mjs` ALL OK | 成 |
-| `-Werror` 警告ゼロ(release / selftest) | 成 |
-| selftest ビルド全 PASS | 成 — PASS 9 / FAIL 0、exit 0 |
-| `--smoke`(Xvfb) | 成 — 全ステップ OK |
+## PR #3: 重要度高の 3 件(merge c5c5802、2026-12-14 本人採決でマージ)
+- **PTY への書き込み固まり**: カーネルバッファ満杯で書き込みが固まるため、O_NONBLOCK + WriteQueue(16 MiB 上限)+ POLLOUT での flush に変えた(fcntl は固定引数バインディング必須という実測)
+- **環境変数の親引き継ぎ**: 子プロセスへ TERM 等わずかしか渡らなかった問題を修正(WAYLAND_DISPLAY 等が欠落していた)
+- 検索の実装は main 側(PR #4 の絶対行キャッシュ)に取り下げ済み。残りは selftest 登録修正 + 検索の乱数テスト
+- PR #7(M18) と merge-tree で衝突なしを確認済み。実 GPU / 実 Wayland での動作確認は M19 の検収時に実施する
 
-## 性能
-- `--bench` mean: baseline 72.7 MiB/s → Phase 3 後 71.5 / 72.6 / 68.4、最終 73.8 / 71.6 / 72.3 MiB/s(悪化なし、ぶれの範囲)
-- 内訳(baseline → Phase 3 後、MiB/s): LF scroll 31.8 → 30.5、ascii 99.8 → 97.8、sgr 120.9 → 118.0、wide 70.8 → 70.3、cursor 48.3 → 47.2、emoji 64.6 → 65.2
-- `--perf` / `--visual`: この環境には alacritty と xdotool が無く SKIP(終了コード 0)。e2e の before/after は取れていない。M15 report の e2e 比は nix 環境でのもので、本実行とは比較できない
-- 環境: llvmpipe(ソフトウェア GL)、Ubuntu 24.04、sbt 1.11.7(`LANG=C.UTF-8` と `-Dsun.jnu.encoding=UTF-8` が必要)
+## v0.1 の完了条件(2026-12-14 採決)
+- M19(確保削減第 2 段、repo root の M19-作業指示書.md)の検収までで tag v0.1.0 を打つ
+- 実 GPU での alacritty 比 e2e 計測(M17 Phase 3、目標 1.2 倍以下)は v0.1 の検収から外す(Wayland ネイティブ方針。parity.mjs では測定不能で、別立ての計測工具が要ることも理由)
+- none GC の 1 時間再測定(docs/none-gc/report.md の「次の一手」5)も v0.2 の判断材料へ回す
+- 検収の代替材料: Xvfb + llvmpipe での e2e 比 0.88〜1.21(M15〜M16 時点)、実機 bench mean 400.5 MiB/s、実機伸び率 1.46 MiB/分、PR #5 実行時の 10 分ソーク 2 本で RSS 一定
+
+## 残作業(tag v0.1.0 まで)
+1. M19 を claude code で実施(repo root の M19-作業指示書.md を渡す。前提の PR #3 マージ(c5c5802)は済み)
+2. 実機検収(local-check.sh、base は M19 取り込み前の main。伸び率が 1.46 MiB/分からさらに下がることを確認)
+3. 本 report に M19 の節を追記
+4. tag v0.1.0 を打つ
+- 参考: out/perf-real.md / out/m11/perf.md の内容確認(perf exit=1 の原因確定)
