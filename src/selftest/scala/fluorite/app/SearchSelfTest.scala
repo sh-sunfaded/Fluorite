@@ -92,6 +92,7 @@ object SearchSelfTest:
     if tests.isEmpty then
       regexTests()
       searchTests()
+      incrementalTests()
       viewportTests()
       viTests()
       hintTests()
@@ -586,6 +587,41 @@ object SearchSelfTest:
       eq("cursor moves only", r.input.search.version, v)
       r.feed("\r\nfoo")
       yes("a new match moves it", r.input.search.version > v)
+    }
+
+  private def incrementalTests(): Unit =
+    test("search update: after random output, RIS, scroll regions, cursor moves, alt screen and resizes, refresh equals a full search") {
+      val queries = Vector("a", "ab", "b c", "^a", "x$", "a.*b", "c ?c")
+      var seed = 1
+      while seed <= 40 do
+        val rnd = new scala.util.Random(seed)
+        val g = new Grid(12, 4, 25)
+        val p = new VtParser(g)
+        val q = queries(seed % queries.length)
+        val st = new SearchState
+        st.begin(true, 0, 0)
+        st.setQuery(g, q)
+        val re = Regex.compileSmart(q).toOption.get
+        var step = 0
+        while step < 150 do
+          val r = rnd.nextInt(100)
+          if r < 70 then
+            val n = 1 + rnd.nextInt(40)
+            val sb = new java.lang.StringBuilder
+            for _ <- 0 until n do sb.append("aabbcx  \r\n漢"(rnd.nextInt(11)))
+            p.advance(sb.toString.getBytes(UTF_8))
+          else if r < 74 then p.advance(s"$E[3J".getBytes(UTF_8))
+          else if r < 78 then p.advance(s"$E[2J$E[H".getBytes(UTF_8))
+          else if r < 82 then p.advance(s"$E[${1 + rnd.nextInt(4)};${1 + rnd.nextInt(12)}H".getBytes(UTF_8))
+          else if r < 85 then p.advance((if rnd.nextBoolean() then s"$E[?1049h" else s"$E[?1049l").getBytes(UTF_8))
+          else if r < 88 then p.advance((if rnd.nextBoolean() then s"$E[2;3r" else s"$E[r").getBytes(UTF_8))
+          else if r < 90 then p.advance(s"${E}c".getBytes(UTF_8))
+          else if r < 93 then g.resize(8 + rnd.nextInt(8), 3 + rnd.nextInt(3))
+          else p.advance(("\n" * (1 + rnd.nextInt(30))).getBytes(UTF_8))
+          st.refresh(g)
+          eq(s"seed $seed step $step /$q/: same as findAll", st.matches, Search.findAll(g, re))
+          step += 1
+        seed += 1
     }
 
   // ---- ビューポート
