@@ -79,7 +79,9 @@ object PtyC:
         Posix.setsid()
         val sfd = Posix.open(slavePath, O_RDWR)
         if sfd < 0 then Posix._exit(126)
-        Posix.ioctl(sfd, TIOCSCTTY.toUSize, 0)
+        // 第 3 引数は 0(奪い取らない)。可変長引数(CVarArg)で 0 を渡すと CVarArg の箱へのポインタが渡るため、
+        // 固定引数の ioctlPtr に null を渡して 0 にする。
+        Posix.ioctlPtr(sfd, TIOCSCTTY.toUSize, null)
         Posix.dup2(sfd, 0)
         Posix.dup2(sfd, 1)
         Posix.dup2(sfd, 2)
