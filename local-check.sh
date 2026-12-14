@@ -6,10 +6,10 @@
 #
 #   bash local-check.sh [OUTDIR] [RSS監視秒] [--base COMMIT]
 #
-#   OUTDIR         既定 local-out。同じ OUTDIR を使うと前回の結果は上書きされる。
-#   RSS監視秒      既定 180。
+#   OUTDIR       既定 local-out。同じ OUTDIR を使うと前回の結果は上書きされる。
+#   RSS監視秒    既定 180。
 #   --base COMMIT  M18 前などの commit(例: 57405d7c)を指定すると git worktree に別ビルドして
-#                 bench と RSS 監視の A/B 比較まで回す(RSS 監視は 2 周になる)。
+#                bench と RSS 監視の A/B 比較まで回す(RSS 監視は 2 周になる)。
 #
 #   [1/4] ビルド(release + selftest、nix develop path: 経由)
 #   [2/4] 回帰ゲート(m11-verify.sh: selftest / check / parity + dumps / bench / Xvfb perf)
@@ -21,7 +21,7 @@
 #         - tools/parity.mjs --perf の実 GPU 測定(alacritty が PATH にある時のみ。
 #           M17 Phase 3 の「alacritty 比 1.87 倍からの改善」はここで見る)
 #         - RSS / PSS 監視(1 秒刻み → OUTDIR/rss.csv)。手動負荷をかけると M18 の効果が伸び方に出る。
-#           終わりに伸び率(MiB/分、回帰斜め率)と GC の山の目安(4 MiB 超の上昇の回数)を集計する
+#           終わりに伸び率(MiB/分)と GC の山の目安(4 MiB 超の波の回数)を集計する
 #   [4/4] A/B 比較(--base 指定時):
 #         - base を worktree に展開してビルドし、bench を main と交互に 5 回ずつ
 #         - RSS / PSS 監視を base でもう 1 周(毎回同じ手順の負荷をかけること)
@@ -99,9 +99,8 @@ watch_rss() {
     END {
       if (n<10) { print label ": サンプル不足(" n " 件)"; printf "?" > gfile; exit }
       f=0; l=0
-    
-  for(i=1;i<=10 && i<=n;i++) f+=rss[i]
-      for(i=n-9;i>=1 && i<=n;i++) l+=rss[i]
+      for(i=1;i<=10;i++) f+=rss[i]
+      for(i=n-9;i<=n;i++) l+=rss[i]
       fa=f/10; la=l/10
       st=0; sr=0; stt=0; str=0
       for(i=1;i<=n;i++){ st+=t[i]; sr+=rss[i]; stt+=t[i]*t[i]; str+=t[i]*rss[i] }
@@ -153,8 +152,8 @@ SUM="$OUT/local-summary.md"
   echo "- commit: $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
   echo "- kernel: $(uname -sr)"
   if command -v lspci >/dev/null 2>&1; then
-    echo "- GPU: $(lspci 2>/dev/null
- | grep -iE 'vga|3d|display' | head -2 | tr '\n' ' ')"
+    gpu=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -2)
+    echo "- GPU: $gpu"
   else
     echo "- GPU: (lspci なし)"
   fi
