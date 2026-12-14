@@ -76,7 +76,7 @@ final class InputHandler(
   def onOutput(): Unit =
     vi.sync()
     if search.active then search.refresh(grid)
-    if hints.active then hints.begin(grid)
+    hints.refresh(grid)
 
   /** PTY へ打鍵を送る。表示が上にスクロールしていたら末尾へ戻す(alacritty と同じ)。 */
   private def toPty(b: Array[Byte]): Unit =
