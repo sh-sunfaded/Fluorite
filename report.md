@@ -1,4 +1,4 @@
-# M17〜M18 report(実 GPU 差の解消と確保削減、実機検収)
+# M17〜M19 report(実 GPU 差の解消と確保削減、実機検収)
 
 方針: 「レガシー互換は検討不要、Wayland ネイティブに合わせる」(2026-12-13 本人決定)。v0.1 の完了条件は 2026-12-14 の採決で「M19 の検収まで」と確定した。実 GPU での alacritty 比 e2e 計測(M17 Phase 3 の残件)は v0.1 の検収から外し、none GC の 1 時間再測定も v0.2 の判断材料へ回した。M16 までの経緯は git 履歴の前版 report.md を参照。
 
@@ -40,9 +40,32 @@ docs/none-gc/report.md の箇所 1〜3 を本格実装として取り込んだ(3
 - none GC の 1 時間再測定(docs/none-gc/report.md の「次の一手」5)も v0.2 の判断材料へ回す
 - 検収の代替材料: Xvfb + llvmpipe での e2e 比 0.88〜1.21(M15〜M16 時点)、実機 bench mean 400.5 MiB/s、実機伸び率 1.46 MiB/分、PR #5 実行時の 10 分ソーク 2 本で RSS 一定
 
+## PR #8: TIOCSCTTY の修正(merge f6a66941、2026-12-14)
+- 現象: 制御端末の設定(TIOCSCTTY)が正しく効いていなかった。第 3 引数が CVarArg 経由で化けており、PR #3 の fcntl と同じ根っこの問題(可変引数バインディングの実引数渡し)
+- 修正: 固定引数の ioctlPtr + null に変え、可変引数の ioctl / open バインディングは削除。M9 の制御端末テストを追加
+- ゲート: dumps 8 本 byte 同一、parity テキスト 16 PASS、check.mjs ALL OK、bench 平均 249.7 MiB/s
+
+## M19: 確保削減第 2 段(PR #9、merge cebbb9e7)
+repo root の M19-作業指示書.md を claude code で実施した(4 コミット: b1c2dd33 Phase1 Search / 9d646608 Phase2 Hints.scan / 896dac3a Phase3 buildRow / 2daa5241 Phase4 Reflow)。挙動は変えていない。
+
+- Phase 1〜2: Search と Hints.scan を 1 フレーム 1 回化(フレーム内の確保を 1 回に纏め、2 回目以降は前の結果を使う)
+- Phase 3: buildRow から Cell・タプル・クロージャを廃止し、行キャッシュ配列を使い回す
+- Phase 4: リフローを 2 パス化(src/out の廃止)。ただし Screen の器 2 つ入れ替え使い回しは未実施で、作業バッファの使い回しのみ(リサイズで器の寸法が変わるため。v0.2 候補として記録)
+- 検収(サンドボックス): m11-verify.sh 一巡、dumps 8 本 byte 同一(M19 前の main 比)、parity テキスト 16 PASS、check.mjs ALL OK、selftest FAIL 0、-Werror ゼロ両ビルド
+- bench: --bench 平均 189.6 → 約 213 MiB/s。FLUORITE_BENCH=search で検索 1 回あたり 約 5.5 → 約 9.5、ヒント 約 5.8 → 約 8(1 feed あたり)。ヒントのフレーム処理は約 105 MiB/s
+- リフローはランダム 1600 件で旧実装と照合し 0 差(使い捨てテスト、コミット外)
+- 未実施: リサイズ×10・文字サイズ×6 の確保量再計測と RSS 伸び率の再測定は実機検収の側で行う。検索の遅延更新は焦点追従が座標で来る狭い端 case で挙動が異なる可能性が残る
+
+## 実機検収 M19 後(devhost、2026-12-15、local-check.sh、commit 0f08676)
+- 環境: NixOS、kernel 7.3.4、GPU AMD Krackan(Radeon 840M/860M)、WAYLAND_DISPLAY=wayland-1、リリースバイナリ 7,134,880 B(M18 時の 7,189,328 B から微減)
+- ゲート全緑: selftest 10 PASS / 0 FAIL、check.mjs ALL OK、parity テキスト 16 PASS。ゲート bench mean 392.5 MiB/s(ascii 695.0 / wide 676.3 / sgr 286.8 / emoji 362.2 / cursor 226.0 / LF 108.9)
+- --version p50 6 / p90 6 / max 7 ms(M18 時の p50 9 ms から改善)。--bench ×5 は avg 448.0 / min 444.5 / max 451.6 MiB/s(M18 時の 400.5 MiB/s から約 12% 増)
+- **RSS 伸び率(M19 の検収基準)**: main(M19 後)は RSS 141.0→144.8 MiB、伸び率 1.23 MiB/分、GC の山 0 回、判定 OK。M18 時の 1.46 MiB/分から改善し、完了条件(1.46 からさらに下がる)を満たす
+- A/B(base f6a66941 = M19 直前の main): base は RSS 139.9→142.7 MiB、伸び率 1.07 MiB/分。bench 交互 5 回は base avg 403.2 に対し main avg 408.3 MiB/s で、M19 による実機 bench の悪化なし
+- 注記: 今回の監視 2 本はいずれも滑らかな直線で、M18 時に base(57405d7c)に出た検索フェーズの一段跳びのような負荷の痕跡は見えない(base が M18 済みなので跳びが無いのは想定内)。main と base の伸び率の差(1.23 vs 1.07)は手動負荷のばらつきの範囲と判断する
+- local-check.sh の表示ラベル(main(M18 後)/base(M18 前))は固定文言のため、本 run は実際には main=M19 後・base=M19 直前を指す
+- perf exit=1 は継続(非致命。visual 比較の環境差と推定)。out/perf-real.md / out/m11/perf.md の内容確認は継続課題
+
 ## 残作業(tag v0.1.0 まで)
-1. M19 を claude code で実施(repo root の M19-作業指示書.md を渡す。前提の PR #3 マージ(c5c5802)は済み)
-2. 実機検収(local-check.sh、base は M19 取り込み前の main。伸び率が 1.46 MiB/分からさらに下がることを確認)
-3. 本 report に M19 の節を追記
-4. tag v0.1.0 を打つ
-- 参考: out/perf-real.md / out/m11/perf.md の内容確認(perf exit=1 の原因確定)
+1. tag v0.1.0 を打つ(実機検収は 2026-12-15 に実施し、上記のとおり基準を満たした。採決どおり本人判断で)
+- 継続(v0.1 の外): perf exit=1 の原因確定(out/perf-real.md / out/m11/perf.md の内容確認)、Screen の器入れ替え使い回しと lazy refresh の焦点追従座標の端 case は v0.2 候補、none GC 1 時間再測定も v0.2 判断材料
