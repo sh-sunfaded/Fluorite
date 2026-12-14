@@ -30,9 +30,12 @@ object Posix:
   def _exit(code: CInt): Unit = extern
 
   // fd / ioctl / poll
-  def open(path: CString, flags: CInt, args: CVarArg*): CInt = extern
+  /**
+   * 可変長引数(CVarArg)は値ではなく CVarArg の箱へのポインタとして渡ってしまう(fcntl と TIOCSCTTY で確認)。
+   * そのため可変長の第 3 引数(mode)は使わず、必要になったら固定引数のバインディングを足す。
+   */
+  def open(path: CString, flags: CInt): CInt = extern
   def dup2(oldfd: CInt, newfd: CInt): CInt = extern
-  def ioctl(fd: CInt, request: CUnsignedLongInt, args: CVarArg*): CInt = extern
   /** ioctl の第 3 引数がポインタのとき用(可変長引数を介さず、同じ C 関数を固定引数として呼ぶ)。 */
   @name("ioctl")
   def ioctlPtr(fd: CInt, request: CUnsignedLongInt, arg: Ptr[Byte]): CInt = extern
