@@ -90,10 +90,16 @@ object Gui:
     def geometryFor(fw: Int): Geometry =
       val (ww, _) = GlfwC.windowSize(win)
       Geometry(font.cellWidth, font.cellHeight, cfg.window.paddingX, cfg.window.paddingY, if ww > 0 then fw.toDouble / ww else 1.0)
-    // Grid の応答(DSR / DA / DECRQM ...)も入力も、すべて PTY の書き込みへ
+    // Grid の応答(DSR / DA / DECRQM ...)も入力も、すべて PTY の書き込みへ。書き込みは待たない(書き切れない分は Pty の送信キューへ)。
+    // キューが上限を超えた時だけ、その入力を捨てて一度だけ警告する
+    var overflowWarned = false
+    def toPty(b: Array[Byte]): Unit =
+      if pty.write(b) == Pty.Overflow && !overflowWarned then
+        overflowWarned = true
+        System.err.println(s"fluorite: warning: the shell is not reading its input; dropped ${b.length} byte(s) (more than ${Pty.MaxPending / (1024 * 1024)} MiB pending)")
     val session = new Session(
       grid,
-      b => pty.write(b): Unit,
+      toPty,
       new GlfwClipboard(win),
       cfg.terminal.osc52,
       bindings,
@@ -148,8 +154,9 @@ object Gui:
     val smokeM7 = scala.collection.mutable.ArrayBuffer.empty[String]
     try
       while !done && !GlfwC.shouldClose(win) do
-        // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)
-        var ready = fluorite.c.PtyC.pollIn(dataFd, wlFd, if reader && fluorite.c.ReaderC.available > 0 then 0 else 16)
+        // PTY をタイムアウト付きで待つ(イベント処理とフレームのため最大 16ms)。送信キューがあれば master の書き込み可も待つ(ビット 4)
+        var ready = fluorite.c.PtyC.pollIo(dataFd, wlFd, pty.writeWaitFd, if reader && fluorite.c.ReaderC.available > 0 then 0 else 16)
+        if (ready & 4) != 0 then pty.flush(): Unit
         if reader && fluorite.c.ReaderC.available > 0 then ready |= 1
         var rounds = 0
         while !done && (ready & 1) != 0 && (rounds < readRounds || nowMs() - lastPresentMs < pacer.intervalMs(bytesSincePresent)) do
@@ -171,7 +178,11 @@ object Gui:
                 } && { delayedWaits += 1; fluorite.c.ReaderC.waitMore(delayLowerNs) } then 1
               else 0
             else pty.poll(-1, 0)
+        // 送信キュー(大きな貼り付け・応答の残り)を書ける分だけ送る。書けなければ次のループの poll が書き込み可を待つ
+        if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         GlfwC.pollEvents()
+        // キー入力などで積んだ分も、すぐ送れる分は送る
+        if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         if session.input.quitRequested then done = true
         // フォントサイズの変更(M9): フォントを開き直し、レンダラを作り直し、同じウィンドウの大きさで桁数・行数を求め直す
         pendingFont.foreach { d =>

@@ -9,6 +9,7 @@ import fluorite.core.Pty
  *     途中でメインスレッドを 300 ms 止め、リングが満杯になってスレッドが待つ(バックプレッシャ)ことも確かめる
  *  2. すぐ終わる子(true)で EOF が届く
  *  3. 出し続ける子(yes)の途中で止めて join できる
+ *  4. 読み取りスレッドを使っていても、子が読まない間の書き込みは待たずに送信キューへ積まれ、書き込み可を待って全部届く
  */
 object ReaderSelfTest:
   private def millis(): Long = System.nanoTime() / 1000000L
@@ -129,6 +130,36 @@ object ReaderSelfTest:
         again.close()
         check("restart", ok && text.contains("again"), s"text='$text'")
       else check("start(3)", false, "fl_reader_start failed")
+    }
+
+    // 4. 読み取りスレッドと待たない書き込みの同居: 子が読まない間に書いた分は送信キューに積まれ、
+    //    Gui のループと同じく notifyFd と master の書き込み可を一緒に待って掃き出せば、全部届く
+    locally {
+      val pty = new Pty
+      pty.open(80, 24, Seq("sh", "-c", "sleep 0.3; head -c 300000 >/dev/null; echo WRITE-DONE"))
+      if ReaderC.start(pty.masterFd) then
+        val line = ("x" * 99 + "\n").getBytes("US-ASCII")
+        val chunk = Array.concat(Seq.fill(3000)(line)*)
+        val t0 = millis()
+        val accepted = pty.write(chunk)
+        val writeMs = millis() - t0
+        val queued = pty.pendingBytes
+        val buf = new Array[Byte](65536)
+        var tail = ""
+        while !tail.contains("WRITE-DONE") && millis() - t0 < 15000 do
+          val ready = PtyC.pollIo(ReaderC.notifyFd, -1, pty.writeWaitFd, 100)
+          if (ready & 4) != 0 then pty.flush(): Unit
+          var n = ReaderC.drain(buf)
+          while n > 0 do
+            tail = (tail + new String(buf, 0, n, "US-ASCII")).takeRight(64)
+            n = ReaderC.drain(buf)
+        val left = pty.pendingBytes
+        pty.terminate()
+        ReaderC.stop()
+        pty.close()
+        check("write-queue", accepted == chunk.length && queued > 0 && writeMs < 100, s"accepted=$accepted queued=$queued write=${writeMs}ms")
+        check("write-drain", tail.contains("WRITE-DONE") && left == 0, s"done=${tail.contains("WRITE-DONE")} left=$left")
+      else check("start(4)", false, "fl_reader_start failed")
     }
 
     if failures == 0 then log(s"PASS: M17 reader: $cases cases")

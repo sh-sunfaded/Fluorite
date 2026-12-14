@@ -16,12 +16,16 @@ object PtyC:
   private val TIOCSWINSZ = 0x5414L // 注意: 0x5413 は TIOCGWINSZ
   private val TIOCSCTTY = 0x540eL
   private val POLLIN: Short = 0x1
+  private val POLLOUT: Short = 0x4
   private val POLLERR: Short = 0x8
   private val POLLHUP: Short = 0x10
   private val EIO = 5
   private val EINTR = 4
   private val EAGAIN = 11
   private val WNOHANG = 1
+  private val F_GETFL = 3
+  private val F_SETFL = 4
+  private val O_NONBLOCK = 0x800
 
   /** read/write の戻り値: データ無しで再試行すべき場合(EINTR/EAGAIN)。 */
   val Retry: Int = -2
@@ -144,27 +148,43 @@ object PtyC:
 
   def closeFd(fd: Int): Int = Posix.close(fd)
 
+  /** fd を O_NONBLOCK にする(read / write が待たずに Retry を返すようになる)。失敗時 -1。 */
+  def setNonBlocking(fd: Int): Int =
+    val fl = Posix.fcntlInt(fd, F_GETFL, 0)
+    if fl < 0 then -1 else Posix.fcntlInt(fd, F_SETFL, fl | O_NONBLOCK)
+
   /**
    * fdA と fdB の読み取り可否を poll する(負の fd は無視される)。
    * 戻り値のビット: 1 = fdA が読める(HUP/ERR 含む), 2 = fdB が読める。0 = タイムアウト, -1 = エラー。
    */
-  def pollIn(fdA: Int, fdB: Int, timeoutMs: Int): Int =
-    val fds = stackalloc[PollFd](2)
+  def pollIn(fdA: Int, fdB: Int, timeoutMs: Int): Int = pollIo(fdA, fdB, -1, timeoutMs)
+
+  /**
+   * pollIn に加えて、fdW(負なら無視)の書き込み可否も待つ。戻り値のビット 4 = fdW へ書ける、または fdW が HUP/ERR
+   * (送信キューを掃き出す。エラーなら flush がキューを捨てる)。fdW は fdA と同じ fd でもよい。
+   */
+  def pollIo(fdA: Int, fdB: Int, fdW: Int, timeoutMs: Int): Int =
+    val fds = stackalloc[PollFd](3)
     val a = fds
     val b = fds + 1
+    val w = fds + 2
     a._1 = fdA
     a._2 = POLLIN
     a._3 = 0.toShort
     b._1 = fdB
     b._2 = POLLIN
     b._3 = 0.toShort
-    val r = Posix.poll(fds, 2.toUSize, timeoutMs)
+    w._1 = fdW
+    w._2 = POLLOUT
+    w._3 = 0.toShort
+    val r = Posix.poll(fds, 3.toUSize, timeoutMs)
     if r < 0 then (if errno.errno == EINTR then 0 else -1)
     else
       val mask = (POLLIN | POLLERR | POLLHUP).toShort
       var out = 0
       if (a._3 & mask) != 0 then out |= 1
       if (b._3 & mask) != 0 then out |= 2
+      if (w._3 & (POLLOUT | POLLERR | POLLHUP).toShort) != 0 then out |= 4
       out
 
   /** 子の終了を非ブロッキングで確認。-1: まだ実行中 / -2: waitpid エラー / >=0: 終了コード(シグナル死は 128+sig)。 */
