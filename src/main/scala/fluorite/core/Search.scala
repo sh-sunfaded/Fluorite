@@ -66,18 +66,6 @@ object Search:
       y += 1
       if y >= g.rows then go = false
 
-  /** 論理行(配列のコピー)。Hints が使う互換用。 */
-  final class Line(val text: Array[Int], val xs: Array[Int], val ys: Array[Int], val widths: Array[Int])
-
-  def logicalLines(g: Grid, yFrom: Int, yTo: Int): Vector[Line] =
-    val out = Vector.newBuilder[Line]
-    forEachLine(g, yFrom, yTo, new LineScratch, new LineVisitor:
-      def line(l: LineScratch): Boolean =
-        out += new Line(java.util.Arrays.copyOf(l.text, l.n), java.util.Arrays.copyOf(l.xs, l.n), java.util.Arrays.copyOf(l.ys, l.n), java.util.Arrays.copyOf(l.ws, l.n))
-        true
-    )
-    out.result()
-
   /** 一致の一覧を 4 本の Int 配列で持つ(Match を作らない)。終端のセルも含む。 */
   final class MatchBuf:
     var x0 = new Array[Int](64)
