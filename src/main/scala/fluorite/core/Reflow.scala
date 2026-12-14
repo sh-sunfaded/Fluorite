@@ -17,8 +17,15 @@ object Reflow:
     var fl = new Array[Int](cap)
     var ul = new Array[Int](cap)
     var link = new Array[Int](cap)
-    var zw = new Array[String](cap)
+    // 幅 0 の文字(結合文字など)はめったに無いので、詰める文字が最初に現れた時に確保する。null の間は全セルが null
+    var zw: Array[String] = null
     var len = 0
+
+    def zwAt(i: Int): String = if zw == null then null else zw(i)
+
+    def setZw(i: Int, z: String): Unit =
+      if z != null && zw == null then zw = new Array[String](cap)
+      if zw != null then zw(i) = z
 
     private def grow(need: Int): Unit =
       if need > cap then
@@ -29,14 +36,14 @@ object Reflow:
         fl = java.util.Arrays.copyOf(fl, n)
         ul = java.util.Arrays.copyOf(ul, n)
         link = java.util.Arrays.copyOf(link, n)
-        zw = java.util.Arrays.copyOf(zw, n)
+        if zw != null then zw = java.util.Arrays.copyOf(zw, n)
         cap = n
 
     def reserve(extra: Int): Unit = grow(len + extra)
 
     def push(c: Int, f: Int, b: Int, fls: Int, u: Int, l: Int, z: String = null): Unit =
       grow(len + 1)
-      zw(len) = z
+      setZw(len, z)
       cp(len) = c
       fg(len) = f
       bg(len) = b
@@ -45,7 +52,7 @@ object Reflow:
       link(len) = l
       len += 1
 
-    def isBlank(i: Int): Boolean = cp(i) == 0 && fg(i) == 0 && bg(i) == 0 && fl(i) == 0 && ul(i) == 0 && link(i) == 0 && zw(i) == null
+    def isBlank(i: Int): Boolean = cp(i) == 0 && fg(i) == 0 && bg(i) == 0 && fl(i) == 0 && ul(i) == 0 && link(i) == 0 && zwAt(i) == null
 
   /** 論理行 1 本: セル列(Buf の [from, to))。 */
   private final case class Logical(from: Int, to: Int)
@@ -86,7 +93,11 @@ object Reflow:
     while lines.size > cursorLine + 1 && lines.last.to == lines.last.from do lines.remove(lines.size - 1)
 
     // ---- 2. 新しい幅で折り直す
-    val out = new Buf(math.max(newCols * (newRows + 8), 16))
+    // out は倍々に伸ばさず、最初から見込みの大きさで確保する。論理行 1 本は幅 newCols の行に最大 1 + 長さ / (newCols - 1) 行
+    // (行末に全角が収まらない時の穴埋めで 1 行に newCols - 1 セルしか入らないことがある。幅 1 では全角を捨てるので 1 セル)。
+    // 全論理行の合計を上限として、画面の行数の分を足す。上限なので伸長(Buf.grow)は起きない
+    val estRows = lines.size.toLong + src.len / math.max(newCols - 1, 1) + newRows + 8
+    val out = new Buf(math.max(math.min(estRows * newCols, Int.MaxValue.toLong / 2).toInt, 16))
     val wrappedOut = scala.collection.mutable.ArrayBuffer.empty[Boolean]
     var rowsOut = 0
     var newCurRow = 0
@@ -142,7 +153,7 @@ object Reflow:
             out.fl(o) = src.fl(i + k)
             out.ul(o) = src.ul(i + k)
             out.link(o) = src.link(i + k)
-            out.zw(o) = src.zw(i + k)
+            out.setZw(o, src.zwAt(i + k))
             k += 1
           col += w
           i += w
@@ -180,8 +191,8 @@ object Reflow:
         var k = 0
         while k < newCols do
           s.setCell(d + k, out.cp(o + k), out.fg(o + k), out.bg(o + k), out.fl(o + k))
-          if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zw(o + k) != null then
-            s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zw(o + k))
+          if out.ul(o + k) != 0 || out.link(o + k) != 0 || out.zwAt(o + k) != null then
+            s.setExtra(d + k, out.ul(o + k), out.link(o + k), out.zwAt(o + k))
           k += 1
         s.setWrappedPhys(s.lineIdx(yy), wrappedOut(srcRow) && yy < newRows - 1)
         s.markFull(yy)
