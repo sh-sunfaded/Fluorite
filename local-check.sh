@@ -48,25 +48,22 @@ pss_of() { awk '/^Pss:/{print $2}' "/proc/$1/smaps_rollup" 2>/dev/null; }
 hwm_of() { awk '/^VmHWM/{print $2}' "/proc/$1/status" 2>/dev/null; }
 
 bench_value() {  # bench 出力から最初の数値を取り出す(スペースの有無両対応)
-  awk '/^bench:/{ s=$0; sub(/^bench:[ 	]*/,"",s); split(s,a,"[ 	]+"); if(a[1] ~ /^[0-9]+.?[0-9]*$/) print a[1]; exit }' "$1"
+  awk '/^bench:/{ s=$0; sub(/^bench:[ \t]*/,"",s); split(s,a,"[ \t]+"); if(a[1] ~ /^[0-9]+\.?[0-9]*$/) print a[1]; exit }' "$1"
 }
 
 value_stats() {  # FILE LABEL UNIT: 平均 / 最小 / 最大
   sort -n "$1" | awk -v label="$2" -v unit="$3" '
     { s+=$1; if(NR==1){mn=$1; mx=$1} if($1<mn)mn=$1; if($1>mx)mx=$1 }
     END {
-      if(NR==0) { printf "%s: (値を抽出できなかった。生出力を確認して)
-", label }
-      else { printf "%s: avg %.1f / min %.1f / max %.1f %s
-", label, s/NR, mn, mx, unit }
+      if(NR==0) { printf "%s: (値を抽出できなかった。生出力を確認して)\n", label }
+      else { printf "%s: avg %.1f / min %.1f / max %.1f %s\n", label, s/NR, mn, mx, unit }
     }'
 }
 
 ver_stats() {  # FILE N: p50 / p90 / max
   sort -n "$1" | awk -v n="$2" '
     { v[NR]=$1 }
-    END { printf "p50 %d / p90 %d / max %d ms
-", v[int((n+1)/2)], v[int(n*0.9+0.5)], v[n] }'
+    END { printf "p50 %d / p90 %d / max %d ms\n", v[int((n+1)/2)], v[int(n*0.9+0.5)], v[n] }'
 }
 
 # RSS / PSS 監視: watch_rss BIN LABEL DIR SECONDS
@@ -102,7 +99,8 @@ watch_rss() {
     END {
       if (n<10) { print label ": サンプル不足(" n " 件)"; printf "?" > gfile; exit }
       f=0; l=0
-      for(i=1;i<=10 && i<=n;i++) f+=rss[i]
+    
+  for(i=1;i<=10 && i<=n;i++) f+=rss[i]
       for(i=n-9;i>=1 && i<=n;i++) l+=rss[i]
       fa=f/10; la=l/10
       st=0; sr=0; stt=0; str=0
@@ -115,15 +113,12 @@ watch_rss() {
         if(d>4096) nd=1; else if(d<-4096) nd=-1; else nd=0
         if(nd!=0){ if(nd==1 && last!=1) climbs++; last=nd }
       }
-      printf "%s: 開始 %.0f kB / 終了 %.0f kB / 最大 %.0f kB / HWM %s kB
-", label, fa, la, mx, hwm
-      printf "%s: 伸び率 %.2f MiB/分(回帰斜め率) / GC の山の目安 %d 回 / PSS 最終 %.0f kB
-", label, grow, climbs, pss[n]
+      printf "%s: 開始 %.0f kB / 終了 %.0f kB / 最大 %.0f kB / HWM %s kB\n", label, fa, la, mx, hwm
+      printf "%s: 伸び率 %.2f MiB/分(回帰斜め率) / GC の山の目安 %d 回 / PSS 最終 %.0f kB\n", label, grow, climbs, pss[n]
       if(grow<5) v="OK(Boehm が回収している)"
       else if(grow<50) v="やや増(要経過観察)"
       else v="要確認(増え続けている)"
-      printf "%s: 判定 %s
-", label, v
+      printf "%s: 判定 %s\n", label, v
       printf "%.2f", grow > gfile
     }' "$csv" | tee "$dir/summary.txt"
 }
@@ -158,8 +153,8 @@ SUM="$OUT/local-summary.md"
   echo "- commit: $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
   echo "- kernel: $(uname -sr)"
   if command -v lspci >/dev/null 2>&1; then
-    echo "- GPU: $(lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -2 | tr '
-' ' ')"
+    echo "- GPU: $(lspci 2>/dev/null
+ | grep -iE 'vga|3d|display' | head -2 | tr '\n' ' ')"
   else
     echo "- GPU: (lspci なし)"
   fi
