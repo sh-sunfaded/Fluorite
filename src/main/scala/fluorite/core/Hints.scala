@@ -72,15 +72,24 @@ final class HintState:
   var hints: Vector[Hint] = Vector.empty
   var version = 0L
 
+  // 描画はセルごとに labelAt / matchAt を引くので、候補を配列にも持ち、クロージャとボクシングなしで回す
+  private var arr: Array[Hint] = Array.empty
+
   def begin(g: Grid): Unit =
     val off = g.displayOffset
-    hints = Hints.scan(g, -off, g.rows - 1 - off)
+    val next = Hints.scan(g, -off, g.rows - 1 - off)
+    // 出力のたびにも呼ばれるので、開いている間に候補(種類・文字列・位置・ラベル)が前と同じなら、
+    // 索引を作り直さず version も上げない(全行の描き直しを省く)
+    if !active || next != hints then
+      hints = next
+      arr = next.toArray
+      version += 1
     active = true
-    version += 1
 
   def close(): Unit =
     active = false
     hints = Vector.empty
+    arr = Array.empty
     version += 1
 
   /** ラベル文字から候補。 */
@@ -91,9 +100,25 @@ final class HintState:
 
   /** ラベルの文字をそのセルに重ねる(各候補の先頭セル)。 */
   def labelAt(x: Int, y: Int): Int =
-    hints.find(h => h.m.x0 == x && h.m.y0 == y).map(_.label.toInt).getOrElse(0)
+    var r = 0
+    var i = 0
+    while i < arr.length do
+      val h = arr(i)
+      if h.m.x0 == x && h.m.y0 == y then
+        r = h.label.toInt
+        i = arr.length
+      else i += 1
+    r
 
-  def matchAt(x: Int, y: Int): Int = if hints.exists(_.m.contains(x, y)) then 1 else 0
+  def matchAt(x: Int, y: Int): Int =
+    var r = 0
+    var i = 0
+    while i < arr.length do
+      if arr(i).m.contains(x, y) then
+        r = 1
+        i = arr.length
+      else i += 1
+    r
 
   /** 最下行の一覧: [1] https://... [2] /path ...(幅に収める)。 */
   def prompt(cols: Int): String =

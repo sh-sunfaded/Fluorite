@@ -1136,6 +1136,50 @@ object SearchSelfTest:
       r.feed("\r\nhttps://b.org/2")
       eq("two", r.input.hints.hints.map(_.text), Vector("https://b.org/2", "https://a.org/1"))
     }
+    test("hints: labelAt / matchAt equal the candidates after every chunk, and the version moves only when they change") {
+      // M18: labelAt / matchAt は候補の配列を while で回し、出力で候補が変わらなければ version を上げない。
+      // 毎回、見えている全セルの値を候補の一覧から素直に求めた値と比べ、出力の後の version が「候補が変わった時だけ」動くことを確かめる
+      val r = new Rig(30, 5, sb = 20)
+      r.input.exec(Action.StartHint)
+      val h = r.input.hints
+      val rnd = new scala.util.Random(5)
+      val parts = Vector("https://a.org/x ", "/tmp/f ", "word ", "\r\n", "\r\n", "https://example.com/a/very/long/path/that/wraps ",
+        "~/x ", "\u001b[H", "\u001b[3;4H", "\u001b[2J", "\u001b[m", "日本 ", "(./a/b) ")
+      var i = 0
+      var bad = ""
+      var unchanged = 0
+      while i < 300 && bad.isEmpty do
+        val before = (h.hints, h.version)
+        val sb = new StringBuilder
+        var k = rnd.nextInt(3) + 1
+        while k > 0 do
+          sb ++= parts(rnd.nextInt(parts.length))
+          k -= 1
+        r.feed(sb.toString)
+        val same = h.hints == before._1
+        if same then unchanged += 1
+        if same && h.version != before._2 then bad = s"chunk $i: the version moved but the candidates did not change"
+        if !same && h.version == before._2 then bad = s"chunk $i: the candidates changed but the version did not"
+        var y = 0
+        while y < r.grid.rows && bad.isEmpty do
+          var x = 0
+          while x < r.grid.cols && bad.isEmpty do
+            val label = h.hints.find(c => c.m.x0 == x && c.m.y0 == y).map(_.label.toInt).getOrElse(0)
+            val hit = if h.hints.exists(_.m.contains(x, y)) then 1 else 0
+            if h.labelAt(x, y) != label || h.matchAt(x, y) != hit then
+              bad = s"chunk $i: cell ($x, $y) gives (${h.labelAt(x, y)}, ${h.matchAt(x, y)}) but the candidates say ($label, $hit)"
+            x += 1
+          y += 1
+        i += 1
+      eq("all chunks agree", bad, "")
+      yes("some output left the candidates alone", unchanged > 0)
+      yes("still active", h.active)
+      // 閉じて開き直すと、候補が同じでも version は上がる(今まで通り)
+      val v = h.version
+      h.close()
+      h.begin(r.grid)
+      yes("reopening moves it", h.version > v + 1)
+    }
     test("hints: the binding name Hint in the config starts hint mode, and the vi / search actions parse too") {
       val k = Config.parse(
         "[[keyboard.bindings]]\nkey = \"U\"\nmods = \"Control\"\naction = \"Hint\"\n[[keyboard.bindings]]\nkey = \"V\"\nmods = \"Alt\"\naction = \"ToggleViMode\"\n[[keyboard.bindings]]\nkey = \"S\"\nmods = \"Alt\"\naction = \"SearchBackward\"\n"
