@@ -1,0 +1,10 @@
+dumps diff rc=0
+parity PASS lines: 16
+parity FAIL lines: 0
+ALL OK
+selftest build warn: 1
+selftest bin: target/out/native0.5/scala-3.9.0/fluorite-selftest/fluorite-selftest
+selftest rc=1
+selftest PASS: 9
+selftest FAIL: 1
+done

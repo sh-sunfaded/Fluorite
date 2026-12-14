@@ -1,0 +1,54 @@
+== fluorite-boehm-p
+bench: pure LF scroll (x CR LF)     32 MiB in 0.310 s = 103.2 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.085 s = 376.4 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.147 s = 218.4 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.086 s = 371.7 MiB/s
+bench: cursor movement              32 MiB in 0.179 s = 179.2 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.153 s = 209.7 MiB/s
+bench: mean 243.1 MiB/s
+time 3.21 s maxrss 428284 KiB
+== fluorite-none
+bench: pure LF scroll (x CR LF)     32 MiB in 0.306 s = 104.5 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.079 s = 404.8 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.152 s = 210.3 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.088 s = 363.9 MiB/s
+bench: cursor movement              32 MiB in 0.167 s = 191.3 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.139 s = 230.4 MiB/s
+bench: mean 250.9 MiB/s
+time 3.28 s maxrss 1936656 KiB
+== fluorite-boehm-p
+bench: pure LF scroll (x CR LF)     32 MiB in 0.295 s = 108.5 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.078 s = 412.5 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.144 s = 221.8 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.080 s = 401.0 MiB/s
+bench: cursor movement              32 MiB in 0.173 s = 185.4 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.140 s = 228.7 MiB/s
+bench: mean 259.6 MiB/s
+time 3.11 s maxrss 428376 KiB
+== fluorite-none
+bench: pure LF scroll (x CR LF)     32 MiB in 0.313 s = 102.2 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.080 s = 400.6 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.162 s = 197.6 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.093 s = 342.3 MiB/s
+bench: cursor movement              32 MiB in 0.169 s = 189.5 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.148 s = 216.9 MiB/s
+bench: mean 241.5 MiB/s
+time 3.30 s maxrss 1936656 KiB
+== fluorite-boehm-p
+bench: pure LF scroll (x CR LF)     32 MiB in 0.314 s = 101.9 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.078 s = 412.1 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.137 s = 233.1 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.079 s = 407.0 MiB/s
+bench: cursor movement              32 MiB in 0.168 s = 190.6 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.132 s = 241.6 MiB/s
+bench: mean 264.4 MiB/s
+time 3.07 s maxrss 428376 KiB
+== fluorite-none
+bench: pure LF scroll (x CR LF)     32 MiB in 0.305 s = 105.0 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.075 s = 426.2 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.150 s = 213.6 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.092 s = 346.6 MiB/s
+bench: cursor movement              32 MiB in 0.171 s = 187.2 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.143 s = 223.8 MiB/s
+bench: mean 250.4 MiB/s
+time 3.18 s maxrss 1936656 KiB
