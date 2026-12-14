@@ -103,7 +103,18 @@ final class SearchState:
   /** 内容(一致・フォーカス)が変わるたびに増える。 */
   var version = 0L
 
-  private var byRow: Map[Int, Vector[(Int, Int, Int)]] = Map.empty
+  // 描画がセルごとに引く索引: 一致を行ごとの区間に分けたもの(y の昇順)。区間 i は行 segY(i) の [segA(i), segZ(i)] で、
+  // 種類は segK(i)(1 / 2 フォーカス)。出力のたびに作り直すので、配列は 2 組(seg* と old*)を入れ替えて使い回し、
+  // 足りない時だけ大きくする。old* は直前の索引で、refresh で中身が変わったかを比べるのにも使う。
+  private var segY = new Array[Int](16)
+  private var segA = new Array[Int](16)
+  private var segZ = new Array[Int](16)
+  private var segK = new Array[Int](16)
+  private var segN = 0
+  private var oldY = new Array[Int](16)
+  private var oldA = new Array[Int](16)
+  private var oldZ = new Array[Int](16)
+  private var oldK = new Array[Int](16)
 
   // 出力のたびの求め直し(refresh)を、新しく出た行だけで済ませるためのキャッシュ。
   // 履歴の行は押し出された後は変わらないので、「最新の履歴行(y = -1)を含む論理行より上」で終わる論理行の一致は
@@ -160,7 +171,8 @@ final class SearchState:
         val i = matches.indexWhere(m => m.y0 == p.y0 && m.x0 == p.x0)
         if i >= 0 then i else initialFocus()
       case None => initialFocus()
-    reindex()
+    // 出力のたびに呼ばれるので、一致(位置と種類)が前と同じなら version を上げない(全行の描き直しを省く)
+    reindex(onlyIfChanged = true)
 
   private def recompute(g: Grid): Unit =
     if query.isEmpty then
@@ -250,31 +262,82 @@ final class SearchState:
         Some(if i >= 0 then ms(i) else if fwd then ms.head else ms.last)
     }
 
-  private def reindex(): Unit =
-    val b = scala.collection.mutable.Map.empty[Int, Vector[(Int, Int, Int)]]
-    for (m, i) <- matches.zipWithIndex do
+  /**
+   * 一致から行ごとの区間の索引を作り直す。onlyIfChanged なら、前の索引と同じ時は version を上げない。
+   * 索引の中身(区間の位置と種類)が同じなら一致の一覧とフォーカスも同じ(区間は z = Int.MaxValue で次の行へ続くので、
+   * 一致への分け方が一通りに決まる)ので、描画と入力欄の表示は変わらない。
+   */
+  private def reindex(onlyIfChanged: Boolean = false): Unit =
+    // 前回の索引を old 側へ退避し、seg 側へ書き直す
+    var t = oldY; oldY = segY; segY = t
+    t = oldA; oldA = segA; segA = t
+    t = oldZ; oldZ = segZ; segZ = t
+    t = oldK; oldK = segK; segK = t
+    val prevN = segN
+    var need = 0
+    var i = 0
+    while i < matches.length do
+      val m = matches(i)
+      need += m.y1 - m.y0 + 1
+      i += 1
+    if need > segY.length then
+      val c = math.max(need, segY.length * 2)
+      segY = new Array[Int](c)
+      segA = new Array[Int](c)
+      segZ = new Array[Int](c)
+      segK = new Array[Int](c)
+    var n = 0
+    var sorted = true
+    i = 0
+    while i < matches.length do
+      val m = matches(i)
       val kind = if i == focus then 2 else 1
       var y = m.y0
       while y <= m.y1 do
-        val a = if y == m.y0 then m.x0 else 0
-        val z = if y == m.y1 then m.x1 else Int.MaxValue
-        b(y) = b.getOrElse(y, Vector.empty) :+ ((a, z, kind))
+        if n > 0 && y < segY(n - 1) then sorted = false
+        segY(n) = y
+        segA(n) = if y == m.y0 then m.x0 else 0
+        segZ(n) = if y == m.y1 then m.x1 else Int.MaxValue
+        segK(n) = kind
+        n += 1
         y += 1
-    byRow = b.toMap
-    version += 1
+      i += 1
+    segN = n
+    if !sorted then sortSegments()
+    val same = onlyIfChanged && n == prevN &&
+      java.util.Arrays.equals(segY, 0, n, oldY, 0, n) && java.util.Arrays.equals(segA, 0, n, oldA, 0, n) &&
+      java.util.Arrays.equals(segZ, 0, n, oldZ, 0, n) && java.util.Arrays.equals(segK, 0, n, oldK, 0, n)
+    if !same then version += 1
+
+  /**
+   * 一致は上から下の順に並ぶので区間も y の昇順になるはずだが、そうでない時の保険に y で並べ直す(安定なので同じ行の順序は保つ)。
+   * kindAt は同じ行の区間の最大の種類を取るだけなので、同じ行の中の順序には依らない。
+   */
+  private def sortSegments(): Unit =
+    val idx = (0 until segN).sortBy(k => segY(k)).toArray
+    val y = idx.map(segY(_))
+    val a = idx.map(segA(_))
+    val z = idx.map(segZ(_))
+    val k = idx.map(segK(_))
+    System.arraycopy(y, 0, segY, 0, segN)
+    System.arraycopy(a, 0, segA, 0, segN)
+    System.arraycopy(z, 0, segZ, 0, segN)
+    System.arraycopy(k, 0, segK, 0, segN)
 
   /** セル (x, y) のマッチの種類(0 なし / 1 / 2 フォーカス)。 */
   def kindAt(x: Int, y: Int): Int =
-    byRow.get(y) match
-      case None => 0
-      case Some(v) =>
-        var k = 0
-        var i = 0
-        while i < v.length do
-          val (a, z, kind) = v(i)
-          if x >= a && x <= z && kind > k then k = kind
-          i += 1
-        k
+    // y 以上の最初の区間を二分探索で探し、同じ行の区間だけを見る
+    var lo = 0
+    var hi = segN
+    while lo < hi do
+      val mid = (lo + hi) >>> 1
+      if segY(mid) < y then lo = mid + 1 else hi = mid
+    var k = 0
+    var i = lo
+    while i < segN && segY(i) == y do
+      if x >= segA(i) && x <= segZ(i) && segK(i) > k then k = segK(i)
+      i += 1
+    k
 
   /** 最下行に出す入力欄。 */
   def prompt: String =

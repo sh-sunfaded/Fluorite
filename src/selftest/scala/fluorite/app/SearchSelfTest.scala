@@ -528,6 +528,65 @@ object SearchSelfTest:
         eq(s"$q: all chunks agree", bad, "")
         eq(s"$q: history reached its limit", maxHist, 30)
     }
+    test("search: the highlight index equals the matches after every chunk, and the version moves only when they change") {
+      // M18: kindAt は行ごとの区間の配列を二分探索で引き、出力で一致(とフォーカス)が変わらなければ version を上げない。
+      // 毎回、全セルの種類を一致の一覧から素直に求めた値と比べ、version が「一致かフォーカスが変わった時だけ」動くことを確かめる
+      for q <- Vector("ab", "b[a-z ]*z", "a") do
+        val r = new Rig(12, 4, sb = 30)
+        r.key(70, C | S): Unit
+        r.chars(q)
+        val s = r.input.search
+        val rnd = new scala.util.Random(11)
+        val parts = Vector("ab", "xab", "a", "b", "\r\n", "\r\n", "abababababababab", "bxxxxxxxxxxxxxxxxxxxxxxxz", "日本ab", "あ",
+          "zz ab zz ", "\u001b[3J", "\u001b[2J", "\u001b[5;1H", "\u001b[1;12H日", "\u001b[H", "\u001b[2;3H", "\u001b[m")
+        def naive(x: Int, y: Int): Int =
+          var k = 0
+          var i = 0
+          while i < s.matches.length do
+            if s.matches(i).contains(x, y) then k = math.max(k, if i == s.focus then 2 else 1)
+            i += 1
+          k
+        var i = 0
+        var bad = ""
+        var unchanged = 0
+        while i < 400 && bad.isEmpty do
+          val before = (s.matches, s.focus, s.version)
+          if rnd.nextInt(5) == 0 then
+            // 次の一致へ(こちらは今まで通り毎回 version を上げる)
+            s.step(sameDirection = rnd.nextBoolean()): Unit
+            if s.matches.nonEmpty && s.version == before._3 then bad = s"step $i: step did not move the version"
+          else
+            val sb = new StringBuilder
+            var k = rnd.nextInt(4) + 1
+            while k > 0 do
+              sb ++= parts(rnd.nextInt(parts.length))
+              k -= 1
+            r.feed(sb.toString)
+            val same = s.matches == before._1 && s.focus == before._2
+            if same then unchanged += 1
+            if same && s.version != before._3 then bad = s"step $i: the version moved but the matches and focus did not change"
+            if !same && s.version == before._3 then bad = s"step $i: the matches or focus changed but the version did not"
+          var y = -r.grid.historySize
+          while y < r.grid.rows && bad.isEmpty do
+            var x = 0
+            while x <= r.grid.cols + 1 && bad.isEmpty do
+              if s.kindAt(x, y) != naive(x, y) then bad = s"step $i: kindAt($x, $y) = ${s.kindAt(x, y)} but the matches say ${naive(x, y)}"
+              x += 1
+            y += 1
+          i += 1
+        eq(s"$q: all steps agree", bad, "")
+        yes(s"$q: some output left the matches alone", unchanged > 0)
+      // 出力で一致が変わらない時(カーソル移動だけ)は version が動かない
+      val r = new Rig(20, 4)
+      r.key(70, C | S): Unit
+      r.chars("foo")
+      r.feed("\r\nfoo bar foo")
+      val v = r.input.search.version
+      r.feed("\u001b[H\u001b[3;5H")
+      eq("cursor moves only", r.input.search.version, v)
+      r.feed("\r\nfoo")
+      yes("a new match moves it", r.input.search.version > v)
+    }
 
   // ---- ビューポート
 
@@ -1076,6 +1135,50 @@ object SearchSelfTest:
       eq("one", r.input.hints.hints.length, 1)
       r.feed("\r\nhttps://b.org/2")
       eq("two", r.input.hints.hints.map(_.text), Vector("https://b.org/2", "https://a.org/1"))
+    }
+    test("hints: labelAt / matchAt equal the candidates after every chunk, and the version moves only when they change") {
+      // M18: labelAt / matchAt は候補の配列を while で回し、出力で候補が変わらなければ version を上げない。
+      // 毎回、見えている全セルの値を候補の一覧から素直に求めた値と比べ、出力の後の version が「候補が変わった時だけ」動くことを確かめる
+      val r = new Rig(30, 5, sb = 20)
+      r.input.exec(Action.StartHint)
+      val h = r.input.hints
+      val rnd = new scala.util.Random(5)
+      val parts = Vector("https://a.org/x ", "/tmp/f ", "word ", "\r\n", "\r\n", "https://example.com/a/very/long/path/that/wraps ",
+        "~/x ", "\u001b[H", "\u001b[3;4H", "\u001b[2J", "\u001b[m", "日本 ", "(./a/b) ")
+      var i = 0
+      var bad = ""
+      var unchanged = 0
+      while i < 300 && bad.isEmpty do
+        val before = (h.hints, h.version)
+        val sb = new StringBuilder
+        var k = rnd.nextInt(3) + 1
+        while k > 0 do
+          sb ++= parts(rnd.nextInt(parts.length))
+          k -= 1
+        r.feed(sb.toString)
+        val same = h.hints == before._1
+        if same then unchanged += 1
+        if same && h.version != before._2 then bad = s"chunk $i: the version moved but the candidates did not change"
+        if !same && h.version == before._2 then bad = s"chunk $i: the candidates changed but the version did not"
+        var y = 0
+        while y < r.grid.rows && bad.isEmpty do
+          var x = 0
+          while x < r.grid.cols && bad.isEmpty do
+            val label = h.hints.find(c => c.m.x0 == x && c.m.y0 == y).map(_.label.toInt).getOrElse(0)
+            val hit = if h.hints.exists(_.m.contains(x, y)) then 1 else 0
+            if h.labelAt(x, y) != label || h.matchAt(x, y) != hit then
+              bad = s"chunk $i: cell ($x, $y) gives (${h.labelAt(x, y)}, ${h.matchAt(x, y)}) but the candidates say ($label, $hit)"
+            x += 1
+          y += 1
+        i += 1
+      eq("all chunks agree", bad, "")
+      yes("some output left the candidates alone", unchanged > 0)
+      yes("still active", h.active)
+      // 閉じて開き直すと、候補が同じでも version は上がる(今まで通り)
+      val v = h.version
+      h.close()
+      h.begin(r.grid)
+      yes("reopening moves it", h.version > v + 1)
     }
     test("hints: the binding name Hint in the config starts hint mode, and the vi / search actions parse too") {
       val k = Config.parse(
