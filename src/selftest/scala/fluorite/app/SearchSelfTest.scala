@@ -336,6 +336,32 @@ object SearchSelfTest:
       eq("insensitive", Search.findAll(g, rx("foo")).length, 3)
       eq("sensitive", Search.findAll(g, rx("Foo")), Vector(Match(0, 0, 2, 0)))
     }
+    test("search state: refreshing once per batch of output gives the same matches and index as refreshing after every chunk (M19)") {
+      val chunks = (0 until 60).map(i => s"line $i error ${i % 7} foo\r\n" + (if i % 5 == 0 then "x" * 130 + "error tail\r\n" else ""))
+      val eager = new Grid(40, 5, 30)
+      val lazyG = new Grid(40, 5, 30)
+      val pe = new VtParser(eager)
+      val pl = new VtParser(lazyG)
+      val se = new SearchState
+      val sl = new SearchState
+      for s <- Seq(se -> eager, sl -> lazyG) do
+        s._1.begin(fwd = true, 0, 0)
+        s._1.setQuery(s._2, "error")
+      for (c, i) <- chunks.zipWithIndex do
+        val b = c.getBytes("UTF-8")
+        pe.advance(b, 0, b.length)
+        se.refresh(eager)
+        se.version: Unit // 毎回求め直す
+        pl.advance(b, 0, b.length)
+        sl.refresh(lazyG) // 4 回に 1 回だけ読む
+        if i % 4 == 3 then
+          eq(s"matches after chunk $i", sl.matches, se.matches)
+          eq(s"count after chunk $i", sl.matches.length, Search.findAll(lazyG, sl.regex.get).length)
+      eq("final matches", sl.matches, se.matches)
+      eq("matches are the full scan", sl.matches, Search.findAll(lazyG, sl.regex.get))
+      for y <- -lazyG.historySize until lazyG.rows; x <- 0 until lazyG.cols do
+        if se.kindAt(x, y) != 0 || sl.kindAt(x, y) != 0 then eq(s"kind ($x,$y)", sl.kindAt(x, y) != 0, se.kindAt(x, y) != 0)
+    }
     test("search state: the first focus is the first match at or after the origin (forward), wrapping to the start") {
       val g = gridWith(20, 3, "foo bar foo")
       val s = new SearchState

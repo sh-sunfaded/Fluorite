@@ -69,7 +69,8 @@ object Main:
 
   /**
    * `FLUORITE_BENCH=search fluorite --bench`: 履歴 10000 行を埋めた端末で、検索(/error)やヒントを開いたまま出力を流した時の処理量。
-   * GUI と同じく 4 KiB ずつ Session.feed に渡す(1 回ごとに検索の一致とヒントを求め直す)。
+   * GUI と同じく 4 KiB ずつ Session.feed に渡し、描画が読む overlay.version を feed の後に 1 回ずつ読む(search / hints)。
+   * `/frame` は GUI のループ(1 フレームに最大 16 回の読み込み)に合わせ、16 回の feed ごとに 1 回だけ読む(M19)。
    */
   private def benchSearch(): Int =
     val hist = sys.env.get("FLUORITE_BENCH_HIST").flatMap(_.toIntOption).getOrElse(10000)
@@ -90,12 +91,12 @@ object Main:
         i += 1
       out.toByteArray
     }
-    for mode <- Vector("plain", "search", "hints") do
+    for mode <- Vector("plain", "search", "hints", "search/frame", "hints/frame") do
       val g = new fluorite.core.Grid(120, 40, hist)
       val s = new Session(g, _ => (), new fluorite.core.MemoryClipboard, fluorite.core.Osc52Mode.CopyPaste,
         fluorite.core.KeyBindings.default, Geometry(10, 20, 0, 0))
       s.feed(fill, 0, fill.length)
-      mode match
+      mode.takeWhile(_ != '/') match
         case "search" =>
           s.input.search.begin(true, 0, 0)
           s.input.search.setQuery(g, "error")
@@ -109,8 +110,9 @@ object Main:
         s.feed(stream, off, n)
         off += n
         calls += 1
+        if !mode.endsWith("/frame") || calls % 16 == 0 then s.input.overlay.version: Unit
       val secs = (System.nanoTime() - t0) / 1e9
-      println(f"bench-search: $mode%-7s hist=$hist ${stream.length / 1048576.0}%.0f MiB in ${secs}%.3f s = ${stream.length / 1048576.0 / secs}%.2f MiB/s, ${secs * 1000 / calls}%.3f ms per 4 KiB")
+      println(f"bench-search: $mode%-12s hist=$hist ${stream.length / 1048576.0}%.0f MiB in ${secs}%.3f s = ${stream.length / 1048576.0 / secs}%.2f MiB/s, ${secs * 1000 / calls}%.3f ms per 4 KiB")
     0
 
   /** `--bench`: パーサ + Grid の処理量(MB/s)。vtebench の代わりの簡易計測(M9)。 */

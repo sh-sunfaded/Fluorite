@@ -22,10 +22,19 @@ final class Regex private (private val prog: Array[Regex.Inst], val source: Stri
     val start = new Array[Int](n)
     var len = 0
 
+  // find の作業用のスレッド表(2 つを入れ替えて使う。呼び出しごとに作らない: M19)と、直近の一致
+  private val threadsA = new Threads
+  private val threadsB = new Threads
+  private var mS = -1
+  private var mE = -1
+  /** 直近の find が見つけた一致の開始 / 終了(コードポイントの添字、終了は含まない)。 */
+  def matchStart: Int = mS
+  def matchEnd: Int = mE
+
   private def isWord(c: Int): Boolean = c >= 0 && Regex.isWordChar(c)
 
   /** pc から ε 遷移で届く命令を優先順位の順に list へ足す(DFS の前順)。 */
-  private def addThread(list: Threads, pc0: Int, start: Int, text: Array[Int], sp: Int): Unit =
+  private def addThread(list: Threads, pc0: Int, start: Int, text: Array[Int], len: Int, sp: Int): Unit =
     var top = 0
     stack(top) = pc0
     top += 1
@@ -46,9 +55,9 @@ final class Regex private (private val prog: Array[Regex.Inst], val source: Stri
           case OpAssert =>
             val ok = in.a match
               case 0 => sp == 0
-              case 1 => sp == text.length
-              case 2 => isWord(if sp > 0 then text(sp - 1) else -1) != isWord(if sp < text.length then text(sp) else -1)
-              case _ => isWord(if sp > 0 then text(sp - 1) else -1) == isWord(if sp < text.length then text(sp) else -1)
+              case 1 => sp == len
+              case 2 => isWord(if sp > 0 then text(sp - 1) else -1) != isWord(if sp < len then text(sp) else -1)
+              case _ => isWord(if sp > 0 then text(sp - 1) else -1) == isWord(if sp < len then text(sp) else -1)
             if ok then
               stack(top) = pc + 1
               top += 1
@@ -61,19 +70,28 @@ final class Regex private (private val prog: Array[Regex.Inst], val source: Stri
 
   /** from 以降で最初に見つかる一致 [開始, 終了)。 */
   def findAt(text: Array[Int], from: Int = 0): Option[(Int, Int)] =
-    var clist = new Threads
-    var nlist = new Threads
+    if find(text, text.length, from) then Some((mS, mE)) else None
+
+  /**
+   * text の先頭 len 個(コードポイント)の中で、from 以降に最初に見つかる一致を探す。見つかれば true で、位置は
+   * matchStart / matchEnd。スレッド表も結果も使い回すので確保しない(M19: 検索・ヒントは論理行ごとに何度も呼ぶ)。
+   */
+  def find(text: Array[Int], len: Int, from: Int): Boolean =
+    var clist = threadsA
+    var nlist = threadsB
+    clist.len = 0
+    nlist.len = 0
     var mStart = -1
     var mEnd = -1
     var sp = math.max(from, 0)
     var go = true
     gen += 1
-    while go && sp <= text.length do
+    while go && sp <= len do
       // 前のステップから残ったスレッドは nlist にある(mark は世代ごと)。新しい開始位置のスレッドは最低優先
-      if mStart < 0 then addThread(clist, 0, sp, text, sp)
+      if mStart < 0 then addThread(clist, 0, sp, text, len, sp)
       if clist.len == 0 && mStart >= 0 then go = false
       else
-        val c = if sp < text.length then text(sp) else -1
+        val c = if sp < len then text(sp) else -1
         nlist.len = 0
         gen += 1
         var i = 0
@@ -86,15 +104,17 @@ final class Regex private (private val prog: Array[Regex.Inst], val source: Stri
               mStart = clist.start(i)
               mEnd = sp
               cut = true
-            case OpChar => if c >= 0 && fold(c) == in.a then addThread(nlist, pc + 1, clist.start(i), text, sp + 1)
-            case OpAny => if c >= 0 && c != '\n' then addThread(nlist, pc + 1, clist.start(i), text, sp + 1)
-            case _ => if c >= 0 && in.set.contains(c, ignoreCase) then addThread(nlist, pc + 1, clist.start(i), text, sp + 1)
+            case OpChar => if c >= 0 && fold(c) == in.a then addThread(nlist, pc + 1, clist.start(i), text, len, sp + 1)
+            case OpAny => if c >= 0 && c != '\n' then addThread(nlist, pc + 1, clist.start(i), text, len, sp + 1)
+            case _ => if c >= 0 && in.set.contains(c, ignoreCase) then addThread(nlist, pc + 1, clist.start(i), text, len, sp + 1)
           i += 1
         val t = clist
         clist = nlist
         nlist = t
         sp += 1
-    if mStart >= 0 then Some((mStart, mEnd)) else None
+    mS = mStart
+    mE = mEnd
+    mStart >= 0
 
   /** 重ならない一致をすべて、左から順に(空の一致は飛ばす)。 */
   def findAll(text: Array[Int]): Vector[(Int, Int)] =
