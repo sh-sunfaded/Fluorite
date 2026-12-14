@@ -113,9 +113,11 @@ object Shader:
         i += FloatsPerQuad
       quads += nFloats / FloatsPerQuad
 
-    /** 積んだクアッドのうち [fromQuad, quads) のデータのコピー。 */
-    def copyFrom(fromQuad: Int): Array[Float] =
-      java.util.Arrays.copyOfRange(data, fromQuad * FloatsPerQuad, quads * FloatsPerQuad)
+    /** 積んだクアッドのうち [fromQuad, quads) のデータを dst の先頭へ写し、写した float の数を返す(dst は足りる大きさであること)。 */
+    def copyInto(fromQuad: Int, dst: Array[Float]): Int =
+      val n = (quads - fromQuad) * FloatsPerQuad
+      System.arraycopy(data, fromQuad * FloatsPerQuad, dst, 0, n)
+      n
 
     /** 単色の矩形(uv が負 = テクスチャを引かない)。 */
     def rect(x0: Int, y0: Int, x1: Int, y1: Int, rgb: Int): Unit =
