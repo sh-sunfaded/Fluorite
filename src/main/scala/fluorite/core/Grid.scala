@@ -232,6 +232,17 @@ final class Grid(initCols: Int, initRows: Int, val scrollbackLimit: Int = Grid.D
   /** 今の画面(メイン / 代替)の器。リサイズや画面の切り替えで別のものになる(検索のキャッシュを捨てる目印)。 */
   private[core] def contentKey: AnyRef = scr
 
+  // 描画用(M19): Cell を作らずにチャンネルを読む。cellIdx は格納位置(範囲外は -1)で、*I はその位置の値(cellAt と同じ)。
+  // 位置は、次にセルを書き換えるまで有効。
+  def cellIdx(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then -1 else scr.idx(x, y)
+  def cpI(i: Int): Int = scr.cp(i)
+  def fgI(i: Int): Int = scr.fg(i)
+  def bgI(i: Int): Int = scr.bg(i)
+  def flagsI(i: Int): Int = scr.fl(i) & ~F.Extra
+  def ulI(i: Int): Int = scr.ulAt(i)
+  /** 幅 0 の文字(無ければ null)。 */
+  def zwI(i: Int): String = scr.zwAt(i)
+
   /** cellAt(x, y).cp と同じ値を、Cell を作らずに返す(検索・ヒントの走査用。範囲外は 0)。 */
   def cpAt(x: Int, y: Int): Int = if x < 0 || x >= cols || !scr.validRow(y) then 0 else scr.cp(scr.idx(x, y))
   /** cellAt(x, y).flags と同じ値を、Cell を作らずに返す。 */
