@@ -18,8 +18,8 @@
 #         - --version × 20(p50 / p90 / max)
 #         - --bench × 5(平均 / 最小 / 最大。GNU time があれば各回の最大 RSS も)
 #         - 起動スモーク(3 秒生きていること)
-#         - tools/parity.mjs --perf の実 GPU 測定(alacritty が PATH にある時のみ。
-#           M17 Phase 3 の「alacritty 比 1.87 倍からの改善」はここで見る)
+#         - tools/parity.mjs --perf の e2e 測定(alacritty が PATH にある時のみ。Xvfb + ソフトウェア GL。
+#           実 GPU Wayland の alacritty 比(M17 Phase 3)は含まないので注意)
 #         - RSS / PSS 監視(1 秒刻み → OUTDIR/rss.csv)。手動負荷をかけると M18 の効果が伸び方に出る。
 #           終わりに伸び率(MiB/分)と GC の山の目安(4 MiB 超の波の回数)を集計する
 #   [4/4] A/B 比較(--base 指定時):
@@ -47,8 +47,8 @@ rss_of() { awk '/^VmRSS/{print $2}' "/proc/$1/status" 2>/dev/null; }
 pss_of() { awk '/^Pss:/{print $2}' "/proc/$1/smaps_rollup" 2>/dev/null; }
 hwm_of() { awk '/^VmHWM/{print $2}' "/proc/$1/status" 2>/dev/null; }
 
-bench_value() {  # bench 出力から最初の数値を取り出す(スペースの有無両対応)
-  awk '/^bench:/{ s=$0; sub(/^bench:[ \t]*/,"",s); split(s,a,"[ \t]+"); if(a[1] ~ /^[0-9]+\.?[0-9]*$/) print a[1]; exit }' "$1"
+bench_value() {  # bench 出力の mean 行から数値を取り出す(bench: mean 400.5 MiB/s)
+  awk '/^bench:/ && /mean/ { for(i=1;i<=NF;i++) if($i ~ /^[0-9]+(\.[0-9]+)?$/) { print $i; exit } }' "$1"
 }
 
 value_stats() {  # FILE LABEL UNIT: 平均 / 最小 / 最大
@@ -194,9 +194,9 @@ fi
 kill "$FPID" 2>/dev/null; wait "$FPID" 2>/dev/null; FPID=""
 
 if command -v alacritty >/dev/null 2>&1; then
-  echo "-- 実 GPU perf(vs alacritty、M17 Phase 3 の再計測)"
+  echo "-- e2e perf vs alacritty(Xvfb + ソフトウェア GL。実 GPU Wayland の測定は含まない)"
   run_node tools/parity.mjs --perf --out "$OUT/perf-real.md" >/dev/null 2>&1
-  echo "  perf exit=$? → $OUT/perf-real.md"
+  echo "  perf exit=$? → $OUT/perf-real.md(exit=1 は visual 比較の失敗。内訳はこのファイル)"
   cat "$OUT/perf-real.md" >>"$SUM" 2>/dev/null || true
 else
   echo "-- alacritty が PATH にないので実 GPU perf は省略" | tee -a "$SUM"
