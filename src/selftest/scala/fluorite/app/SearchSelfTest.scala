@@ -336,6 +336,63 @@ object SearchSelfTest:
       eq("insensitive", Search.findAll(g, rx("foo")).length, 3)
       eq("sensitive", Search.findAll(g, rx("Foo")), Vector(Match(0, 0, 2, 0)))
     }
+    test("search state: refreshing once per batch of output gives the same matches and index as refreshing after every chunk (M19)") {
+      val chunks = (0 until 60).map(i => s"line $i error ${i % 7} foo\r\n" + (if i % 5 == 0 then "x" * 130 + "error tail\r\n" else ""))
+      val eager = new Grid(40, 5, 30)
+      val lazyG = new Grid(40, 5, 30)
+      val pe = new VtParser(eager)
+      val pl = new VtParser(lazyG)
+      val se = new SearchState
+      val sl = new SearchState
+      for s <- Seq(se -> eager, sl -> lazyG) do
+        s._1.begin(fwd = true, 0, 0)
+        s._1.setQuery(s._2, "error")
+      for (c, i) <- chunks.zipWithIndex do
+        val b = c.getBytes("UTF-8")
+        pe.advance(b, 0, b.length)
+        se.refresh(eager)
+        se.version: Unit // 毎回求め直す
+        pl.advance(b, 0, b.length)
+        sl.refresh(lazyG) // 4 回に 1 回だけ読む
+        if i % 4 == 3 then
+          eq(s"matches after chunk $i", sl.matches, se.matches)
+          eq(s"count after chunk $i", sl.matches.length, Search.findAll(lazyG, sl.regex.get).length)
+      eq("final matches", sl.matches, se.matches)
+      eq("matches are the full scan", sl.matches, Search.findAll(lazyG, sl.regex.get))
+      for y <- -lazyG.historySize until lazyG.rows; x <- 0 until lazyG.cols do
+        if se.kindAt(x, y) != 0 || sl.kindAt(x, y) != 0 then eq(s"kind ($x,$y)", sl.kindAt(x, y) != 0, se.kindAt(x, y) != 0)
+    }
+    test("hints (M19): the allocation-free scanner gives exactly the results of the old implementation") {
+      val texts = Seq(
+        "see https://example.com/a(b)c). and (https://x.org/p) or <https://y.org/q>, ok\r\n./src/main.scala: ~/notes.md and /usr/bin/env; also \"/tmp/a b\" =/etc/hosts, x/y",
+        "日本語 https://example.com/日本語/path 全角 /ホーム/ファイル.txt と ../up/dir/ file:///tmp/x.txt?q=1&b=2!",
+        "https://a.b/c" + "d" * 150 + " /very/long/" + "p" * 120 + " tail https://z.z/z... mailto:a@b.c,",
+        "a\r\nb\r\n" + (1 to 40).map(i => s"line $i /path/$i https://h.example/$i").mkString("\r\n"),
+        "no links here at all", "", "///// :// http:// / ~ . .. ./ ../",
+      )
+      for (t, ti) <- texts.zipWithIndex; (cols, rows) <- Seq((20, 4), (40, 6), (80, 24)) do
+        val g = gridWith(cols, rows, t, 200)
+        for off <- Seq(0, 1, 3) if off <= g.historySize do
+          val top = -off
+          val bot = rows - 1 - off
+          eq(s"text $ti ${cols}x$rows off=$off", Hints.scan(g, top, bot), referenceScan(g, top, bot))
+        eq(s"text $ti ${cols}x$rows all", Hints.scan(g, -g.historySize, rows - 1), referenceScan(g, -g.historySize, rows - 1))
+    }
+    test("hints (M19): refreshing once per batch gives the same candidates; unchanged content does not bump the version") {
+      val r = new Rig(40, 5)
+      r.input.hints.begin(r.grid)
+      val v0 = r.input.hints.version
+      r.feed("https://a.org/1\r\nhttps://b.org/2\r\n")
+      r.feed("plain\r\nhttps://c.org/3")
+      eq("candidates", r.input.hints.hints.map(_.text), referenceScan(r.grid, 0, 4).map(_.text))
+      val v1 = r.input.hints.version
+      yes("version moved", v1 > v0)
+      r.input.onOutput() // 何も変わっていない
+      eq("same content, same version", r.input.hints.version, v1)
+      r.feed("\r\nhttps://d.org/4")
+      eq("changed", r.input.hints.hints.map(_.text), referenceScan(r.grid, 0, 4).map(_.text))
+      yes("version moved again", r.input.hints.version > v1)
+    }
     test("search state: the first focus is the first match at or after the origin (forward), wrapping to the start") {
       val g = gridWith(20, 3, "foo bar foo")
       val s = new SearchState
@@ -1036,6 +1093,43 @@ object SearchSelfTest:
   // ---- ヒント
 
   private def scanAll(g: Grid): Vector[Hint] = Hints.scan(g, -g.historySize, g.rows - 1)
+
+  /** M19 より前の Hints.scan(論理行を配列に写し、タプルと文字列で作る版)。新しい実装と同じ結果になることの基準。 */
+  private def referenceScan(g: Grid, yTop: Int, yBottom: Int): Vector[Hint] =
+    val urlRe = Regex.compile(Hints.UrlPattern).toOption.get
+    val pathRe = Regex.compile(Hints.PathPattern).toOption.get
+    final case class L(text: Array[Int], xs: Array[Int], ys: Array[Int], widths: Array[Int])
+    val lines = Vector.newBuilder[L]
+    val sc = new Search.LineScratch
+    Search.forEachLine(g, yTop, yBottom, sc, new Search.LineVisitor:
+      def line(l: Search.LineScratch): Boolean =
+        lines += L(l.text.take(l.n), l.xs.take(l.n), l.ys.take(l.n), l.ws.take(l.n))
+        true
+    )
+    val found = scala.collection.mutable.ArrayBuffer.empty[(String, String, Match)]
+    for l <- lines.result() if l.text.nonEmpty && l.ys.last >= yTop && l.ys.head <= yBottom do
+      def add(kind: String, re: Regex, trim: String => String): Unit =
+        for (s, e) <- re.findAll(l.text) do
+          val raw0 = new String(l.text, s, e - s)
+          val lead = if kind == "path" && raw0.nonEmpty && raw0(0) != '/' && raw0(0) != '~' && raw0(0) != '.' then 1 else 0
+          val t = trim(raw0.drop(lead))
+          if t.nonEmpty then
+            val s2 = s + lead
+            val newEnd = s2 + t.codePointCount(0, t.length)
+            val last = newEnd - 1
+            val m = Match(l.xs(s2), l.ys(s2), l.xs(last) + l.widths(last) - 1, l.ys(last))
+            if m.y1 >= yTop && m.y0 <= yBottom then found += ((kind, t, m))
+      add("url", urlRe, Hints.trimUrl)
+      val urls = found.filter(_._1 == "url").map(_._3)
+      val before = found.length
+      add("path", pathRe, s => s.reverse.dropWhile(c => ".,;:".indexOf(c) >= 0).reverse)
+      var k = found.length - 1
+      while k >= before do
+        val m = found(k)._3
+        if urls.exists(u => u.contains(m.x0, m.y0) || u.contains(m.x1, m.y1)) then found.remove(k)
+        k -= 1
+    val sorted = found.toVector.sortBy(h => (-h._3.y0, h._3.x0))
+    sorted.take(Hints.Labels.length).zipWithIndex.map { case ((kind, t, m), i) => Hint(kind, t, m, Hints.Labels(i)) }
 
   private def hintTests(): Unit =
     test("hints: a URL is found and the trailing punctuation and unbalanced bracket are cut") {

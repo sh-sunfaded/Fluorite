@@ -8,22 +8,39 @@ final case class Match(x0: Int, y0: Int, x1: Int, y1: Int):
     (y > y0 || (y == y0 && x >= x0)) && (y < y1 || (y == y1 && x <= x1))
 
 object Search:
-  /** 論理行(折り返しでつながった行)。text の i 番目の文字はセル (xs(i), ys(i)) にあり、wide はそのスペーサを含めて幅 2。 */
-  final class Line(val text: Array[Int], val xs: Array[Int], val ys: Array[Int], val widths: Array[Int])
+  /** 論理行(折り返しでつながった行)1 本ぶんの作業領域。text の i 番目の文字はセル (xs(i), ys(i)) にあり、ws は wide のスペーサを含めた幅(1 / 2)。使い回す(M19)。 */
+  final class LineScratch:
+    var text = new Array[Int](256)
+    var xs = new Array[Int](256)
+    var ys = new Array[Int](256)
+    var ws = new Array[Int](256)
+    var n = 0
 
-  /** 履歴を含む全行を論理行に分ける。最後の行の末尾の「未使用のセル」は含めない。 */
-  def logicalLines(g: Grid): Vector[Line] = logicalLines(g, -g.historySize, g.rows - 1)
+    def add(cp: Int, x: Int, y: Int, w: Int): Unit =
+      if n == text.length then
+        val c = n * 2
+        text = java.util.Arrays.copyOf(text, c)
+        xs = java.util.Arrays.copyOf(xs, c)
+        ys = java.util.Arrays.copyOf(ys, c)
+        ws = java.util.Arrays.copyOf(ws, c)
+      text(n) = cp
+      xs(n) = x
+      ys(n) = y
+      ws(n) = w
+      n += 1
+
+    def clear(): Unit = n = 0
+
+  /** forEachLine が論理行ごとに呼ぶ。false を返すと打ち切る。 */
+  trait LineVisitor:
+    def line(l: LineScratch): Boolean
 
   /**
-   * 行 [yFrom, yTo] に掛かる論理行だけを、上から順に(yFrom を含む論理行はその先頭の行から)。
-   * 箱詰めを避けるため、Int の可変長配列に直接書き、セルは Cell を作らずに読む。
+   * 行 [yFrom, yTo] に掛かる論理行を、上から順に(yFrom を含む論理行はその先頭の行から)v へ渡す。最後の行の末尾の
+   * 「未使用のセル」は含めない。セルは Cell を作らずに読み、sc は呼び出しをまたいで使い回せる(M19)。
    */
-  def logicalLines(g: Grid, yFrom: Int, yTo: Int): Vector[Line] =
-    val out = Vector.newBuilder[Line]
-    val t = new IntBuf
-    val xs = new IntBuf
-    val ys = new IntBuf
-    val ws = new IntBuf
+  def forEachLine(g: Grid, yFrom: Int, yTo: Int, sc: LineScratch, v: LineVisitor): Unit =
+    sc.clear()
     val lo = -g.historySize
     var y = math.max(yFrom, lo)
     while y > lo && g.isWrapped(y - 1) do y -= 1
@@ -40,71 +57,138 @@ object Search:
         val f = g.flagsAt(x, y)
         if (f & (CellFlags.WideSpacer | CellFlags.LeadingSpacer)) == 0 then
           val cp = g.cpAt(x, y)
-          t += (if cp == 0 then ' ' else cp)
-          xs += x
-          ys += y
-          ws += (if (f & CellFlags.Wide) != 0 then 2 else 1)
+          sc.add(if cp == 0 then ' ' else cp, x, y, if (f & CellFlags.Wide) != 0 then 2 else 1)
         x += 1
       if !cont then
-        // 末尾の未使用セル(cp == 0 だった空白)を落とす。実際に書かれた空白は残す
-        out += new Line(t.result(), xs.result(), ys.result(), ws.result())
-        t.clear(); xs.clear(); ys.clear(); ws.clear()
+        if !v.line(sc) then go = false
+        sc.clear()
         if y >= end then go = false
       y += 1
       if y >= g.rows then go = false
-    out.result()
 
-  /** Int の可変長配列(java.util.ArrayList[Int] は 1 要素ごとに箱を作るので使わない)。 */
-  private final class IntBuf:
-    private var a = new Array[Int](256)
-    private var n = 0
-    def +=(v: Int): Unit =
-      if n == a.length then a = java.util.Arrays.copyOf(a, n * 2)
-      a(n) = v
+  /** 一致の一覧を 4 本の Int 配列で持つ(Match を作らない)。終端のセルも含む。 */
+  final class MatchBuf:
+    var x0 = new Array[Int](64)
+    var y0 = new Array[Int](64)
+    var x1 = new Array[Int](64)
+    var y1 = new Array[Int](64)
+    var n = 0
+
+    def add(a: Int, b: Int, c: Int, d: Int): Unit =
+      if n == x0.length then
+        val cap = n * 2
+        x0 = java.util.Arrays.copyOf(x0, cap)
+        y0 = java.util.Arrays.copyOf(y0, cap)
+        x1 = java.util.Arrays.copyOf(x1, cap)
+        y1 = java.util.Arrays.copyOf(y1, cap)
+      x0(n) = a
+      y0(n) = b
+      x1(n) = c
+      y1(n) = d
       n += 1
-    def clear(): Unit = n = 0
-    def result(): Array[Int] = java.util.Arrays.copyOf(a, n)
 
-  private def toMatch(l: Line, s: Int, e: Int): Match =
-    val last = e - 1
-    Match(l.xs(s), l.ys(s), l.xs(last) + l.widths(last) - 1, l.ys(last))
+    def clear(): Unit = n = 0
+
+    def toVector: Vector[Match] =
+      val b = Vector.newBuilder[Match]
+      var i = 0
+      while i < n do
+        b += Match(x0(i), y0(i), x1(i), y1(i))
+        i += 1
+      b.result()
+
+  /** 行 [yFrom, yTo] に掛かる論理行の一致を、上から下の順に out へ足す(今回足した数が limit まで)。作業領域は使い回す。 */
+  final class Finder extends LineVisitor:
+    private val sc = new LineScratch
+    private var re: Regex = null
+    private var out: MatchBuf = null
+    private var limit = 0
+    private var found = 0
+
+    def run(g: Grid, re: Regex, yFrom: Int, yTo: Int, limit: Int, out: MatchBuf): Unit =
+      this.re = re
+      this.out = out
+      this.limit = limit
+      found = 0
+      if limit > 0 then forEachLine(g, yFrom, yTo, sc, this)
+      this.out = null
+
+    def line(l: LineScratch): Boolean =
+      if l.n > 0 then
+        var from = 0
+        var go = true
+        while go && found < limit && from <= l.n do
+          if re.find(l.text, l.n, from) then
+            val s = re.matchStart
+            val e = re.matchEnd
+            if e > s then
+              val last = e - 1
+              out.add(l.xs(s), l.ys(s), l.xs(last) + l.ws(last) - 1, l.ys(last))
+              found += 1
+              from = e
+            else from = s + 1
+          else go = false
+      found < limit
 
   /** バッファ全体(履歴含む)の一致を、上から下の順に。limit 件まで。 */
   def findAll(g: Grid, re: Regex, limit: Int = 10000): Vector[Match] = findIn(g, re, -g.historySize, g.rows - 1, limit)
 
   /** 行 [yFrom, yTo] に掛かる論理行の一致を、上から下の順に。limit 件まで。 */
   def findIn(g: Grid, re: Regex, yFrom: Int, yTo: Int, limit: Int): Vector[Match] =
-    val out = Vector.newBuilder[Match]
-    var n = 0
-    for l <- logicalLines(g, yFrom, yTo) if n < limit do
-      if l.text.nonEmpty then
-        for (s, e) <- re.findAll(l.text) if n < limit do
-          out += toMatch(l, s, e)
-          n += 1
-    out.result()
+    val out = new MatchBuf
+    new Finder().run(g, re, yFrom, yTo, limit, out)
+    out.toVector
 
 /**
  * 検索の状態(M7)。クエリ(正規表現。大文字を含まなければ大文字小文字を区別しない)、一致の一覧、フォーカス中の一致。
  * 方向は「Enter が進む向き」。ラップする(端まで行ったら反対側の端へ)。
  */
 final class SearchState:
+  import Search.{Finder, MatchBuf}
+
   var active = false
   var forward = true
   var query = ""
   var regex: Option[Regex] = None
   var error: Option[String] = None
-  var matches: Vector[Match] = Vector.empty
-  var focus = -1
 
   /** 検索を始めた位置(Grid の座標)。最初のフォーカスはここから探す。 */
   var originX = 0
   var originY = 0
 
+  // 一致の一覧(Grid の座標、上から下の順)は 4 本の Int 配列(cur)に持つ。Vector[Match] が要る呼び出し(テスト)には matches が作って返す。
+  private val cur = new MatchBuf
+  private var matchVec: Vector[Match] = Vector.empty
+  private var matchVecOk = true
+  private var focusIdx = -1
+  private var ver = 0L
+  private val finder = new Finder
+
+  // 出力のたびの refresh は、すぐには求めず「古い」印だけを付ける。一致・フォーカス・version・索引を読む最初の呼び出し
+  // (描画・キー操作)が、その時の Grid で 1 回だけ求め直す。PTY の読み込みが 1 フレームに何回あっても求め直しは 1 回になり、
+  // 求めた結果は(その時の Grid から決まるので)毎回求め直した場合と同じ(M19)。
+  private var stale: Grid = null
+
+  /** 一致の一覧(読み取り用。出力のたびには作らない)。 */
+  def matches: Vector[Match] =
+    sync()
+    if !matchVecOk then
+      matchVec = cur.toVector
+      matchVecOk = true
+    matchVec
+
+  /** フォーカス中の一致の番号(無ければ -1)。 */
+  def focus: Int =
+    sync()
+    focusIdx
+
   /** 内容(一致・フォーカス)が変わるたびに増える。 */
-  var version = 0L
+  def version: Long =
+    sync()
+    ver
 
   // 描画がセルごとに引く索引: 一致を行ごとの区間に分けたもの(y の昇順)。区間 i は行 segY(i) の [segA(i), segZ(i)] で、
-  // 種類は segK(i)(1 / 2 フォーカス)。出力のたびに作り直すので、配列は 2 組(seg* と old*)を入れ替えて使い回し、
+  // 種類は segK(i)(1 / 2 フォーカス)。求め直すたびに作り直すので、配列は 2 組(seg* と old*)を入れ替えて使い回し、
   // 足りない時だけ大きくする。old* は直前の索引で、refresh で中身が変わったかを比べるのにも使う。
   private var segY = new Array[Int](16)
   private var segA = new Array[Int](16)
@@ -116,10 +200,15 @@ final class SearchState:
   private var oldZ = new Array[Int](16)
   private var oldK = new Array[Int](16)
 
-  // 出力のたびの求め直し(refresh)を、新しく出た行だけで済ませるためのキャッシュ。
+  // 求め直しを、新しく出た行だけで済ませるためのキャッシュ。
   // 履歴の行は押し出された後は変わらないので、「最新の履歴行(y = -1)を含む論理行より上」で終わる論理行の一致は
-  // 絶対行(y + scrollEpoch)で覚えておき、次は境界から下だけを探す。画面の器(リサイズ・代替画面)・クエリ・上限で捨てる。
-  private var frozen: Vector[Match] = Vector.empty // y は frozenEpoch 基準
+  // 絶対行(y + scrollEpoch)のまま覚えておき(毎回ずらして作り直さない)、次は境界から下だけを探す。
+  // 画面の器(リサイズ・代替画面)・クエリ・上限で捨てる。
+  private var fX0 = new Array[Int](64)
+  private var fX1 = new Array[Int](64)
+  private var fY0 = new Array[Long](64)
+  private var fY1 = new Array[Long](64)
+  private var fN = 0
   private var frozenEpoch = 0L
   private var frozenEndAbs = Long.MinValue // この絶対行から下はまだ探していない(論理行の先頭)
   private var frozenKey: AnyRef = null
@@ -127,72 +216,93 @@ final class SearchState:
   private val Limit = 10000
 
   private def dropCache(): Unit =
-    frozen = Vector.empty
+    fN = 0
     frozenKey = null
     frozenRe = null
     frozenEndAbs = Long.MinValue
 
-  def focused: Option[Match] = if focus >= 0 && focus < matches.length then Some(matches(focus)) else None
+  private def clearMatches(): Unit =
+    cur.clear()
+    matchVecOk = false
+
+  private def sync(): Unit =
+    if stale != null then
+      val g = stale
+      stale = null
+      doRefresh(g)
+
+  def focused: Option[Match] =
+    sync()
+    if focusIdx >= 0 && focusIdx < cur.n then Some(Match(cur.x0(focusIdx), cur.y0(focusIdx), cur.x1(focusIdx), cur.y1(focusIdx))) else None
 
   def begin(fwd: Boolean, x: Int, y: Int): Unit =
+    stale = null
     active = true
     forward = fwd
     query = ""
     regex = None
     error = None
-    matches = Vector.empty
-    focus = -1
+    clearMatches()
+    focusIdx = -1
     originX = x
     originY = y
     reindex()
 
   def close(): Unit =
+    stale = null
     active = false
     dropCache()
-    matches = Vector.empty
-    focus = -1
+    clearMatches()
+    focusIdx = -1
     reindex()
 
   /** クエリを設定し、一致を求め直して最初のフォーカスを決める。 */
   def setQuery(g: Grid, q: String): Unit =
+    stale = null
     query = q
     recompute(g)
-    focus = initialFocus()
+    focusIdx = initialFocus()
     reindex()
 
-  /** 内容が変わった(出力があった)時に一致を求め直す。フォーカスは同じ位置の一致に寄せる。 */
-  def refresh(g: Grid): Unit =
-    val prev = focused
+  /** 内容が変わった(出力があった)ことを知らせる。求め直しは、次に一致・フォーカス・索引を読む時に 1 回だけ行う。 */
+  def refresh(g: Grid): Unit = stale = g
+
+  /** 一致を求め直す。フォーカスは同じ位置の一致に寄せる。 */
+  private def doRefresh(g: Grid): Unit =
+    val hadFocus = focusIdx >= 0 && focusIdx < cur.n
+    val py = if hadFocus then cur.y0(focusIdx) else 0
+    val px = if hadFocus then cur.x0(focusIdx) else 0
     regex match
-      case Some(r) if query.nonEmpty => matches = incremental(g, r)
+      case Some(r) if query.nonEmpty => incremental(g, r)
       case _ => recompute(g)
-    focus = prev match
-      case Some(p) =>
-        val i = matches.indexWhere(m => m.y0 == p.y0 && m.x0 == p.x0)
-        if i >= 0 then i else initialFocus()
-      case None => initialFocus()
-    // 出力のたびに呼ばれるので、一致(位置と種類)が前と同じなら version を上げない(全行の描き直しを省く)
+    focusIdx =
+      if hadFocus then
+        var i = 0
+        while i < cur.n && !(cur.y0(i) == py && cur.x0(i) == px) do i += 1
+        if i < cur.n then i else initialFocus()
+      else initialFocus()
+    // 一致(位置と種類)が前と同じなら version を上げない(全行の描き直しを省く)
     reindex(onlyIfChanged = true)
 
   private def recompute(g: Grid): Unit =
     if query.isEmpty then
       regex = None
       error = None
-      matches = Vector.empty
+      clearMatches()
     else
       Regex.compileSmart(query) match
         case Right(r) =>
           regex = Some(r)
           error = None
           dropCache()
-          matches = incremental(g, r)
+          incremental(g, r)
         case Left(e) =>
           regex = None
           error = Some(e)
-          matches = Vector.empty
+          clearMatches()
 
-  /** Search.findAll(g, r) と同じ結果を、前回から凍結できた一致を使い回して求める。 */
-  private def incremental(g: Grid, r: Regex): Vector[Match] =
+  /** Search.findAll(g, r) と同じ結果を cur に、前回から凍結できた一致を使い回して求める。 */
+  private def incremental(g: Grid, r: Regex): Unit =
     val epoch = g.scrollEpoch
     val hist = g.historySize
     if (frozenKey ne g.contentKey) || (frozenRe ne r) || epoch < frozenEpoch then dropCache()
@@ -201,51 +311,75 @@ final class SearchState:
     if hist > 0 then
       bound = -1
       while bound > -hist && g.isWrapped(bound - 1) do bound -= 1
-    val result =
-      if frozenKey == null then Search.findAll(g, r, Limit)
-      else
-        val shift = (epoch - frozenEpoch).toInt
-        val from = math.max((frozenEndAbs - epoch).toInt, -hist)
-        // 一番上の論理行は、先頭が押し出されて切れていることがあるので探し直す(from より上にある時だけ)
-        var topEnd = -hist
-        while topEnd < g.rows - 1 && g.isWrapped(topEnd) do topEnd += 1
-        val top = if topEnd < from then Search.findIn(g, r, -hist, topEnd, Limit) else Vector.empty
-        val b = Vector.newBuilder[Match]
-        b ++= top
-        val cut = if topEnd < from then topEnd else -hist - 1
-        for m <- frozen do
-          val y0 = m.y0 - shift
-          if y0 > cut && y0 >= -hist then b += Match(m.x0, y0, m.x1, m.y1 - shift)
-        val kept = b.result()
-        if kept.length >= Limit then Search.findAll(g, r, Limit)
-        else kept ++ Search.findIn(g, r, from, g.rows - 1, Limit - kept.length)
-    if result.length >= Limit then dropCache()
+    clearMatches()
+    if frozenKey == null then finder.run(g, r, -hist, g.rows - 1, Limit, cur)
     else
-      frozen = result.takeWhile(_.y1 < bound)
+      val from = math.max((frozenEndAbs - epoch).toInt, -hist)
+      // 一番上の論理行は、先頭が押し出されて切れていることがあるので探し直す(from より上にある時だけ)
+      var topEnd = -hist
+      while topEnd < g.rows - 1 && g.isWrapped(topEnd) do topEnd += 1
+      val top = topEnd < from
+      if top then finder.run(g, r, -hist, topEnd, Limit, cur)
+      val cut = if top then topEnd else -hist - 1
+      var i = 0
+      while i < fN do
+        val y0 = (fY0(i) - epoch).toInt
+        if y0 > cut && y0 >= -hist then cur.add(fX0(i), y0, fX1(i), (fY1(i) - epoch).toInt)
+        i += 1
+      if cur.n >= Limit then
+        cur.clear()
+        finder.run(g, r, -hist, g.rows - 1, Limit, cur)
+      else finder.run(g, r, from, g.rows - 1, Limit - cur.n, cur)
+    if cur.n >= Limit then dropCache()
+    else
+      // 境界より上で終わる一致(先頭から連続した分)を、絶対行で凍結する
+      var k = 0
+      while k < cur.n && cur.y1(k) < bound do k += 1
+      if k > fX0.length then
+        val c = math.max(k, fX0.length * 2)
+        fX0 = new Array[Int](c)
+        fX1 = new Array[Int](c)
+        fY0 = new Array[Long](c)
+        fY1 = new Array[Long](c)
+      var i = 0
+      while i < k do
+        fX0(i) = cur.x0(i)
+        fX1(i) = cur.x1(i)
+        fY0(i) = cur.y0(i).toLong + epoch
+        fY1(i) = cur.y1(i).toLong + epoch
+        i += 1
+      fN = k
       frozenEpoch = epoch
       frozenEndAbs = bound.toLong + epoch
       frozenKey = g.contentKey
       frozenRe = r
-    result
 
   private def initialFocus(): Int =
-    if matches.isEmpty then -1
+    val n = cur.n
+    if n == 0 then -1
     else if forward then
-      val i = matches.indexWhere(_.startsAtOrAfter(originX, originY))
-      if i >= 0 then i else 0
+      var i = 0
+      while i < n && !(cur.y0(i) > originY || (cur.y0(i) == originY && cur.x0(i) >= originX)) do i += 1
+      if i < n then i else 0
     else
-      val i = matches.lastIndexWhere(m => !m.startsAtOrAfter(originX, originY) || (m.x0 == originX && m.y0 == originY))
-      if i >= 0 then i else matches.length - 1
+      var i = n - 1
+      while i >= 0 && !{
+          val atOrAfter = cur.y0(i) > originY || (cur.y0(i) == originY && cur.x0(i) >= originX)
+          !atOrAfter || (cur.x0(i) == originX && cur.y0(i) == originY)
+        }
+      do i -= 1
+      if i >= 0 then i else n - 1
 
   /** 次へ(sameDirection = true は検索の向き、false は逆向き)。ラップする。フォーカスした一致を返す。 */
   def step(sameDirection: Boolean): Option[Match] =
-    if matches.isEmpty then None
+    sync()
+    if cur.n == 0 then None
     else
       val fwd = forward == sameDirection
-      focus =
-        if focus < 0 then (if fwd then 0 else matches.length - 1)
-        else if fwd then (focus + 1) % matches.length
-        else (focus - 1 + matches.length) % matches.length
+      focusIdx =
+        if focusIdx < 0 then (if fwd then 0 else cur.n - 1)
+        else if fwd then (focusIdx + 1) % cur.n
+        else (focusIdx - 1 + cur.n) % cur.n
       reindex()
       focused
 
@@ -276,9 +410,8 @@ final class SearchState:
     val prevN = segN
     var need = 0
     var i = 0
-    while i < matches.length do
-      val m = matches(i)
-      need += m.y1 - m.y0 + 1
+    while i < cur.n do
+      need += cur.y1(i) - cur.y0(i) + 1
       i += 1
     if need > segY.length then
       val c = math.max(need, segY.length * 2)
@@ -289,15 +422,14 @@ final class SearchState:
     var n = 0
     var sorted = true
     i = 0
-    while i < matches.length do
-      val m = matches(i)
-      val kind = if i == focus then 2 else 1
-      var y = m.y0
-      while y <= m.y1 do
+    while i < cur.n do
+      val kind = if i == focusIdx then 2 else 1
+      var y = cur.y0(i)
+      while y <= cur.y1(i) do
         if n > 0 && y < segY(n - 1) then sorted = false
         segY(n) = y
-        segA(n) = if y == m.y0 then m.x0 else 0
-        segZ(n) = if y == m.y1 then m.x1 else Int.MaxValue
+        segA(n) = if y == cur.y0(i) then cur.x0(i) else 0
+        segZ(n) = if y == cur.y1(i) then cur.x1(i) else Int.MaxValue
         segK(n) = kind
         n += 1
         y += 1
@@ -307,7 +439,7 @@ final class SearchState:
     val same = onlyIfChanged && n == prevN &&
       java.util.Arrays.equals(segY, 0, n, oldY, 0, n) && java.util.Arrays.equals(segA, 0, n, oldA, 0, n) &&
       java.util.Arrays.equals(segZ, 0, n, oldZ, 0, n) && java.util.Arrays.equals(segK, 0, n, oldK, 0, n)
-    if !same then version += 1
+    if !same then ver += 1
 
   /**
    * 一致は上から下の順に並ぶので区間も y の昇順になるはずだが、そうでない時の保険に y で並べ直す(安定なので同じ行の順序は保つ)。
@@ -326,6 +458,7 @@ final class SearchState:
 
   /** セル (x, y) のマッチの種類(0 なし / 1 / 2 フォーカス)。 */
   def kindAt(x: Int, y: Int): Int =
+    sync()
     // y 以上の最初の区間を二分探索で探し、同じ行の区間だけを見る
     var lo = 0
     var hi = segN
@@ -341,8 +474,9 @@ final class SearchState:
 
   /** 最下行に出す入力欄。 */
   def prompt: String =
+    sync()
     val sign = if forward then "/" else "?"
     val info = error match
       case Some(e) => s"  [$e]"
-      case None => if query.isEmpty then "" else if matches.isEmpty then "  [no match]" else s"  [${focus + 1}/${matches.length}]"
+      case None => if query.isEmpty then "" else if cur.n == 0 then "  [no match]" else s"  [${focusIdx + 1}/${cur.n}]"
     sign + query + info
