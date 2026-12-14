@@ -528,6 +528,65 @@ object SearchSelfTest:
         eq(s"$q: all chunks agree", bad, "")
         eq(s"$q: history reached its limit", maxHist, 30)
     }
+    test("search: the highlight index equals the matches after every chunk, and the version moves only when they change") {
+      // M18: kindAt は行ごとの区間の配列を二分探索で引き、出力で一致(とフォーカス)が変わらなければ version を上げない。
+      // 毎回、全セルの種類を一致の一覧から素直に求めた値と比べ、version が「一致かフォーカスが変わった時だけ」動くことを確かめる
+      for q <- Vector("ab", "b[a-z ]*z", "a") do
+        val r = new Rig(12, 4, sb = 30)
+        r.key(70, C | S): Unit
+        r.chars(q)
+        val s = r.input.search
+        val rnd = new scala.util.Random(11)
+        val parts = Vector("ab", "xab", "a", "b", "\r\n", "\r\n", "abababababababab", "bxxxxxxxxxxxxxxxxxxxxxxxz", "日本ab", "あ",
+          "zz ab zz ", "\u001b[3J", "\u001b[2J", "\u001b[5;1H", "\u001b[1;12H日", "\u001b[H", "\u001b[2;3H", "\u001b[m")
+        def naive(x: Int, y: Int): Int =
+          var k = 0
+          var i = 0
+          while i < s.matches.length do
+            if s.matches(i).contains(x, y) then k = math.max(k, if i == s.focus then 2 else 1)
+            i += 1
+          k
+        var i = 0
+        var bad = ""
+        var unchanged = 0
+        while i < 400 && bad.isEmpty do
+          val before = (s.matches, s.focus, s.version)
+          if rnd.nextInt(5) == 0 then
+            // 次の一致へ(こちらは今まで通り毎回 version を上げる)
+            s.step(sameDirection = rnd.nextBoolean()): Unit
+            if s.matches.nonEmpty && s.version == before._3 then bad = s"step $i: step did not move the version"
+          else
+            val sb = new StringBuilder
+            var k = rnd.nextInt(4) + 1
+            while k > 0 do
+              sb ++= parts(rnd.nextInt(parts.length))
+              k -= 1
+            r.feed(sb.toString)
+            val same = s.matches == before._1 && s.focus == before._2
+            if same then unchanged += 1
+            if same && s.version != before._3 then bad = s"step $i: the version moved but the matches and focus did not change"
+            if !same && s.version == before._3 then bad = s"step $i: the matches or focus changed but the version did not"
+          var y = -r.grid.historySize
+          while y < r.grid.rows && bad.isEmpty do
+            var x = 0
+            while x <= r.grid.cols + 1 && bad.isEmpty do
+              if s.kindAt(x, y) != naive(x, y) then bad = s"step $i: kindAt($x, $y) = ${s.kindAt(x, y)} but the matches say ${naive(x, y)}"
+              x += 1
+            y += 1
+          i += 1
+        eq(s"$q: all steps agree", bad, "")
+        yes(s"$q: some output left the matches alone", unchanged > 0)
+      // 出力で一致が変わらない時(カーソル移動だけ)は version が動かない
+      val r = new Rig(20, 4)
+      r.key(70, C | S): Unit
+      r.chars("foo")
+      r.feed("\r\nfoo bar foo")
+      val v = r.input.search.version
+      r.feed("\u001b[H\u001b[3;5H")
+      eq("cursor moves only", r.input.search.version, v)
+      r.feed("\r\nfoo")
+      yes("a new match moves it", r.input.search.version > v)
+    }
 
   // ---- ビューポート
 
