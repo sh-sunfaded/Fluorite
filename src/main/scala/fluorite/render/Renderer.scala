@@ -60,7 +60,15 @@ final class Renderer(
   // 対象は「内容だけで見た目が決まる行」(カーソルのある行・選択にかかる行・重ね描き中の行は除く)。アトラスのスロットが追い出されたら全部捨てる。
   /** false にすると毎回 buildRow する(テスト・比較用)。 */
   var lineCache = true
-  private final class RowQuads(val baseY: Int, val bg: Array[Float], val glyph: Array[Float], val deco: Array[Float])
+  /** 1 行ぶんのクアッド。配列は枠ごとに持ち、行を覚え直す時に中身だけ書き換える(足りない時だけ大きくする。M19)。 */
+  private final class RowQuads:
+    var baseY = 0
+    var bg = new Array[Float](0)
+    var nBg = 0
+    var glyph = new Array[Float](0)
+    var nGlyph = 0
+    var deco = new Array[Float](0)
+    var nDeco = 0
   private val CacheSize = 1024
   private val cacheKeys = new Array[Long](CacheSize)
   private val cacheVals = new Array[RowQuads](CacheSize)
@@ -305,9 +313,9 @@ final class Renderer(
     if e != null && cacheKeys(slot) == key then
       cacheHits += 1
       val dy = (py - e.baseY).toFloat
-      if e.bg.length > 0 then bgBuf.appendShifted(e.bg, e.bg.length, dy)
-      if e.glyph.length > 0 then glyphBuf.appendShifted(e.glyph, e.glyph.length, dy)
-      if e.deco.length > 0 then decoBuf.appendShifted(e.deco, e.deco.length, dy)
+      if e.nBg > 0 then bgBuf.appendShifted(e.bg, e.nBg, dy)
+      if e.nGlyph > 0 then glyphBuf.appendShifted(e.glyph, e.nGlyph, dy)
+      if e.nDeco > 0 then decoBuf.appendShifted(e.deco, e.nDeco, dy)
     else
       cacheMisses += 1
       val b0 = bgBuf.quads
@@ -318,8 +326,21 @@ final class Renderer(
       buildRow(grid, y, clearBg)
       // 行の途中でバッチを描き切った(アトラスの追い出し)なら、積んだ範囲が途切れているので覚えない
       if flushes == f0 && atlas.evictions == ev0 then
+        var r = cacheVals(slot)
+        if r == null then
+          r = new RowQuads
+          cacheVals(slot) = r
         cacheKeys(slot) = key
-        cacheVals(slot) = new RowQuads(py, bgBuf.copyFrom(b0), glyphBuf.copyFrom(g0), decoBuf.copyFrom(d0))
+        r.baseY = py
+        val nb = (bgBuf.quads - b0) * Shader.FloatsPerQuad
+        if r.bg.length < nb then r.bg = new Array[Float](math.max(nb, r.bg.length * 2))
+        r.nBg = bgBuf.copyInto(b0, r.bg)
+        val ng = (glyphBuf.quads - g0) * Shader.FloatsPerQuad
+        if r.glyph.length < ng then r.glyph = new Array[Float](math.max(ng, r.glyph.length * 2))
+        r.nGlyph = glyphBuf.copyInto(g0, r.glyph)
+        val nd = (decoBuf.quads - d0) * Shader.FloatsPerQuad
+        if r.deco.length < nd then r.deco = new Array[Float](math.max(nd, r.deco.length * 2))
+        r.nDeco = decoBuf.copyInto(d0, r.deco)
 
   // カーソルの太さ(px): 設定があればセルの割合、なければ 2px 固定
   private val beamWidth: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
@@ -329,19 +350,38 @@ final class Renderer(
     val py = padY + y * ch
     val off = grid.displayOffset
     val gy = y - off // Grid の座標の行
-    val bottom = if y == grid.rows - 1 then overlay.bottomLine else None
+    // 行ごとに 1 回だけ取り出す(セルごとに Option・タプル・クロージャを作らない。M19)
+    val bottom: String = if y == grid.rows - 1 then overlay.bottomLine.orNull else null
     val viCur = overlay.viCursor
-    val curVisible = grid.showCursor && cursorOn && grid.cursorY + off == y && viCur.isEmpty
+    val hasVi = viCur.isDefined
+    val viX = if hasVi then viCur.get._1 else -1
+    val viY = if hasVi then viCur.get._2 else -1
+    val sel: SelRange = curSel.orNull
+    val curVisible = grid.showCursor && cursorOn && grid.cursorY + off == y && !hasVi
     val curShape = grid.cursorShape
     var x = 0
     while x < grid.cols do
-      val c0 = grid.viewCellAt(x, y)
-      val c = bottom match
-        case Some(t) => fluorite.core.Cell(if x < t.length then t.charAt(x).toInt else 0x20, 0, 0, 0, 0, 0)
-        case None =>
-          val lbl = overlay.label(x, gy)
-          if lbl != 0 then c0.copy(cp = lbl) else c0
-      val flags = c.flags
+      // セルの各チャンネルを直接読む(Cell を作らない)
+      var cp = 0
+      var cfg = 0
+      var cbg = 0
+      var flags = 0
+      var cul = 0
+      var zw: String = null
+      var lbl = 0
+      if bottom != null then
+        cp = if x < bottom.length then bottom.charAt(x).toInt else 0x20
+      else
+        val ci = grid.cellIdx(x, gy)
+        if ci >= 0 then
+          cp = grid.cpI(ci)
+          cfg = grid.fgI(ci)
+          cbg = grid.bgI(ci)
+          flags = grid.flagsI(ci)
+          cul = grid.ulI(ci)
+          zw = grid.zwI(ci)
+        lbl = overlay.label(x, gy)
+        if lbl != 0 then cp = lbl
       val px = padX + x * cw
       val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
       val span = if (flags & F.Wide) != 0 then 2 else 1
@@ -349,15 +389,15 @@ final class Renderer(
       val block = onCursor && curShape == 0
 
       var fg =
-        if boldBright && (flags & F.Bold) != 0 && Color.kind(c.fg) == 1 && Color.value(c.fg) < 8 then grid.paletteColor(Color.value(c.fg) + 8)
-        else resolve(grid, c.fg, isFg = true)
-      var bg = resolve(grid, c.bg, isFg = false)
+        if boldBright && (flags & F.Bold) != 0 && Color.kind(cfg) == 1 && Color.value(cfg) < 8 then grid.paletteColor(Color.value(cfg) + 8)
+        else resolve(grid, cfg, isFg = true)
+      var bg = resolve(grid, cbg, isFg = false)
       if (flags & F.Inverse) != 0 then
         val t = fg
         fg = bg
         bg = t
       if (flags & F.Dim) != 0 then fg = dim(fg)
-      if curSel.exists(r => Selection.contains(r, x, gy)) then
+      if sel != null && Selection.contains(sel, x, gy) then
         val cf = fg
         val cb = bg
         fg = selectionText match
@@ -368,12 +408,12 @@ final class Renderer(
           case CellForeground => cf
           case CellBackground => cb
           case Rgb(v) => v
-      if bottom.isDefined then
+      if bottom != null then
         fg = grid.dynamicColor(1)
         bg = grid.dynamicColor(0)
       else
         val mk = overlay.matchKind(x, gy)
-        if overlay.label(x, gy) != 0 then
+        if lbl != 0 then
           fg = 0x181818
           bg = 0x90a959
         else if mk == 2 then
@@ -382,7 +422,7 @@ final class Renderer(
         else if mk == 1 then
           fg = 0x181818
           bg = 0xf4bf75
-        if viCur.contains((x, gy)) then
+        if hasVi && viX == x && viY == gy then
           val t = fg
           fg = bg
           bg = t
@@ -396,32 +436,31 @@ final class Renderer(
       if bg != clearBg then bgBuf.rect(px, py, px + span * cw, py + ch, bg)
 
       if !isSpacer then
-        if c.cp > 0x20 && (flags & F.Hidden) == 0 then
-          val e = atlas.lookup(c.cp, span, (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0))
+        if cp > 0x20 && (flags & F.Hidden) == 0 then
+          val e = atlas.lookup(cp, span, (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0))
           glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
-        if c.zw.nonEmpty && (flags & F.Hidden) == 0 then
+        if zw != null && zw.nonEmpty && (flags & F.Hidden) == 0 then
           // 幅 0 の文字(結合文字など)は同じセルに重ねて描く(alacritty と同じ)
           val style = (if (flags & F.Bold) != 0 then 1 else 0) | (if (flags & F.Italic) != 0 then 2 else 0)
           var k = 0
-          while k < c.zw.length do
-            val zc = c.zw.codePointAt(k)
+          while k < zw.length do
+            val zc = zw.codePointAt(k)
             val e = atlas.lookup(zc, span, style)
             glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
             k += Character.charCount(zc)
-        decorate(grid, c, px, py, span, if block then fg else resolve(grid, c.fg, isFg = true))
+        decorate(grid, flags, cul, px, py, span, if block then fg else resolve(grid, cfg, isFg = true))
       if onCursor && !block then
-        val col = grid.cursorColorOverride.getOrElse(resolve(grid, c.fg, isFg = true))
+        val col = grid.cursorColorOverride.getOrElse(resolve(grid, cfg, isFg = true))
         curShape match
           case 2 => decoBuf.rect(px, py, px + beamWidth, py + ch, col) // ビーム
           case _ => decoBuf.rect(px, py + ch - underlineHeight, px + span * cw, py + ch, col) // アンダーライン
       x += 1
 
   /** 下線(5 種)と打ち消し線。 */
-  private def decorate(grid: Grid, c: fluorite.core.Cell, px: Int, py: Int, span: Int, textColor: Int): Unit =
-    val flags = c.flags
+  private def decorate(grid: Grid, flags: Int, ul: Int, px: Int, py: Int, span: Int, textColor: Int): Unit =
     val w = span * cw
     val t = font.lineThickness
-    val color = if Color.kind(c.ul) == 0 then textColor else resolve(grid, c.ul, isFg = true)
+    val color = if Color.kind(ul) == 0 then textColor else resolve(grid, ul, isFg = true)
     val ut = font.underlineTop
     if (flags & F.Underline) != 0 then decoBuf.rect(px, py + ut, px + w, py + ut + t, color)
     if (flags & F.DoubleUnderline) != 0 then
