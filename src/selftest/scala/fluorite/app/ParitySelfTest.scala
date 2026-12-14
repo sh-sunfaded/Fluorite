@@ -487,6 +487,29 @@ object ParitySelfTest:
           pty.close()
           yes(s"$k: output was <${sb.toString.trim}>", sb.toString.contains(s"<$v>"))
     }
+    test("pty: the child is a session leader whose controlling terminal is the pty (/dev/tty opens)") {
+      val pty = new Pty
+      // /proc/$$/stat の 6 番目が session、7 番目が tty_nr(comm は "(sh)" で空白を含まない)
+      pty.open(80, 24, Seq("sh", "-c",
+        "if exec 3</dev/tty; then set -- $(cat /proc/$$/stat); echo \"CTTY pid=$$ sid=$6 tty=$7\"; else echo NO-CTTY; fi"))
+      val sb = new java.lang.StringBuilder
+      val buf = new Array[Byte](4096)
+      var tries = 0
+      var eof = false
+      while !eof && tries < 200 do
+        if (pty.poll(-1, 50) & 1) != 0 then
+          val n = pty.read(buf)
+          if n > 0 then sb.append(new String(buf, 0, n, UTF_8))
+          else if n == 0 then eof = true
+        tries += 1
+      pty.terminate()
+      pty.close()
+      val out = sb.toString.trim
+      val ok = "CTTY pid=(\\d+) sid=(\\d+) tty=(\\d+)".r.findFirstMatchIn(out) match
+        case Some(m) => m.group(1) == m.group(2) && m.group(3) != "0"
+        case None => false
+      yes(s"output was <$out>", ok)
+    }
     test("env: a real child process sees the configured variable") {
       val pty = new Pty
       pty.open(80, 24, Seq("sh", "-c", "echo \"M9=$FLUORITE_M9_TEST\""), None, Map("FLUORITE_M9_TEST" -> "visible-in-child"))
