@@ -1,0 +1,265 @@
+== start: 3.2 MiB sampled
+      1.02 MiB  fluorite.render.GlyphAtlas.RL20fluorite.render.  <- fluorite.render.Renderer.RL20fluorite.render.
+      0.58 MiB  fluorite.render.Renderer.RL20fluorite.render.  <- fluorite.app.Apply$.newRenderer
+      0.45 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.25 MiB  fluorite.app.Session.RL18fluorite.core.Gr  <- fluorite.app.Gui$.run
+      0.22 MiB  _start
+      0.17 MiB  fluorite.core.Toml$Parser.RL16java.lang.String  <- fluorite.core.Toml$.parse
+      0.11 MiB  fluorite.app.Gui$.$anonfun$10  <- fluorite.app.Gui$.run
+  -- allocating function
+      1.06 MiB  scala.scalanative.runtime.ByteArray$.alloc
+      0.56 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.48 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+      0.42 MiB  scala.scalanative.runtime.IntArray$.alloc
+      0.19 MiB  scala.scalanative.runtime.CharArray$.alloc
+      0.08 MiB  scala.collection.immutable.RedBlackTree$.balanceRight
+== idle20: 0.3 MiB sampled
+      0.22 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.08 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+  -- allocating function
+      0.20 MiB  fluorite.app.Gui$.run
+      0.05 MiB  fluorite.c.GlfwC$.framebufferSize
+      0.03 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.02 MiB  scala.Tuple2$.apply
+== cat16MiB: 58.5 MiB sampled
+     51.69 MiB  fluorite.core.Screen.grow  <- fluorite.core.Screen.scrollUp
+      2.77 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      2.11 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      1.77 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.05 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+      0.03 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+      0.03 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+  -- allocating function
+     51.70 MiB  scala.scalanative.runtime.IntArray$.alloc
+      2.77 MiB  fluorite.core.Grid.cellAt
+      2.08 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      1.80 MiB  fluorite.render.Renderer.buildRow
+      0.03 MiB  scala.scalanative.runtime.ByteArray$.alloc
+      0.03 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+== idle2: 0.0 MiB sampled
+      0.03 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.02 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+  -- allocating function
+      0.03 MiB  fluorite.app.Gui$.run
+      0.02 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+== pageup20: 7.7 MiB sampled
+      3.03 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      2.55 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      2.12 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.02 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+      0.02 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+  -- allocating function
+      3.03 MiB  fluorite.core.Grid.cellAt
+      2.06 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      1.73 MiB  fluorite.render.Renderer.buildRow
+      0.83 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.06 MiB  fluorite.render.Renderer.drawRowCached
+      0.02 MiB  fluorite.c.GlfwC$.framebufferSize
+== wheelup100: 4.3 MiB sampled
+      1.58 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      1.28 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      1.22 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.12 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.03 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+      0.03 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+      0.02 MiB  fluorite.c.GlC$.bufferDataFloats  <- fluorite.render.Renderer.render
+  -- allocating function
+      1.58 MiB  fluorite.core.Grid.cellAt
+      1.17 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.75 MiB  fluorite.render.Renderer.buildRow
+      0.58 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.11 MiB  fluorite.app.Gui$.run
+      0.05 MiB  fluorite.render.Renderer.drawRowCached
+== wheeldown100: 1.5 MiB sampled
+      0.53 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.47 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.30 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.12 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.05 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+      0.02 MiB  fluorite.render.Renderer.render  <- fluorite.render.Renderer.frame
+  -- allocating function
+      0.53 MiB  fluorite.core.Grid.cellAt
+      0.34 MiB  fluorite.render.Renderer.buildRow
+      0.30 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.17 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.12 MiB  fluorite.app.Gui$.run
+      0.02 MiB  fluorite.render.Renderer.render
+== scrollend: 0.2 MiB sampled
+      0.11 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.05 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.02 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.02 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+  -- allocating function
+      0.11 MiB  fluorite.core.Grid.cellAt
+      0.05 MiB  fluorite.render.Renderer.buildRow
+      0.02 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.02 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+== vimlike20s: 33.5 MiB sampled
+     14.70 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      9.16 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      7.17 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      1.98 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+      0.23 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.11 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+      0.09 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+  -- allocating function
+     14.70 MiB  fluorite.core.Grid.cellAt
+      9.12 MiB  fluorite.render.Renderer.buildRow
+      9.05 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.22 MiB  fluorite.app.Gui$.run
+      0.17 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.11 MiB  fluorite.render.Renderer.drawRowCached
+== search-open-type5: 45.2 MiB sampled
+     26.41 MiB  fluorite.core.Search$.logicalLines  <- fluorite.core.Search$.findIn
+      5.58 MiB  fluorite.core.Regex.findAt  <- fluorite.core.Regex.findAll
+      4.64 MiB  fluorite.core.Regex.findAll  <- fluorite.core.Search$.findIn$$anonfun$2
+      2.45 MiB  fluorite.core.SearchState.reindex  <- fluorite.app.InputHandler.charEvent
+      2.08 MiB  fluorite.core.SearchState.reindex$$anonfun$1  <- fluorite.core.SearchState.reindex
+      1.27 MiB  fluorite.core.Search$.findIn$$anonfun$2  <- fluorite.core.Search$.findIn
+      1.17 MiB  fluorite.core.Search$.findIn  <- fluorite.core.SearchState.incremental
+  -- allocating function
+     28.86 MiB  scala.scalanative.runtime.IntArray$.alloc
+      5.33 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+      2.69 MiB  fluorite.core.Regex.findAt
+      1.50 MiB  fluorite.core.Regex.findAll
+      1.00 MiB  fluorite.core.Search$.findIn$$anonfun$2
+      0.75 MiB  fluorite.core.Search$.logicalLines
+== search-trickle15s: 604.5 MiB sampled
+    246.27 MiB  fluorite.core.SearchState.reindex  <- fluorite.app.Session.feed
+    111.97 MiB  fluorite.core.SearchState.reindex$$anonfun$1  <- fluorite.core.SearchState.reindex
+     55.98 MiB  fluorite.core.Search$.logicalLines  <- fluorite.core.Search$.findIn
+     48.88 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+     48.58 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+     22.75 MiB  fluorite.core.SearchState.kindAt  <- fluorite.render.Renderer.buildRow
+     16.39 MiB  fluorite.core.Regex.findAll  <- fluorite.core.Search$.findIn$$anonfun$2
+  -- allocating function
+    204.20 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+    101.14 MiB  scala.scalanative.runtime.IntArray$.alloc
+     59.33 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+     48.88 MiB  fluorite.core.Grid.cellAt
+     29.31 MiB  fluorite.render.Renderer.buildRow
+     27.70 MiB  scala.collection.mutable.HashMap.put0
+== search-next3: 5.0 MiB sampled
+      2.80 MiB  fluorite.core.SearchState.reindex  <- fluorite.core.SearchState.step
+      1.28 MiB  fluorite.core.SearchState.reindex$$anonfun$1  <- fluorite.core.SearchState.reindex
+      0.44 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+      0.36 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.06 MiB  fluorite.core.SearchState.kindAt  <- fluorite.render.Renderer.buildRow
+      0.02 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+  -- allocating function
+      1.92 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+      0.44 MiB  scala.scalanative.runtime.IntArray$.alloc
+      0.44 MiB  fluorite.render.Renderer.buildRow
+      0.36 MiB  scala.collection.mutable.HashMap.put0
+      0.36 MiB  fluorite.core.Grid.cellAt
+      0.30 MiB  fluorite.core.SearchState.reindex$$anonfun$1
+== search-close: 0.4 MiB sampled
+      0.20 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.09 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.06 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+  -- allocating function
+      0.20 MiB  fluorite.core.Grid.cellAt
+      0.09 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.06 MiB  fluorite.render.Renderer.buildRow
+== hints10: 19.1 MiB sampled
+      9.53 MiB  fluorite.core.HintState.labelAt  <- fluorite.render.Renderer.buildRow
+      4.86 MiB  fluorite.core.HintState.matchAt  <- fluorite.render.Renderer.buildRow
+      1.67 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      1.05 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+      0.72 MiB  fluorite.core.Regex.findAt  <- fluorite.core.Regex.findAll
+      0.36 MiB  fluorite.core.Search$.logicalLines  <- fluorite.core.Hints$.scan
+      0.30 MiB  fluorite.core.Hints$.scan$$anonfun$2  <- fluorite.core.Hints$.scan
+  -- allocating function
+     12.25 MiB  scala.collection.immutable.Vector.iterator
+      1.67 MiB  fluorite.core.Grid.cellAt
+      1.44 MiB  fluorite.core.HintState.labelAt
+      1.05 MiB  fluorite.render.Renderer.buildRow
+      1.00 MiB  scala.scalanative.runtime.IntArray$.alloc
+      0.70 MiB  fluorite.core.HintState.matchAt
+== hints-trickle10s: 395.3 MiB sampled
+    192.75 MiB  fluorite.core.HintState.labelAt  <- fluorite.render.Renderer.buildRow
+     96.95 MiB  fluorite.core.HintState.matchAt  <- fluorite.render.Renderer.buildRow
+     33.05 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+     32.98 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+     14.62 MiB  fluorite.core.Regex.findAt  <- fluorite.core.Regex.findAll
+      7.62 MiB  fluorite.core.Search$.logicalLines  <- fluorite.core.Hints$.scan
+      5.11 MiB  fluorite.core.Regex.findAll  <- fluorite.core.Hints$.scan$$anonfun$2
+  -- allocating function
+    250.97 MiB  scala.collection.immutable.Vector.iterator
+     33.05 MiB  fluorite.core.Grid.cellAt
+     25.59 MiB  fluorite.core.HintState.labelAt
+     20.81 MiB  fluorite.render.Renderer.buildRow
+     20.14 MiB  scala.scalanative.runtime.IntArray$.alloc
+     13.03 MiB  fluorite.core.HintState.matchAt
+== resize10: 1608.2 MiB sampled
+   1096.88 MiB  fluorite.core.Reflow$Buf.grow  <- fluorite.core.Reflow$.run
+    405.88 MiB  fluorite.core.Reflow$.run  <- fluorite.core.Grid.resize
+    103.34 MiB  fluorite.core.Screen.grow  <- fluorite.core.Reflow$.run
+      0.75 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.50 MiB  fluorite.core.Grid.resize  <- fluorite.app.Gui$.run$$anonfun$12
+      0.48 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.30 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+  -- allocating function
+   1225.97 MiB  scala.scalanative.runtime.IntArray$.alloc
+    379.02 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+      1.59 MiB  fluorite.core.Reflow$.run
+      0.75 MiB  fluorite.core.Grid.cellAt
+      0.50 MiB  fluorite.render.Renderer.buildRow
+      0.28 MiB  scala.scalanative.runtime.FloatArray$.alloc
+== fontsize6: 994.2 MiB sampled
+    662.27 MiB  fluorite.core.Reflow$Buf.grow  <- fluorite.core.Reflow$.run
+    255.42 MiB  fluorite.core.Reflow$.run  <- fluorite.core.Grid.resize
+     63.39 MiB  fluorite.core.Screen.grow  <- fluorite.core.Reflow$.run
+      6.02 MiB  fluorite.render.GlyphAtlas.RL20fluorite.render.  <- fluorite.render.Renderer.RL20fluorite.render.
+      3.47 MiB  fluorite.render.Renderer.RL20fluorite.render.  <- fluorite.app.Apply$.newRenderer
+      1.41 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.73 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+  -- allocating function
+    749.09 MiB  scala.scalanative.runtime.IntArray$.alloc
+    231.48 MiB  scala.scalanative.runtime.ObjectArray$.alloc
+      6.27 MiB  scala.scalanative.runtime.ByteArray$.alloc
+      4.02 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      1.41 MiB  fluorite.core.Grid.cellAt
+      0.91 MiB  fluorite.core.Reflow$.run
+== cat-cjk2MiB: 18.1 MiB sampled
+     12.08 MiB  fluorite.core.Screen.grow  <- fluorite.core.Screen.scrollUp
+      1.50 MiB  fluorite.render.GlyphAtlas.upload  <- fluorite.render.GlyphAtlas.lookup
+      1.14 MiB  fluorite.c.FreeTypeC$.bitmapPixels  <- fluorite.render.Font.rasterize
+      1.06 MiB  fluorite.render.Font.rasterize  <- fluorite.render.GlyphAtlas.upload
+      0.78 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.62 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.31 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+  -- allocating function
+     12.09 MiB  scala.scalanative.runtime.IntArray$.alloc
+      3.06 MiB  scala.scalanative.runtime.ByteArray$.alloc
+      0.78 MiB  fluorite.core.Grid.cellAt
+      0.56 MiB  fluorite.c.FreeTypeC$.bitmapPixels
+      0.56 MiB  fluorite.render.Renderer.buildRow
+      0.28 MiB  scala.scalanative.runtime.FloatArray$.alloc
+== typing60: 6.0 MiB sampled
+      2.94 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      1.55 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+      0.50 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.drawRowCached
+      0.39 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.20 MiB  fluorite.render.Renderer.drawRowCached  <- fluorite.render.Renderer.render
+      0.16 MiB  fluorite.render.GlyphAtlas.lookup  <- fluorite.render.Renderer.buildRow
+      0.11 MiB  fluorite.app.InputHandler.charEvent  <- fluorite.c.GlfwC$$$Lambda$10.$extern$forwarder
+  -- allocating function
+      2.94 MiB  fluorite.core.Grid.cellAt
+      1.91 MiB  fluorite.render.Renderer.buildRow
+      0.34 MiB  fluorite.app.Gui$.run
+      0.33 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.20 MiB  scala.scalanative.runtime.FloatArray$.alloc
+      0.05 MiB  scala.Tuple2$.apply
+== idle30: 0.5 MiB sampled
+      0.28 MiB  fluorite.app.Gui$.run  <- fluorite.app.Main$.main
+      0.12 MiB  fluorite.c.GlfwC$.framebufferSize  <- fluorite.app.Gui$.run
+      0.05 MiB  fluorite.core.Grid.cellAt  <- fluorite.render.Renderer.buildRow
+      0.03 MiB  fluorite.render.Renderer.buildRow  <- fluorite.render.Renderer.render
+  -- allocating function
+      0.25 MiB  fluorite.app.Gui$.run
+      0.08 MiB  scala.runtime.BoxesRunTime$.boxToInteger
+      0.05 MiB  fluorite.core.Grid.cellAt
+      0.05 MiB  fluorite.c.GlfwC$.framebufferSize
+      0.03 MiB  fluorite.render.Renderer.buildRow
+      0.03 MiB  scala.Tuple2$.apply
