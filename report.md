@@ -59,7 +59,7 @@ repo root の M19-作業指示書.md を claude code で実施した(4 コミッ
 ## 実機検収 M19 後(devhost、2026-12-15、local-check.sh、commit 0f08676)
 - 環境: NixOS、kernel 7.3.4、GPU AMD Krackan(Radeon 840M/860M)、WAYLAND_DISPLAY=wayland-1、リリースバイナリ 7,134,880 B(M18 時の 7,189,328 B から微減)
 - ゲート全緑: selftest 10 PASS / 0 FAIL、check.mjs ALL OK、parity テキスト 16 PASS。ゲート bench mean 392.5 MiB/s(ascii 695.0 / wide 676.3 / sgr 286.8 / emoji 362.2 / cursor 226.0 / LF 108.9)
-- --version p50 6 / p90 6 / max 7 ms(M18 時の p50 9 ms から改善)。--bench ×5 は avg 448.0 / min 444.5 / max 451.6 MiB/s(M18 時の 400.5 MiB/s から約 12% 増)
+- --version p50 6 / p90 6 / max 7 ms(M18 時の p50 9 ms から改善)。--bench ×5 は avg 448.0 / min 444.5 / max 451.6 MiB/s。実機 bench は同一バイナリでも測定局面で 392〜448 MiB/s に揺れる(ゲート 392.5、×5 avg 448.0、A/B 交互 avg 408.3)。ゲート同士の比較では M18 時の 400.5 に対し今回 392.5 でほぼ横ばい、同モードで交互に測った A/B(base 403.2 vs main 408.3)で M19 による実機 bench の悪化なしを確認。前版の「400.5 から約 12% 増」はモード違い(ゲート 1 回と ×5 平均)の比較だったため本版で訂正
 - **RSS 伸び率(M19 の検収基準)**: main(M19 後)は RSS 141.0→144.8 MiB、伸び率 1.23 MiB/分、GC の山 0 回、判定 OK。M18 時の 1.46 MiB/分から改善し、完了条件(1.46 からさらに下がる)を満たす
 - A/B(base f6a66941 = M19 直前の main): base は RSS 139.9→142.7 MiB、伸び率 1.07 MiB/分。bench 交互 5 回は base avg 403.2 に対し main avg 408.3 MiB/s で、M19 による実機 bench の悪化なし
 - 注記: 今回の監視 2 本はいずれも滑らかな直線で、M18 時に base(57405d7c)に出た検索フェーズの一段跳びのような負荷の痕跡は見えない(base が M18 済みなので跳びが無いのは想定内)。main と base の伸び率の差(1.23 vs 1.07)は手動負荷のばらつきの範囲と判断する
