@@ -133,25 +133,25 @@ final class Ime(var backend: ImeBackend = ImeBackend.none):
     val oldTo = hlTo
     // 1. 今の preedit を消す  2. 周辺テキストの削除(端末のシェルの入力行は IME から消せないので無視する)
     clearPreedit(bump = false)
-    // 3. 確定文字列
+    // 3. 確定文字列(新しい preedit を置く前に渡す。プロトコルの順)
     val c = pCommit
+    val np = pPreedit
+    val nb = pBegin
+    val ne = pEnd
+    resetPending()
+    if c != null && c.nonEmpty then onCommit(c)
     // 4. 新しい preedit(preedit_string が無かった done では、preedit は無し)
-    if pPreedit != null && pPreedit.nonEmpty then
-      pre = pPreedit.codePoints().toArray
-      hlFrom = Ime.cpIndex(pPreedit, pBegin)
-      hlTo = Ime.cpIndex(pPreedit, pEnd)
+    if np != null && np.nonEmpty then
+      pre = np.codePoints().toArray
+      hlFrom = Ime.cpIndex(np, nb)
+      hlTo = Ime.cpIndex(np, ne)
       if hlFrom >= 0 && hlTo < 0 then hlTo = hlFrom
       if hlFrom < 0 then hlTo = -1
       if hlTo < hlFrom then
         val t = hlFrom
         hlFrom = hlTo
         hlTo = t
-    resetPending()
     if !java.util.Arrays.equals(oldPre, pre) || oldFrom != hlFrom || oldTo != hlTo then version += 1
-    if c != null && c.nonEmpty then
-      // 確定は preedit を置き換えた後に渡す(onCommit が PTY へ書く間、表示は確定後の状態)
-      onCommit(c)
-      // 確定によって端末の内容(周辺テキスト)が変わるので、次の update で IME の変更としてではなく通常の変更として知らせる
 
   // ------------------------------------------------------------------ 状態の報告
 
