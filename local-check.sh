@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # local-check.sh: devhost(実 GPU + Wayland)でのローカル検収(深掘り版)
 #
-# PR #7(M18: Reflow・Search・Hints の確保削減)を取り込んだ main を実機で深く調べる一巡。
+# main を実機で深く調べる一巡(取り込んだ変更の検収に使う)。
 # グラフィカルセッションの端末(通常モード)から実行すること。selftest は nix develop の外で実行する。
 #
 #   bash local-check.sh [OUTDIR] [RSS監視秒] [--base COMMIT]
 #
 #   OUTDIR       既定 local-out。同じ OUTDIR を使うと前回の結果は上書きされる。
 #   RSS監視秒    既定 180。
-#   --base COMMIT  M18 前などの commit(例: 57405d7c)を指定すると git worktree に別ビルドして
+#   --base COMMIT  比較相手の commit(例: 57405d7c)を指定すると git worktree に別ビルドして
 #                bench と RSS 監視の A/B 比較まで回す(RSS 監視は 2 周になる)。
 #
 #   [1/4] ビルド(release + selftest、nix develop path: 経由)
@@ -20,7 +20,7 @@
 #         - 起動スモーク(3 秒生きていること)
 #         - tools/parity.mjs --perf の e2e 測定(alacritty が PATH にある時のみ。Xvfb + ソフトウェア GL。
 #           実 GPU Wayland の alacritty 比(M17 Phase 3)は含まないので注意)
-#         - RSS / PSS 監視(1 秒刻み → OUTDIR/rss.csv)。手動負荷をかけると M18 の効果が伸び方に出る。
+#         - RSS / PSS 監視(1 秒刻み → OUTDIR/rss.csv)。手動負荷をかけると確保削減の効果が伸び方に出る。
 #           終わりに伸び率(MiB/分)と GC の山の目安(4 MiB 超の波の回数)を集計する
 #   [4/4] A/B 比較(--base 指定時):
 #         - base を worktree に展開してビルドし、bench を main と交互に 5 回ずつ
@@ -202,7 +202,7 @@ else
   echo "-- alacritty が PATH にないので実 GPU perf は省略" | tee -a "$SUM"
 fi
 
-watch_rss "$BIN" "main(M18 後)" "$OUT" "$RSS_SECONDS"
+watch_rss "$BIN" "main(HEAD)" "$OUT" "$RSS_SECONDS"
 cat "$OUT/summary.txt" >>"$SUM" 2>/dev/null || true
 
 if [ -n "$BASE_COMMIT" ]; then
@@ -227,14 +227,14 @@ if [ -n "$BASE_COMMIT" ]; then
             bench_value "$OUT/ab-main-$i.txt" >>"$OUT/ab-main.txt"
           done
           value_stats "$OUT/ab-base.txt" "bench base($BASE_COMMIT)" "MiB/s" | tee -a "$SUM"
-          value_stats "$OUT/ab-main.txt" "bench main(M18 後)" "MiB/s" | tee -a "$SUM"
+          value_stats "$OUT/ab-main.txt" "bench main(HEAD)" "MiB/s" | tee -a "$SUM"
           watch_rss "$BBIN" "base($BASE_COMMIT)" "$OUT/base" "$RSS_SECONDS"
           cat "$OUT/base/summary.txt" >>"$SUM" 2>/dev/null || true
           {
             echo ""
-            echo "## A/B(M18 前後の RSS)"
-            echo "- main(M18 後): $(cat "$OUT/growth.txt" 2>/dev/null || echo '?') MiB/分"
-            echo "- base(M18 前): $(cat "$OUT/base/growth.txt" 2>/dev/null || echo '?') MiB/分"
+            echo "## A/B(RSS 伸び率)"
+            echo "- main(HEAD): $(cat "$OUT/growth.txt" 2>/dev/null || echo '?') MiB/分"
+            echo "- base($BASE_COMMIT): $(cat "$OUT/base/growth.txt" 2>/dev/null || echo '?') MiB/分"
             echo "- worktree は $W に残してある(要らなければ git worktree remove --force "$W")"
           } | tee -a "$SUM"
         else
