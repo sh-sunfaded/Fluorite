@@ -15,7 +15,7 @@ object SelfTestMain:
 
   def main(args: Array[String]): Unit = sys.exit(selftest())
 
-  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M17 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M17 → M20 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
@@ -26,8 +26,9 @@ object SelfTestMain:
     val m8 = KittySelfTest.run(println)
     val m9 = ParitySelfTest.run(println)
     val m17 = ReaderSelfTest.run(println)
+    val m20 = ImeSelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 && m17 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 && m17 && m20 then 0 else 1
 
   private def millis(): Long = System.nanoTime() / 1000000L
 
