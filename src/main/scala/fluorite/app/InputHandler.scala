@@ -58,10 +58,24 @@ final class InputHandler(
 
   private var extraVersion = 0L
 
+  /** IME(M20): preedit の表示と確定文字列。確定は通常の文字入力と同じ道(検索・ヒント・vi・PTY)へ流す。 */
+  val ime = new Ime
+  ime.onCommit = t => imeCommit(t)
+
+  /** preedit を置くセル(表示の座標)。最下行のステータス / 入力欄が出ている間は、その行の末尾。 */
+  private def preeditCell: (Int, Int) =
+    val bl = overlay.bottomLine
+    if bl.isDefined then
+      var w = 0
+      val it = bl.get.codePoints().iterator()
+      while it.hasNext do w += math.max(CharWidth.of(it.nextInt()), 0)
+      (math.min(w, grid.cols - 1), grid.rows - 1)
+    else (grid.cursorX, grid.cursorY + grid.displayOffset)
+
   /** 端末の内容の上へ重ねて描くもの(検索のマッチ・ヒントのラベル・vi カーソル・最下行の入力欄)。 */
   val overlay: Overlay = new Overlay:
-    def version: Long = search.version + vi.version + hints.version + extraVersion
-    override def active: Boolean = search.active || hints.active || vi.active
+    def version: Long = search.version + vi.version + hints.version + extraVersion + ime.version
+    override def active: Boolean = search.active || hints.active || vi.active || ime.hasPreedit
     def bottomLine: Option[String] =
       if search.active then Some(search.prompt)
       else if hints.active then Some(hints.prompt(grid.cols))
@@ -71,6 +85,11 @@ final class InputHandler(
       if search.active then search.kindAt(x, y) else if hints.active then hints.matchAt(x, y) else 0
     def label(x: Int, y: Int): Int = if hints.active then hints.labelAt(x, y) else 0
     def viCursor: Option[(Int, Int)] = if vi.active then Some((vi.x, vi.y)) else None
+    override def preedit: Array[Int] = ime.preedit
+    override def preeditFrom: Int = ime.highlightFrom
+    override def preeditTo: Int = ime.highlightTo
+    override def preeditCol: Int = preeditCell._1
+    override def preeditRow: Int = preeditCell._2
 
   /** 出力のたびに呼ぶ: 検索・ヒント・vi カーソルを、スクロールした内容に合わせ直す。 */
   def onOutput(): Unit =
@@ -222,6 +241,16 @@ final class InputHandler(
       selection.clear()
       val text = new String(Character.toChars(cp))
       toPty(((if (mods & Mods.Alt) != 0 then "\u001b" else "") + text).getBytes(UTF_8))
+
+  /** IME の確定文字列(M20)。GLFW の文字イベントと同じ行き先へ渡す(Alt の ESC 前置きは無し)。 */
+  def imeCommit(text: String): Unit =
+    if text.nonEmpty then
+      if search.active then searchSetQuery(search.query + text)
+      else if hints.active then text.codePoints().forEach(cp => hints.byLabel(cp).foreach(doHint(_, HintAction.Copy)))
+      else if vi.active then text.codePoints().forEach(cp => vi.char(cp))
+      else
+        selection.clear()
+        toPty(text.getBytes(UTF_8))
 
   /** アクションを実行する。 */
   def exec(a: Action): Unit =
