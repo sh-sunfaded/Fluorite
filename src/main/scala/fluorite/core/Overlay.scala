@@ -22,7 +22,18 @@ trait Overlay:
   /** vi モードのカーソル位置。 */
   def viCursor: Option[(Int, Int)]
 
+  /** IME の preedit(M20): 未確定文字列のコードポイント。空なら無し。呼び出し側は書き換えない。 */
+  def preedit: Array[Int] = Overlay.NoPreedit
+  /** preedit のうち強調する範囲 [from, to)(コードポイントの添字)。無ければ from = to = -1。 */
+  def preeditFrom: Int = -1
+  def preeditTo: Int = -1
+  /** preedit を置くセル(表示の座標。桁と行)。 */
+  def preeditCol: Int = 0
+  def preeditRow: Int = 0
+
 object Overlay:
+  val NoPreedit: Array[Int] = new Array[Int](0)
+
   /** 何も重ねない。 */
   val none: Overlay = new Overlay:
     def version: Long = 0L
