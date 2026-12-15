@@ -40,7 +40,10 @@ object Gui:
     // Wayland では frame callback でフレームを制御する(kitty / foot と同じ): swap interval は常に 0 にして eglSwapBuffers を
     // vsync で止めず、代わりに swap の前に wl_surface.frame を要求し、コンポジタの done が届くまで次の描画を待つ。
     // 待っている間も PTY は読み続ける。X11 や FLUORITE_WL_FRAME=0 では従来どおり(interval 1 + バックログ時 0)
-    val wlFrames = !sys.env.get("FLUORITE_WL_FRAME").contains("0") && fluorite.c.WaylandC.init(win)
+    val wlInit = fluorite.c.WaylandC.init(win)
+    val wlFrames = !sys.env.get("FLUORITE_WL_FRAME").contains("0") && wlInit
+    // M20: Wayland なら IME(zwp_text_input_v3)と接続する。X11 / XWayland では GLFW の XIM のまま(XMODIFIERS=@im=...)
+    val imeOn = wlInit && fluorite.c.ImeC.init()
     if wlFrames then
       GlfwC.swapInterval(0)
       curInterval = 0
@@ -127,6 +130,13 @@ object Gui:
       blink.reset(nowMs())
       session.input.keyEvent(key, action, mods): Unit
     GlfwC.onChar = cp => session.input.charEvent(cp)
+    if imeOn then
+      session.input.ime.backend = ImeBridge.backend
+      // 確定文字列や preedit でもカーソルの点滅は戻す
+      val commit0 = session.input.ime.onCommit
+      session.input.ime.onCommit = t =>
+        blink.reset(nowMs())
+        commit0(t)
     GlfwC.onMouseButton = (b, a, m) => session.input.mouseButton(b, a, m)
     GlfwC.onCursorPos = (x, y) => session.input.cursorPos(x, y)
     GlfwC.onScroll = (_, dy) => session.input.scroll(dy)
@@ -181,6 +191,9 @@ object Gui:
         // 送信キュー(大きな貼り付け・応答の残り)を書ける分だけ送る。書けなければ次のループの poll が書き込み可を待つ
         if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         GlfwC.pollEvents()
+        if imeOn then
+          ImeBridge.pump(session.input.ime, () => ImeBridge.sync(session.input, grid))
+          if session.input.ime.enabled then ImeBridge.sync(session.input, grid)
         // キー入力などで積んだ分も、すぐ送れる分は送る
         if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         if session.input.quitRequested then done = true

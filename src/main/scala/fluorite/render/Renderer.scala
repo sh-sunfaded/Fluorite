@@ -357,7 +357,30 @@ final class Renderer(
     val viX = if hasVi then viCur.get._1 else -1
     val viY = if hasVi then viCur.get._2 else -1
     val sel: SelRange = curSel.orNull
-    val curVisible = grid.showCursor && cursorOn && grid.cursorY + off == y && !hasVi
+    // IME の preedit(M20): この行に置くなら、桁ごとの文字と属性を作る(カーソル位置への一時上書き。Grid は書き換えない)
+    val pe = overlay.preedit
+    var peCol = -1
+    var peLen = 0
+    var peCp: Array[Int] = null
+    var peFl: Array[Int] = null
+    if pe.length > 0 && overlay.preeditRow == y then
+      val from = overlay.preeditFrom
+      val to = overlay.preeditTo
+      peCol = math.max(math.min(overlay.preeditCol, grid.cols - 1), 0)
+      peCp = new Array[Int](grid.cols - peCol)
+      peFl = new Array[Int](grid.cols - peCol)
+      var k = 0
+      while k < pe.length do
+        val w = math.max(fluorite.core.CharWidth.of(pe(k)), 0)
+        if w > 0 && peLen + w <= peCp.length then
+          val hl = if from >= 0 && to > from && k >= from && k < to then F.Inverse else 0
+          peCp(peLen) = pe(k)
+          peFl(peLen) = F.Underline | hl | (if w == 2 then F.Wide else 0)
+          if w == 2 then
+            peFl(peLen + 1) = F.Underline | hl | F.WideSpacer
+          peLen += w
+        k += 1
+    val curVisible = grid.showCursor && cursorOn && grid.cursorY + off == y && !hasVi && pe.length == 0
     val curShape = grid.cursorShape
     var x = 0
     while x < grid.cols do
@@ -382,6 +405,15 @@ final class Renderer(
           zw = grid.zwI(ci)
         lbl = overlay.label(x, gy)
         if lbl != 0 then cp = lbl
+      if peCol >= 0 && x >= peCol && x < peCol + peLen then
+        val pk = x - peCol
+        cp = peCp(pk)
+        flags = peFl(pk)
+        cfg = 0
+        cbg = 0
+        cul = 0
+        zw = null
+        lbl = 0
       val px = padX + x * cw
       val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
       val span = if (flags & F.Wide) != 0 then 2 else 1
