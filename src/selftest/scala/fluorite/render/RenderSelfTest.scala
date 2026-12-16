@@ -84,8 +84,8 @@ object RenderSelfTest:
       math.abs((a & 0xff) - (b & 0xff)) <= tol
 
   /** セル (cx, cy) から span セル分の全ピクセルが、cp を fg/bg で描いた期待値と一致するか。 */
-  private def checkCell(g: Gfx, cx: Int, cy: Int, cp: Int, span: Int, fg: Int, bg: Int): Unit =
-    val bmp = font.rasterize(cp, span)
+  private def checkCell(g: Gfx, cx: Int, cy: Int, cp: Int, span: Int, fg: Int, bg: Int, style: Int = 0): Unit =
+    val bmp = font.rasterize(cp, span, style)
     val w = span * g.cw
     var y = 0
     while y < g.ch do
@@ -709,10 +709,10 @@ object RenderSelfTest:
         yes("glyph ink above", inkCount(g, 0, 0, 1, DefBg) > g.cw)
       }
     }
-    test("decoration: bold / italic do not shift glyph geometry") {
+    test("decoration: bold / italic render the style's glyph (emboldened when there is no bold face) in the same cell") {
       withGfx(12, 3) { g =>
         g.feed(s"$E[1;3mH$E[0m\r\n").draw()
-        checkCell(g, 0, 0, 'H'.toInt, 1, DefFg, DefBg)
+        checkCell(g, 0, 0, 'H'.toInt, 1, DefFg, DefBg, style = 3)
       }
     }
 
