@@ -11,6 +11,7 @@ private[c] object GlfwX:
   def glfwWindowHintString(hint: CInt, value: CString): Unit = extern
   def glfwCreateWindow(w: CInt, h: CInt, title: CString, monitor: Ptr[Byte], share: Ptr[Byte]): Ptr[Byte] = extern
   def glfwDestroyWindow(win: Ptr[Byte]): Unit = extern
+  def glfwSetWindowTitle(win: Ptr[Byte], title: CString): Unit = extern
   def glfwMakeContextCurrent(win: Ptr[Byte]): Unit = extern
   def glfwSwapInterval(interval: CInt): Unit = extern
   def glfwSwapBuffers(win: Ptr[Byte]): Unit = extern
@@ -153,6 +154,10 @@ object GlfwC:
     val xy = stackalloc[CDouble](2)
     glfwGetCursorPos(ptr(h), xy, xy + 1)
     (!xy, !(xy + 1))
+
+  /** ウィンドウのタイトルを変える。 */
+  def setTitle(h: Long, title: String): Unit =
+    Zone { (z: Zone) ?=> glfwSetWindowTitle(ptr(h), toCString(title)(using z)) }
 
   /** システムのクリップボードへ書く(X11 / Wayland)。 */
   def setClipboard(h: Long, text: String): Unit =

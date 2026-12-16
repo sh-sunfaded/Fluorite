@@ -331,13 +331,27 @@ object ConfigSelfTest:
       eq("warnings", l.warnings.length, 2)
       yes("mentions the key", l.warnings.exists(_.contains("colors.primary.background")))
     }
-    test("config: [window] dimensions, padding, title; decorations / opacity / dynamic_title are read silently") {
+    test("config: [window] dimensions, padding, title; dynamic_title is parsed; decorations / opacity are read silently") {
       val l = loaded("[window]\ntitle = \"My Term\"\ndecorations = \"None\"\ndimensions = { columns = 120, lines = 40 }\npadding = { x = 6, y = 4 }\nopacity = 0.9\ndynamic_title = false\n")
       val w = l.config.window
       eq("dims", (w.columns, w.lines), (120, 40))
       eq("padding", (w.paddingX, w.paddingY), (6, 4))
       eq("title", w.title, "My Term")
+      eq("dynamic_title", w.dynamicTitle, false)
       eq("no warnings", l.warnings, Vector())
+    }
+    test("title: OSC 0/2 title decides the window title unless dynamic_title = false; control chars are dropped") {
+      val on = cfg("")
+      val off = cfg("[window]\ndynamic_title = false\n")
+      eq("default on", on.window.dynamicTitle, true)
+      eq("none", Apply.windowTitle(on, "Fluorite", None), "Fluorite")
+      eq("osc", Apply.windowTitle(on, "Fluorite", Some("vim: a.txt")), "vim: a.txt")
+      eq("controls stripped", Apply.windowTitle(on, "Fluorite", Some("a\u001b]0;b\u0007c\u0085d\u007f")), "a]0;bcd")
+      eq("empty falls back", Apply.windowTitle(on, "Fluorite", Some("")), "Fluorite")
+      eq("only controls falls back", Apply.windowTitle(on, "Fluorite", Some("\u0007")), "Fluorite")
+      eq("cli/config title is the base", Apply.windowTitle(on, "Mine", None), "Mine")
+      eq("off ignores osc", Apply.windowTitle(off, "Fluorite", Some("vim")), "Fluorite")
+      eq("japanese", Apply.windowTitle(on, "Fluorite", Some("日本語 ✓")), "日本語 ✓")
     }
     test("config: [window.dimensions] as a table header works the same as inline") {
       val w = cfg("[window.dimensions]\ncolumns = 90\nlines = 25\n").window

@@ -160,6 +160,7 @@ object Gui:
     var lastW = 0
     var lastH = 0
     var done = false
+    var curTitle = Apply.windowTitle(cfg, title, None)
     var smokeResizes = 0
     var smokeClipboard = ""
     var smokeFrames = 0
@@ -195,6 +196,10 @@ object Gui:
         if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         GlfwC.pollEvents()
         session.input.pumpPrimary()
+        val wantTitle = Apply.windowTitle(cfg, title, grid.title)
+        if wantTitle != curTitle then
+          curTitle = wantTitle
+          GlfwC.setTitle(win, wantTitle)
         if imeOn then
           ImeBridge.pump(session.input.ime, () => ImeBridge.sync(session.input, grid))
           if session.input.ime.enabled then ImeBridge.sync(session.input, grid)
