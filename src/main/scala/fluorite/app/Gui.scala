@@ -132,6 +132,7 @@ object Gui:
     GlfwC.onChar = cp => session.input.charEvent(cp)
     if imeOn then
       session.input.ime.backend = ImeBridge.backend
+      session.input.ime.purpose = cfg.ime.purpose.value
       // 確定文字列や preedit でもカーソルの点滅は戻す
       val commit0 = session.input.ime.onCommit
       session.input.ime.onCommit = t =>
