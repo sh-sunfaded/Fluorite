@@ -91,7 +91,28 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
                 if (pixels(y * bw + x) & 0xff) > (out(o) & 0xff) then out(o) = pixels(y * bw + x)
               x += 1
           y += 1
+        // M21 Track B: 太字が要るのに実の太字 face で描かなかった場合(太字の face が無いフォント、フォールバックのグリフ)は合成する
+        if (style & 1) != 0 && !usesBoldFace(face) then embolden(out, w)
     out
+
+  /** face が太字ビットを持つ専用 face(variants の太字・太字斜体)か。 */
+  private def usesBoldFace(face: Long): Boolean = variants.exists { case (st, f) => (st & 1) != 0 && f == face }
+
+  /**
+   * 太字の合成(M21): 濃度ビットマップを右へ 1px 膨張させる。out[x] = max(in[x], in[x-1])。決定的で、セルの右端からはみ出す分は捨てる。
+   * GlyphAtlas のキーは (cp, span, style) なので、結果はそのままキャッシュに乗る。
+   */
+  private[render] def embolden(out: Array[Byte], w: Int): Unit =
+    val h = out.length / w
+    var y = 0
+    while y < h do
+      val row = y * w
+      var x = w - 1
+      while x >= 1 do
+        val l = out(row + x - 1) & 0xff
+        if l > (out(row + x) & 0xff) then out(row + x) = l.toByte
+        x -= 1
+      y += 1
 
   /** 豆腐: 1px の枠線。セルの上下左右を 1px 空け、縦は文字の高さ程度にする。 */
   private def tofu(out: Array[Byte], w: Int): Unit =

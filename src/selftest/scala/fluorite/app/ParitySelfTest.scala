@@ -309,11 +309,19 @@ object ParitySelfTest:
         yes("not italic", !java.util.Arrays.equals(i, bi))
       finally f.close()
     }
-    test("faces: without a variant the regular glyph is used for every style") {
+    test("faces: without a variant, italic uses the regular glyph and bold is the regular glyph emboldened (M21)") {
       val f = Font.open(regular, 16).toOption.get
       try
-        eq("bold", java.util.Arrays.equals(f.rasterize('A'.toInt, 1, 0), f.rasterize('A'.toInt, 1, 1)), true)
-        eq("italic", java.util.Arrays.equals(f.rasterize('A'.toInt, 1, 0), f.rasterize('A'.toInt, 1, 2)), true)
+        val reg = f.rasterize('A'.toInt, 1, 0)
+        eq("italic", java.util.Arrays.equals(reg, f.rasterize('A'.toInt, 1, 2)), true)
+        val w = f.cellWidth
+        val expected = reg.clone()
+        for y <- 0 until f.cellHeight; x <- 1 until w do
+          val l = reg(y * w + x - 1) & 0xff
+          if l > (expected(y * w + x) & 0xff) then expected(y * w + x) = l.toByte
+        eq("bold = right dilation of the regular glyph", java.util.Arrays.equals(expected, f.rasterize('A'.toInt, 1, 1)), true)
+        eq("bold differs from regular", java.util.Arrays.equals(reg, f.rasterize('A'.toInt, 1, 1)), false)
+        eq("bold italic is emboldened too", java.util.Arrays.equals(expected, f.rasterize('A'.toInt, 1, 3)), true)
       finally f.close()
     }
     test("faces: a variant that is the same file as the regular font is not loaded") {
