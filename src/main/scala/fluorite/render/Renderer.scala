@@ -460,11 +460,17 @@ final class Renderer(
           fg = 0x181818
           bg = 0x90a959
         else if mk == 2 then
-          fg = 0xffffff
-          bg = 0xac4242
-        else if mk == 1 then
+          // フォーカス中のマッチ(alacritty 0.17.0 の colors.search.focused_match の既定: fg #181818 / bg #f4bf75、枠は無い)
           fg = 0x181818
           bg = 0xf4bf75
+        else if mk == 3 then
+          // ヒントの候補(従来どおり。alacritty の hints.start の既定: fg #181818 / bg #f4bf75)
+          fg = 0x181818
+          bg = 0xf4bf75
+        else if mk == 1 then
+          // 通常のマッチ(colors.search.matches の既定: fg #181818 / bg #ac4242)
+          fg = 0x181818
+          bg = 0xac4242
         if hasVi && viX == x && viY == gy then
           val t = fg
           fg = bg

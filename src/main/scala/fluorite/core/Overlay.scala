@@ -13,7 +13,7 @@ trait Overlay:
   /** 最下行へ重ねる 1 行(検索の入力欄・vi のステータス・ヒントの一覧)。無ければ None。 */
   def bottomLine: Option[String]
 
-  /** マッチの種類: 0 = なし、1 = マッチ、2 = フォーカス中のマッチ。 */
+  /** マッチの種類: 0 = なし、1 = 検索のマッチ、2 = フォーカス中の検索マッチ、3 = ヒントの候補(Overlay.HintMatch)。 */
   def matchKind(x: Int, y: Int): Int
 
   /** そのセルに重ねるヒントのラベル文字(コードポイント)。無ければ 0。 */
@@ -32,6 +32,9 @@ trait Overlay:
   def preeditRow: Int = 0
 
 object Overlay:
+  /** matchKind の値: ヒントの候補(検索のマッチとは色を分ける。M21)。 */
+  val HintMatch = 3
+
   val NoPreedit: Array[Int] = new Array[Int](0)
 
   /** 何も重ねない。 */
