@@ -38,6 +38,9 @@ object ImeBackend:
  * done までのイベントは溜めるだけで、表示にも確定にも反映しない。
  */
 final class Ime(var backend: ImeBackend = ImeBackend.none):
+  /** IME へ知らせる入力欄の種類(content_purpose。0 = normal、13 = terminal)。Meltype のような IME は terminal をコード入力欄として扱う。 */
+  var purpose: Int = Ime.PurposeNormal
+
   /** 確定した文字列の行き先。 */
   var onCommit: String => Unit = _ => ()
 
@@ -99,7 +102,7 @@ final class Ime(var backend: ImeBackend = ImeBackend.none):
   def enter(): Unit =
     on = true
     backend.enable()
-    backend.setContentType(0, Ime.PurposeTerminal)
+    backend.setContentType(0, purpose)
     sentSurr = null
     sentCursor = -1
     sentRect = null
@@ -196,7 +199,8 @@ final class Ime(var backend: ImeBackend = ImeBackend.none):
       if bump then version += 1
 
 object Ime:
-  /** content_purpose の terminal。 */
+  /** content_purpose の normal と terminal。 */
+  final val PurposeNormal = 0
   final val PurposeTerminal = 13
   private val NoCps = new Array[Int](0)
   private val NoRect = Array(0, 0, 0, 0)
