@@ -21,9 +21,18 @@ nix develop path:. -c sbt nativeLink
 install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/fluorite
 ```
 
+## IME の設定(Fluorite 独自)
+
+```toml
+[ime]
+purpose = "normal"   # "normal"(既定)または "terminal"
+```
+
+IME へ知らせる入力欄の種類(`content_purpose`)。`terminal` にすると IME が端末と判断し、meltype のようにプロンプト行で英数をそのまま通す IME では日本語が入らなくなる。通常は既定の `normal` のままにする。
+
 ## 未対応・alacritty との違い(v0.1.0)
 
-- **IME 入力(未対応)**: GLFW 3.4 の preedit は X11/Wayland の text-input に十分につながらないため、v0.1 では未実装。確定済みの文字(compose キーや dead key を含む)は入る。`ime` 系の設定は読むが無視する
+- **IME 入力(Wayland のみ対応)**: M20 で `zwp_text_input_v3` に対応した。fcitx5 などの preedit をカーソル位置に仮描画(下線、変換中の範囲は反転)し、確定文字列をシェルに送る。検索・ヒント・vi の入力行でも使える。X11 では未対応(確定済みの文字は従来どおり入る)。実機(niri + fcitx5 + meltype)で変換・確定を確認済み(`report-pr12-verification.md`)。`zwp_input_method_v2`(IME 側のプロトコル)は束ねない
 - **PRIMARY 選択(部分対応)**: GLFW にはクリップボード(CLIPBOARD)しかなく、X11/Wayland の primary selection は未対応。選択はアプリ内の primary として保持し、中ボタンの貼り付けは fluorite 内で完結する(他アプリとは共有しない)
 - **太字の合成(しない)**: 太字の face が見つからないフォントでは、通常の face のまま描く(alacritty と同じ。太字で色だけ明るくする設定は別)
 - **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
