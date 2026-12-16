@@ -354,7 +354,7 @@ final class Renderer(
   // カーソルの太さ(px): 設定があればセルの割合、なければ 2px 固定
   private val beamWidth: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
   private val hollowThickness: Int = math.max(1, math.round(cw * cursorThickness.getOrElse(0.15)).toInt)
-  private val underlineHeight: Int = cursorThickness.map(t => math.max(1, math.round(ch * t).toInt)).getOrElse(math.min(2, ch))
+  private val underlineHeight: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
 
   private def buildRow(grid: Grid, y: Int, clearBg: Int): Unit =
     val py = padY + y * ch

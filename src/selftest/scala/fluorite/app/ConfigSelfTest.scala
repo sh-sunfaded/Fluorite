@@ -961,11 +961,11 @@ object ConfigSelfTest:
         eq("just right of the bar", s.px(cx + w, 1), 0x181818)
       }
     }
-    test("render: cursor.thickness decides the underline height (cell height * thickness)") {
+    test("render: cursor.thickness decides the underline height (cell width * thickness, as alacritty)") {
       withShot(cfg("[cursor]\nthickness = 0.3\n[cursor.style]\nshape = \"Underline\"\n"), 12, 2) { s =>
         s.feed("ab").draw()
         val cx = 2 * s.font.cellWidth
-        val h = math.round(s.font.cellHeight * 0.3).toInt
+        val h = math.round(s.font.cellWidth * 0.3).toInt
         for y <- 0 until h do eq(s"row ${s.font.cellHeight - 1 - y}", s.px(cx + 1, s.font.cellHeight - 1 - y), 0xd8d8d8)
         eq("above the bar", s.px(cx + 1, s.font.cellHeight - 1 - h), 0x181818)
       }
