@@ -190,6 +190,28 @@ object RenderSelfTest:
       yes("right edge in 2nd cell", (0 until font.cellHeight).exists(y => ink(w - 2, y)))
       yes("hollow", !ink(font.cellWidth, midY) || font.cellWidth <= 2)
     }
+    test("font: a CJK glyph missing from the primary face is found through the system fallback") {
+      if Font.systemFallback(0x65e5).isEmpty then println("  (skipped: no installed font has U+65E5)")
+      else
+        Font.open(fontPath, PixelSize, fallbackFor = Font.systemFallback) match
+          case Left(e) => throw new Fail(e)
+          case Right(f) =>
+            try
+              yes("found", f.hasGlyph(0x65e5))
+              val w = 2 * f.cellWidth
+              val b = f.rasterize(0x65e5, 2)
+              // 豆腐は縁だけが点く。実グリフは中央にも点がある
+              val inner = f.cellWidth / 2 until w - f.cellWidth / 2
+              yes("inner ink", (2 until f.cellHeight - 2).exists(y => inner.exists(x => b(y * w + x) != 0)))
+            finally f.close()
+    }
+    test("font: a code point no installed font has stays a tofu box with the system fallback") {
+      Font.open(fontPath, PixelSize, fallbackFor = Font.systemFallback) match
+        case Left(e) => throw new Fail(e)
+        case Right(f) =>
+          try yes("missing", !f.hasGlyph(0x10fffd))
+          finally f.close()
+    }
     test("font: underline / strike geometry fits inside the cell") {
       yes("underline", font.underlineTop >= 0 && font.underlineTop + font.lineThickness <= font.cellHeight)
       yes("strike", font.strikeTop >= 0 && font.strikeTop + font.lineThickness <= font.cellHeight)

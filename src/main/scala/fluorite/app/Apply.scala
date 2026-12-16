@@ -31,7 +31,8 @@ object Apply:
           2 -> Font.resolve(cfg.font.italic.family, cfg.font.italic.style),
           3 -> Font.resolve(cfg.font.boldItalic.family, cfg.font.boldItalic.style),
         ).collect { case (k, Some(path)) if path != p => k -> path }.toMap
-        Font.open(p, px, chain, styles)
+        // チェーン(近い順に 4 件)に無い文字は、fontconfig で文字を持つフォントを探す(日本語などの全角文字)
+        Font.open(p, px, chain, styles, Font.systemFallback)
 
   /** 256 色のパレット: 0-7 = normal、8-15 = bright、16-255 = 標準のキューブ/グレー + indexed_colors。 */
   def palette(cfg: Config): Array[Int] =
