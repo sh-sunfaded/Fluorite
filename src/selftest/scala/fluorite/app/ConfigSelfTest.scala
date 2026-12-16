@@ -271,7 +271,7 @@ object ConfigSelfTest:
       val c = Config()
       eq("dimensions", (c.window.columns, c.window.lines), (0, 0))
       eq("padding", (c.window.paddingX, c.window.paddingY), (0, 0))
-      eq("title", c.window.title, "Alacritty")
+      eq("title", c.window.title, "Fluorite")
       eq("history", c.scrolling.history, 10000)
       eq("multiplier", c.scrolling.multiplier, 3)
       eq("history = Grid's default", c.scrolling.history, Grid.DefaultScrollback)
@@ -411,7 +411,7 @@ object ConfigSelfTest:
       val l = loaded("[font]\nsize = \"big\"\n[scrolling]\nhistory = \"lots\"\n[window]\ntitle = 5\n")
       eq("size", l.config.font.size, 11.25)
       eq("history", l.config.scrolling.history, 10000)
-      eq("title", l.config.window.title, "Alacritty")
+      eq("title", l.config.window.title, "Fluorite")
       eq("warnings", l.warnings.length, 3)
     }
     test("config: a non-positive font size warns and keeps the default") {
