@@ -37,14 +37,14 @@ object RenderSelfTest:
   private var font: Font = null
 
   /** Grid + パーサ + レンダラ。 */
-  private final class Gfx(val cols: Int, val rows: Int, atlasSlots: Int = Int.MaxValue):
+  private final class Gfx(val cols: Int, val rows: Int, atlasSlots: Int = Int.MaxValue, unfocusedHollow: Boolean = true):
     val grid = new Grid(cols, rows, 50)
     private val parser = new VtParser(grid)
     val cw: Int = font.cellWidth
     val ch: Int = font.cellHeight
     val width: Int = cols * cw + 3 // 右と下に余白(クリア色のまま残ることも確認する)
     val height: Int = rows * ch + 2
-    val r = new Renderer(font, width, height, 1024, atlasSlots)
+    val r = new Renderer(font, width, height, 1024, atlasSlots, unfocusedHollow = unfocusedHollow)
     private var pix: Array[Byte] = new Array[Byte](0)
 
     def feed(s: String): Gfx =
@@ -65,8 +65,8 @@ object RenderSelfTest:
     def pixels: Array[Byte] = pix.clone()
     def close(): Unit = r.close()
 
-  private def withGfx(cols: Int, rows: Int, atlasSlots: Int = Int.MaxValue)(body: Gfx => Unit): Unit =
-    val g = new Gfx(cols, rows, atlasSlots)
+  private def withGfx(cols: Int, rows: Int, atlasSlots: Int = Int.MaxValue, unfocusedHollow: Boolean = true)(body: Gfx => Unit): Unit =
+    val g = new Gfx(cols, rows, atlasSlots, unfocusedHollow)
     try body(g)
     finally g.close()
 
@@ -588,6 +588,60 @@ object RenderSelfTest:
         g.feed(s"$E[?25h")
         g.draw()
         fillOf(g, 5, 0, 1, DefFg)
+      }
+    }
+    test("cursor (M21): unfocused block cursor is a hollow frame (thickness round(cw * 0.15), at least 1), text left as is") {
+      withGfx(12, 3) { g =>
+        g.r.focused = false
+        g.feed("Hello").draw()
+        val t = math.max(1, math.round(g.cw * 0.15).toInt)
+        val x0 = 5 * g.cw
+        for x <- 0 until g.cw; k <- 0 until t do
+          eq(s"top x=$x k=$k", g.px(x0 + x, k), DefFg)
+          eq(s"bottom x=$x k=$k", g.px(x0 + x, g.ch - 1 - k), DefFg)
+        for y <- 0 until g.ch; k <- 0 until t do
+          eq(s"left y=$y k=$k", g.px(x0 + k, y), DefFg)
+          eq(s"right y=$y k=$k", g.px(x0 + g.cw - 1 - k, y), DefFg)
+        eq("inside is the background (empty cell)", g.px(x0 + g.cw / 2, g.ch / 2), DefBg)
+        checkCell(g, 4, 0, 'o'.toInt, 1, DefFg, DefBg) // 隣のセルは普通に描かれる
+      }
+    }
+    test("cursor (M21): the hollow frame keeps the glyph under it in its own colors (not inverted)") {
+      withGfx(12, 3) { g =>
+        g.r.focused = false
+        g.feed("H\r").draw()
+        val bmp = font.rasterize('H'.toInt, 1)
+        val t = math.max(1, math.round(g.cw * 0.15).toInt)
+        for y <- t until g.ch - t; x <- t until g.cw - t do
+          val expected = blend(DefFg, DefBg, bmp(y * g.cw + x) & 0xff)
+          if !near(g.px(x, y), expected) then throw new Fail(s"interior pixel ($x,$y): expected ${hex(expected)} but got ${hex(g.px(x, y))}")
+      }
+    }
+    test("cursor (M21): focus changes redraw only the cursor row; regaining focus restores the solid block") {
+      withGfx(12, 3) { g =>
+        g.feed("ab").draw()
+        eq("focused: solid block", g.px(2 * g.cw + g.cw / 2, g.ch / 2), DefFg)
+        g.r.focused = false
+        eq("loses focus: one row redrawn", g.draw(), 1)
+        eq("hollow: centre is the background", g.px(2 * g.cw + g.cw / 2, g.ch / 2), DefBg)
+        g.r.focused = true
+        eq("regains focus: one row redrawn", g.draw(), 1)
+        eq("solid again", g.px(2 * g.cw + g.cw / 2, g.ch / 2), DefFg)
+      }
+    }
+    test("cursor (M21): unfocused_hollow = false keeps the solid block when unfocused") {
+      withGfx(12, 3, unfocusedHollow = false) { g =>
+        g.r.focused = false
+        g.feed("ab").draw()
+        eq("solid", g.px(2 * g.cw + g.cw / 2, g.ch / 2), DefFg)
+      }
+    }
+    test("cursor (M21): unfocused hollow also replaces the beam and underline shapes (alacritty draws HollowBlock for any shape)") {
+      withGfx(12, 3) { g =>
+        g.r.focused = false
+        g.feed(s"$E[6 qab").draw()
+        eq("beam shape: centre is background (hollow)", g.px(2 * g.cw + g.cw / 2, g.ch / 2), DefBg)
+        eq("beam shape: right edge is the frame", g.px(3 * g.cw - 1, g.ch / 2), DefFg)
       }
     }
     test("cursor: beam draws a 2px bar at the left of the cell") {

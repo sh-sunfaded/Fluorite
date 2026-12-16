@@ -25,6 +25,9 @@ final class Damage(val cols: Int, val rows: Int):
   /** 描き直す行(update が毎回埋める)。 */
   val dirty = new Array[Boolean](rows)
 
+  /** 1 行を dirty にする(次の update が上書きするので、update の後・描画の前に呼ぶ)。範囲外は無視。 */
+  def markRow(y: Int): Unit = if y >= 0 && y < rows then dirty(y) = true
+
   /** 次の update ですべての行を dirty にする。 */
   def invalidate(): Unit = valid = false
 

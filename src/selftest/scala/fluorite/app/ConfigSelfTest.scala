@@ -355,6 +355,8 @@ object ConfigSelfTest:
       val l = loaded("[cursor]\nthickness = 0.4\nunfocused_hollow = false\nblink_interval = 500\n[cursor.style]\nshape = \"Beam\"\nblinking = \"Always\"\n")
       eq("unfocused_hollow is read silently", l.warnings, Vector())
       val c = l.config.cursor
+      eq("unfocused_hollow = false", c.unfocusedHollow, false)
+      eq("unfocused_hollow defaults to true (alacritty)", loaded("").config.cursor.unfocusedHollow, true)
       eq("shape", c.shape, CursorShape.Beam)
       eq("blinking", c.blinking, CursorBlinking.Always)
       eq("blinks", c.blinking.blinks, true)
