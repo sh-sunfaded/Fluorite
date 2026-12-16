@@ -44,7 +44,7 @@ object Gui:
     val wlFrames = !sys.env.get("FLUORITE_WL_FRAME").contains("0") && wlInit
     // M20: Wayland なら IME(zwp_text_input_v3)と接続する。X11 / XWayland では GLFW の XIM のまま(XMODIFIERS=@im=...)
     val imeOn = wlInit && fluorite.c.ImeC.init()
-    val primaryOn = wlInit && fluorite.c.PrimaryC.init()
+    val primaryOn = fluorite.c.PrimaryC.init(wlInit)
     if wlFrames then
       GlfwC.swapInterval(0)
       curInterval = 0
