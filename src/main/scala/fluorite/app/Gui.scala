@@ -243,6 +243,7 @@ object Gui:
           blink.reset(tNow)
         blink.update(tNow, grid.cursorBlinking && session.input.focused)
         renderer.cursorOn = blink.visible
+        renderer.focused = session.input.focused
         val (w, h) = GlfwC.framebufferSize(win)
         // 同期出力(DEC 2026)の保留中は描画も転送もしない。ESU で、溜まった変更が 1 フレームでまとめて出る
         val tFrame0 = System.nanoTime()

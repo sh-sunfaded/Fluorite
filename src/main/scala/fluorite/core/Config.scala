@@ -64,6 +64,8 @@ final case class CursorConfig(
     blinking: CursorBlinking = CursorBlinking.Off,
     thickness: Double = 0.15,
     blinkIntervalMs: Int = 750,
+    /** 非フォーカス時にブロックカーソルを中空で描く(alacritty の cursor.unfocused_hollow、既定 true。M21)。 */
+    unfocusedHollow: Boolean = true,
 )
 
 /** [[keyboard.bindings]] の 1 件。M5 では保持するだけ(適用は M6)。 */
@@ -447,7 +449,8 @@ object Config:
         case None => ()
       s.dbl("thickness").foreach(v => cur = cur.copy(thickness = math.max(0.0, math.min(1.0, v))))
       s.int("blink_interval").foreach(v => cur = cur.copy(blinkIntervalMs = math.max(10L, math.min(v, 100000L)).toInt))
-      s.ignore("blink_timeout", "vi_mode_style", "unfocused_hollow")
+      s.bool("unfocused_hollow").foreach(v => cur = cur.copy(unfocusedHollow = v))
+      s.ignore("blink_timeout", "vi_mode_style")
       s.finish()
       cfg = cfg.copy(cursor = cur)
     }

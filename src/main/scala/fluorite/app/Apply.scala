@@ -82,6 +82,7 @@ object Apply:
       padY = cfg.window.paddingY,
       cursorThickness = Some(cfg.cursor.thickness),
       boldBright = cfg.colors.drawBoldTextWithBrightColors,
+      unfocusedHollow = cfg.cursor.unfocusedHollow,
       selectionText = cfg.colors.selectionText,
       selectionBackground = cfg.colors.selectionBackground,
     )
