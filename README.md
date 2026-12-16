@@ -33,7 +33,7 @@ IME へ知らせる入力欄の種類(`content_purpose`)。`terminal` にする�
 ## 未対応・alacritty との違い(v0.1.0)
 
 - **IME 入力(Wayland のみ対応)**: M20 で `zwp_text_input_v3` に対応した。fcitx5 などの preedit をカーソル位置に仮描画(下線、変換中の範囲は反転)し、確定文字列をシェルに送る。検索・ヒント・vi の入力行でも使える。X11 では未対応(確定済みの文字は従来どおり入る)。実機(niri + fcitx5 + meltype)で変換・確定を確認済み(`report-pr12-verification.md`)。`zwp_input_method_v2`(IME 側のプロトコル)は束ねない
-- **PRIMARY 選択(部分対応)**: GLFW にはクリップボード(CLIPBOARD)しかなく、X11/Wayland の primary selection は未対応。選択はアプリ内の primary として保持し、中ボタンの貼り付けは fluorite 内で完結する(他アプリとは共有しない)
+- **PRIMARY 選択(対応、M21)**: マウスで選択を確定するとシステムの PRIMARY へ出し、中ボタン / Shift+Insert は他アプリの PRIMARY を貼る(取れない時は内部の primary、それも無ければ CLIPBOARD)。Wayland は `zwp_primary_selection_v1`、X11 は X の PRIMARY(UTF8_STRING / STRING、INCR は未対応)。vi の yank とヒントの Copy は CLIPBOARD のみ。選択だけで CLIPBOARD は書き換えない。OSC 52 の read 応答は無効のまま
 - **太字の合成(しない)**: 太字の face が見つからないフォントでは、通常の face のまま描く(alacritty と同じ。太字で色だけ明るくする設定は別)
 - **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
 - **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する
