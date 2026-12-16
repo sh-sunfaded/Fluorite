@@ -44,6 +44,7 @@ object Gui:
     val wlFrames = !sys.env.get("FLUORITE_WL_FRAME").contains("0") && wlInit
     // M20: Wayland なら IME(zwp_text_input_v3)と接続する。X11 / XWayland では GLFW の XIM のまま(XMODIFIERS=@im=...)
     val imeOn = wlInit && fluorite.c.ImeC.init()
+    val primaryOn = wlInit && fluorite.c.PrimaryC.init()
     if wlFrames then
       GlfwC.swapInterval(0)
       curInterval = 0
@@ -130,6 +131,7 @@ object Gui:
       blink.reset(nowMs())
       session.input.keyEvent(key, action, mods): Unit
     GlfwC.onChar = cp => session.input.charEvent(cp)
+    if primaryOn then session.input.primarySel = fluorite.c.PrimaryC.backend
     if imeOn then
       session.input.ime.backend = ImeBridge.backend
       session.input.ime.purpose = cfg.ime.purpose.value
@@ -192,6 +194,7 @@ object Gui:
         // 送信キュー(大きな貼り付け・応答の残り)を書ける分だけ送る。書けなければ次のループの poll が書き込み可を待つ
         if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         GlfwC.pollEvents()
+        session.input.pumpPrimary()
         if imeOn then
           ImeBridge.pump(session.input.ime, () => ImeBridge.sync(session.input, grid))
           if session.input.ime.enabled then ImeBridge.sync(session.input, grid)
