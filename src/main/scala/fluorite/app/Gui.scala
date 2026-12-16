@@ -160,6 +160,7 @@ object Gui:
     var lastW = 0
     var lastH = 0
     var done = false
+    var settleFrames = 0
     var curTitle = Apply.windowTitle(cfg, title, None)
     var smokeResizes = 0
     var smokeClipboard = ""
@@ -265,7 +266,11 @@ object Gui:
               wlTimeouts += 1
               true
             else false
-        val presented = frameAllowed && renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = w != lastW || h != lastH)
+        // サイズが変わった直後の 1 フレームは、EGL の surface がまだ古い大きさのバッファのままで、はみ出た所が切れることがある(wl_egl_window_resize は
+        // 次の swap で効く)。静止した画面では次のフレームが来ず、そのまま残る(Wayland で窓の端が黒く欠ける)ので、もう 1 度、全面を描いて転送する
+        val sizeChanged = w != lastW || h != lastH
+        val presented = frameAllowed && renderer.frame(grid, w, h, System.nanoTime() / 1000000L, force = sizeChanged || settleFrames > 0)
+        if presented then settleFrames = if sizeChanged then 1 else if settleFrames > 0 then settleFrames - 1 else 0
         if presented then
           if wlFrames then fluorite.c.WaylandC.requestFrame()
           else
