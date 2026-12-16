@@ -9,6 +9,12 @@ import fluorite.render.{Font, Renderer}
  */
 object Apply:
   /** 設定の size(pt)をピクセルにする(96 dpi 前提)。 */
+  /** 窓のタイトル。dynamic_title が有効で、OSC 0 / 2 のタイトルが(制御文字を除いて)空でなければそれを、それ以外は base。 */
+  def windowTitle(cfg: Config, base: String, osc: Option[String]): String =
+    if !cfg.window.dynamicTitle then base
+    else
+      osc.map(_.filter(c => c >= 0x20 && c != 0x7f && !(c >= 0x80 && c <= 0x9f))).filter(_.nonEmpty).getOrElse(base)
+
   def pixelSize(pt: Double, dpi: Double = 96.0): Int = math.max(1, math.round(pt * dpi / 72.0).toInt)
 
   /** 実行時のフォントサイズ変更(M9)。delta = +1 / -1 は 1pt 刻み(alacritty の既定の font.size_step)、0 は設定の元のサイズ。 */

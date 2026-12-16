@@ -43,6 +43,7 @@ final case class WindowConfig(
     paddingX: Int = 0,
     paddingY: Int = 0,
     title: String = "Fluorite",
+    dynamicTitle: Boolean = true,
 )
 
 /** [scrolling]。history は 0..100000 に丸める。 */
@@ -403,8 +404,9 @@ object Config:
         p.finish()
       }
       s.str("title").foreach(v => win = win.copy(title = v))
-      // decorations / dynamic_title / opacity は使っていないので値を持たない(alacritty の設定ファイルのために、警告なしで読み飛ばす)
-      s.ignore("decorations", "dynamic_title", "opacity", "blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
+      s.bool("dynamic_title").foreach(v => win = win.copy(dynamicTitle = v))
+      // decorations / opacity などは使っていないので値を持たない(alacritty の設定ファイルのために、警告なしで読み飛ばす)
+      s.ignore("decorations", "opacity", "blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
         "resize_increments", "decorations_theme_variant")
       s.finish()
       cfg = cfg.copy(window = win)
