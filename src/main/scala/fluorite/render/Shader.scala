@@ -122,3 +122,7 @@ object Shader:
     /** 単色の矩形(uv が負 = テクスチャを引かない)。 */
     def rect(x0: Int, y0: Int, x1: Int, y1: Int, rgb: Int): Unit =
       if x1 > x0 && y1 > y0 then quad(x0.toFloat, y0.toFloat, x1.toFloat, y1.toFloat, -1f, -1f, -1f, -1f, rgb, 1f)
+
+    /** 単色の矩形で透過率を指定するもの(部分更新のクリア色など)。 */
+    def rectA(x0: Int, y0: Int, x1: Int, y1: Int, rgb: Int, alpha: Float): Unit =
+      if x1 > x0 && y1 > y0 then quad(x0.toFloat, y0.toFloat, x1.toFloat, y1.toFloat, -1f, -1f, -1f, -1f, rgb, alpha)

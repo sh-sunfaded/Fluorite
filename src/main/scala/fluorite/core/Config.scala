@@ -44,6 +44,8 @@ final case class WindowConfig(
     paddingY: Int = 0,
     title: String = "Fluorite",
     dynamicTitle: Boolean = true,
+    /** 背景の透過率(alacritty の window.opacity。0.0 以上 1.0 以下。M22)。 */
+    opacity: Float = 1.0f,
 )
 
 /** [scrolling]。history は 0..100000 に丸める。 */
@@ -405,8 +407,14 @@ object Config:
       }
       s.str("title").foreach(v => win = win.copy(title = v))
       s.bool("dynamic_title").foreach(v => win = win.copy(dynamicTitle = v))
-      // decorations / opacity などは使っていないので値を持たない(alacritty の設定ファイルのために、警告なしで読み飛ばす)
-      s.ignore("decorations", "opacity", "blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
+      // 背景の透過率(alacritty と同じく 0.0〜1.0。範囲の外は警告して丸める)
+      s.dbl("opacity").foreach { v =>
+        val o = math.max(0.0, math.min(v, 1.0)).toFloat
+        if v < 0.0 || v > 1.0 then w += s"window.opacity: $v is out of range, clamped to $o"
+        win = win.copy(opacity = o)
+      }
+      // decorations などは使っていないので値を持たない(alacritty の設定ファイルのために、警告なしで読み飛ばす)
+      s.ignore("decorations", "blur", "startup_mode", "dynamic_padding", "class", "position", "option_as_alt", "level", "identity",
         "resize_increments", "decorations_theme_variant")
       s.finish()
       cfg = cfg.copy(window = win)

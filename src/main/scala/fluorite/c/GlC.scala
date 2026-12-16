@@ -14,6 +14,7 @@ private[c] object GlX:
   def glEnable(cap: CInt): Unit = extern
   def glDisable(cap: CInt): Unit = extern
   def glBlendFunc(src: CInt, dst: CInt): Unit = extern
+  def glBlendFuncSeparate(srcRGB: CInt, dstRGB: CInt, srcAlpha: CInt, dstAlpha: CInt): Unit = extern
   def glPixelStorei(name: CInt, value: CInt): Unit = extern
   def glFinish(): Unit = extern
 
@@ -74,6 +75,7 @@ object GlC:
   final val GL_COLOR_BUFFER_BIT = 0x4000
   final val GL_BLEND = 0x0be2
   final val GL_SCISSOR_TEST = 0x0c11
+  final val GL_ONE = 0x0001
   final val GL_SRC_ALPHA = 0x0302
   final val GL_ONE_MINUS_SRC_ALPHA = 0x0303
   final val GL_TEXTURE_2D = 0x0de1
@@ -116,6 +118,7 @@ object GlC:
   def enable(cap: Int): Unit = glEnable(cap)
   def disable(cap: Int): Unit = glDisable(cap)
   def blendFunc(src: Int, dst: Int): Unit = glBlendFunc(src, dst)
+  def blendFuncSeparate(srcRgb: Int, dstRgb: Int, srcA: Int, dstA: Int): Unit = glBlendFuncSeparate(srcRgb, dstRgb, srcA, dstA)
   def pixelStore(name: Int, value: Int): Unit = glPixelStorei(name, value)
   def finish(): Unit = glFinish()
 
