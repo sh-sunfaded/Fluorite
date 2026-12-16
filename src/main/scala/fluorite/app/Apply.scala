@@ -92,4 +92,5 @@ object Apply:
       unfocusedHollow = cfg.cursor.unfocusedHollow,
       selectionText = cfg.colors.selectionText,
       selectionBackground = cfg.colors.selectionBackground,
+      opacity = cfg.window.opacity,
     )

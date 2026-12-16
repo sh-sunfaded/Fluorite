@@ -331,13 +331,14 @@ object ConfigSelfTest:
       eq("warnings", l.warnings.length, 2)
       yes("mentions the key", l.warnings.exists(_.contains("colors.primary.background")))
     }
-    test("config: [window] dimensions, padding, title; dynamic_title is parsed; decorations / opacity are read silently") {
+    test("config: [window] dimensions, padding, title; dynamic_title and opacity are parsed; decorations is read silently") {
       val l = loaded("[window]\ntitle = \"My Term\"\ndecorations = \"None\"\ndimensions = { columns = 120, lines = 40 }\npadding = { x = 6, y = 4 }\nopacity = 0.9\ndynamic_title = false\n")
       val w = l.config.window
       eq("dims", (w.columns, w.lines), (120, 40))
       eq("padding", (w.paddingX, w.paddingY), (6, 4))
       eq("title", w.title, "My Term")
       eq("dynamic_title", w.dynamicTitle, false)
+      eq("opacity", w.opacity, 0.9f)
       eq("no warnings", l.warnings, Vector())
     }
     test("title: OSC 0/2 title decides the window title unless dynamic_title = false; control chars are dropped") {

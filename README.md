@@ -7,7 +7,7 @@ v0.1.0 は alacritty 0.17.0 との機能パリティを目標にした最初の�
 ## 機能(v0.1.1)
 
 - **端末**: vte 相当の VT パーサ、グリッド(リング、スクロールバック、代替画面、リサイズの折り返し再配置、全角・結合文字)、DEC/xterm の主要なモード、bracketed paste、マウス報告(SGR など)、フォーカス報告(1004)、OSC(タイトル・色・OSC 8 リンク・OSC 52 クリップボードなど)、DECSCUSR、同期出力(2026)、kitty keyboard protocol
-- **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅
+- **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅、背景の透過(`[window] opacity`、M22)
 - **設定**: alacritty.toml 互換(自前の TOML パーサ。import、`[env]`、colors、font、window、cursor、selection、keyboard/mouse bindings、hints)。`--config-file` で明示も可
 - **入力**: alacritty 既定のキーバインド、vi モード、検索(自前の Pike VM 正規表現)、ヒント、選択(単語・行・ブロック・セマンティック)、クリップボード、OSC 8 リンクのクリックで開く、実行時のフォントサイズ変更(Ctrl+= / Ctrl+- / Ctrl+0)
 - **検証用**: selftest ビルド(M2〜M9 + M1、`sbt selftest/nativeLink` で別バイナリ `fluorite-selftest`)、`--dump`(画面の決定論的なテキストダンプ)、`--bench`(パーサの処理量)、`tools/parity.mjs`(alacritty との比較ハーネス)
@@ -36,6 +36,7 @@ IME へ知らせる入力欄の種類(`content_purpose`)。`terminal` にする�
 - **PRIMARY 選択(対応、M21)**: マウスで選択を確定するとシステムの PRIMARY へ出し、中ボタン / Shift+Insert は他アプリの PRIMARY を貼る(取れない時は内部の primary、それも無ければ CLIPBOARD)。Wayland は `zwp_primary_selection_v1`、X11 は X の PRIMARY(UTF8_STRING / STRING、INCR は未対応)。vi の yank とヒントの Copy は CLIPBOARD のみ。選択だけで CLIPBOARD は書き換えない。OSC 52 の read 応答は無効のまま。実機(niri、foot、XWayland)で確認済み(`report-m21-trackA.md`)。未確認: GTK アプリ(gnome-text-editor)への中ボタン貼り付け(GTK の `gtk-enable-primary-paste` の可能性)、Wayland から X11 アプリへの方向
 - **太字の合成(する、M21)**: 太字の face が無いフォント(やフォールバックのグリフ)では、通常の face のグリフを右へ 1px 膨張させて太字にする。alacritty は合成しない(Fluorite 独自)。太字で色だけ明るくする設定は別。実機で alacritty と同じ画素数になることを確認済み(`report-m21-trackB-verify.md`)
 - **窓のタイトルと識別子(M21)**: OSC 0 / 2 のタイトルを窓に反映する(制御文字は除く。空のときは `-T` / `[window] title`、既定 `Fluorite` に戻る。alacritty は空をそのままタイトルにする)。`[window] dynamic_title = false` で無効にできる(既定 true)。Wayland の app_id と X11 の WM_CLASS は `Fluorite` に固定で、タイトルを変えても変わらない。alacritty の `Alacritty` を前提にしたウィンドウルールは書き換えが要る
+- **背景の透過(`[window] opacity`、M22)**: 0.0〜1.0(既定 1.0。範囲外は警告して丸める)。透けるのは既定背景だけで、SGR で変えた色付き背景・選択範囲・カーソル・文字は不透明のまま(alacritty と同じ)。`colors.transparent_background_colors` は未実装で、読み飛ばす(alacritty との差)。1.0 未満のときだけ透過のフレームバッファを要求する。1.0 では描画結果は従来と同じ
 - **OSC 8 のクリック**: 修飾キーなしの左クリックで開く(alacritty は hints の設定に従う)。アプリがマウス報告を要求している時は、アプリに渡す
 - **フォントサイズ変更**: ウィンドウの大きさは変えず、桁数と行数を求め直して折り返し再配置する
 - **処理量**: M12 までの最適化で、`tools/parity.mjs --perf` の e2e は alacritty の 1.0〜1.2 倍まで詰めた(`node tools/parity.mjs --perf` で測れる)。パーサ + グリッド単体(`--bench`)は alacritty より遅い
@@ -124,4 +125,4 @@ selftest ビルドは M2 → … → M8 → M9 → M1 の順に実行し、全�
 
 ## マイルストーン
 
-M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド ✅ → M4 GL レンダラ+フォント ✅ → M5 設定/キーバインド ✅ → M6 入力/マウス/クリップボード ✅ → M7 検索/ヒント/vi モード ✅ → M8 同期出力/kitty kbd(sixel は M11 で削除) ✅ → M9 総合パリティ検収 ✅ → M20 IME(Wayland) ✅ → M21 PRIMARY 選択・描画の一致・窓のタイトル ✅ → v0.1 リリース(タグは未作成)
+M0 ビルド骨格 ✅ → M1 PTY+シェル起動 ✅ → M2 VT パーサ ✅ → M3 グリッド ✅ → M4 GL レンダラ+フォント ✅ → M5 設定/キーバインド ✅ → M6 入力/マウス/クリップボード ✅ → M7 検索/ヒント/vi モード ✅ → M8 同期出力/kitty kbd(sixel は M11 で削除) ✅ → M9 総合パリティ検収 ✅ → M20 IME(Wayland) ✅ → M21 PRIMARY 選択・描画の一致・窓のタイトル ✅ → M22 背景の透過 ✅ → v0.1 リリース(タグは未作成)

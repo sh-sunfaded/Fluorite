@@ -2,7 +2,7 @@ package fluorite.app
 
 import fluorite.c.PtyC
 import fluorite.core.{GridSelfTest, Pty, VtSelfTest}
-import fluorite.render.RenderSelfTest
+import fluorite.render.{OpacitySelfTest, RenderSelfTest}
 
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
@@ -15,7 +15,7 @@ object SelfTestMain:
 
   def main(args: Array[String]): Unit = sys.exit(selftest())
 
-  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M17 → M20 → M21 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
+  /** M2 → M3 → M4 → M5 → M6 → M7 → M8 → M9 → M17 → M20 → M21 → M22 → M1 の順に全部実行する(片方が落ちても残りは実行)。全部 PASS なら 0。 */
   private def selftest(): Int =
     val m2 = VtSelfTest.run(println)
     val m3 = GridSelfTest.run(println)
@@ -28,8 +28,9 @@ object SelfTestMain:
     val m17 = ReaderSelfTest.run(println)
     val m20 = ImeSelfTest.run(println)
     val m21 = PrimarySelfTest.run(println)
+    val m22 = OpacitySelfTest.run(println)
     val m1 = ptySelftest() == 0
-    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 && m17 && m20 && m21 then 0 else 1
+    if m1 && m2 && m3 && m4 && m5 && m6 && m7 && m8 && m9 && m17 && m20 && m21 && m22 then 0 else 1
 
   private def millis(): Long = System.nanoTime() / 1000000L
 

@@ -27,6 +27,8 @@ final class Renderer(
     /** 選択範囲の文字色・背景色(alacritty の colors.selection)。既定は前景と背景を入れ替える。 */
     val selectionText: CellColor = CellBackground,
     val selectionBackground: CellColor = CellForeground,
+    /** 既定背景の透過率(alacritty の window.opacity。M22)。FBO は premultiplied で持つ。 */
+    val opacity: Float = 1f,
 ):
   private var widthV = initWidth
   private var heightV = initHeight
@@ -53,6 +55,8 @@ final class Renderer(
   private val fbo = Gl.genFramebuffer()
 
   private val bgBuf = new Shader.QuadBuffer
+  /** 部分更新のクリア矩形(M22)。ブレンドを切って上書きする。 */
+  private val clearBuf = new Shader.QuadBuffer
   private val glyphBuf = new Shader.QuadBuffer
   private val decoBuf = new Shader.QuadBuffer
 
@@ -263,10 +267,18 @@ final class Renderer(
       Gl.bindTexture(Gl.GL_TEXTURE_2D, atlas.texture)
       Gl.bindVertexArray(vao)
       Gl.enable(Gl.GL_BLEND)
-      Gl.blendFunc(Gl.GL_SRC_ALPHA, Gl.GL_ONE_MINUS_SRC_ALPHA)
+      // FBO は premultiplied で持つ: RGB は src の alpha 掛かり、A は 1 で足す(alacritty と同じ glBlendFuncSeparate。M22)
+      Gl.blendFuncSeparate(Gl.GL_SRC_ALPHA, Gl.GL_ONE_MINUS_SRC_ALPHA, Gl.GL_ONE, Gl.GL_ONE_MINUS_SRC_ALPHA)
       val bg = grid.dynamicColor(1)
-      Gl.clearColor(((bg >> 16) & 0xff) / 255f, ((bg >> 8) & 0xff) / 255f, (bg & 0xff) / 255f, 1f)
+      Gl.clearColor(((bg >> 16) & 0xff) / 255f * opacity, ((bg >> 8) & 0xff) / 255f * opacity, (bg & 0xff) / 255f * opacity, opacity)
+      // クリア矩形の色も premultiplied にする(ブレンドを切って書くので、そのまま FBO の値になる)
+      val bgPre =
+        if opacity >= 1f then bg
+        else
+          def ch8(sh: Int): Int = math.round(((bg >> sh) & 0xff) * opacity)
+          (ch8(16) << 16) | (ch8(8) << 8) | ch8(0)
       bgBuf.clear()
+      clearBuf.clear()
       glyphBuf.clear()
       decoBuf.clear()
       atlas.nextBatch()
@@ -286,7 +298,7 @@ final class Renderer(
           var y1 = y
           if !full then
             while y1 + 1 < grid.rows && damage.dirty(y1 + 1) do y1 += 1
-            bgBuf.rect(0, padY + y * ch, width, padY + (y1 + 1) * ch, bg)
+            clearBuf.rectA(0, padY + y * ch, width, padY + (y1 + 1) * ch, bgPre, opacity)
             addDamage(y, y1)
             damageRectCount += 1
           var yy = y
@@ -549,6 +561,11 @@ final class Renderer(
   /** 溜めたクアッドを描く(背景 → グリフ → 装飾の順)。 */
   private def flush(): Unit =
     flushes += 1
+    if clearBuf.quads > 0 then
+      // クリア矩形はブレンドを切って上書きする(重ねると透過率が積み重なるため)
+      Gl.disable(Gl.GL_BLEND)
+      drawBuffer(clearBuf)
+      Gl.enable(Gl.GL_BLEND)
     drawBuffer(bgBuf)
     drawBuffer(glyphBuf)
     drawBuffer(decoBuf)

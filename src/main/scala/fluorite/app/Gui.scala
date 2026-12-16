@@ -24,7 +24,7 @@ object Gui:
       case Right(f) => f
     val (winW, winH) = Apply.windowSize(cfg, font)
     val title = opts.title.getOrElse(cfg.window.title)
-    val win = GlfwC.createWindow(winW, winH, title)
+    val win = GlfwC.createWindow(winW, winH, title, cfg.window.opacity)
     if win == 0L then
       System.err.println(s"fluorite: cannot create a GL 3.3 core window. ${GlfwC.lastError}")
       font.close()
