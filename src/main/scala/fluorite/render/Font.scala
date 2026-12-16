@@ -33,16 +33,42 @@ final class Font private (
     val info = if idx == 0 then null else FreeTypeC.loadGlyph(primary, idx)
     math.max(if info != null && info(4) > 0 then info(4) else metrics(3), 1)
 
+  /** テスト用: 先頭の face と descent(下線の式を独立に計算し直すため)。 */
+  private[fluorite] def facePrimaryForTest: Long = primary
+  private[fluorite] def descentForTest: Int = descent
+
   private val upem: Int = math.max(FreeTypeC.underlineUnits(primary)(0), 1)
 
   /** 下線・打ち消し線の太さ(px)。 */
   val lineThickness: Int =
     math.max(1, math.round(math.abs(FreeTypeC.underlineUnits(primary)(2)).toFloat * pixelSize / upem))
 
-  /** 下線の上端(セル上端からの px)。セル内に収める。 */
-  val underlineTop: Int =
-    val pos = math.round(FreeTypeC.underlineUnits(primary)(1).toFloat * pixelSize / upem) // 負 = ベースラインより下
-    math.max(0, math.min(cellHeight - lineThickness, ascent - pos - lineThickness / 2))
+  /**
+   * 下線の位置と太さ(M21 Track B3): alacritty 0.17.0 / crossfont 0.8.1 の式に合わせる。
+   *   位置・太さは font units を px へ換算した小数のまま(丸めない)。フォントが下線の情報を持たない(位置が 0)なら、太さ = round(|descent| / 5)、位置 = descent / 2。
+   *   上端 y = round(baseline - 位置 - 太さ / 2)(baseline = セル上端から ascent)、太さは 1 以上、y ≤ セル下端 - 太さ(この上限は丸めない)。
+   *   alacritty は y と太さが小数の矩形を GL で描く(アンチエイリアス無し)ので、行の中心(k + 0.5)が [y, y + 太さ) に入る行が塗られる。
+   * underlineTop = 塗られる最初の行(セル上端から)、underlineRows = 塗られる行数。
+   */
+  private val ul: (Int, Int) =
+    val u = FreeTypeC.underlineUnits(primary)
+    var pos = u(1).toFloat * pixelSize / upem // 負 = ベースラインより下
+    var thick = math.abs(u(2)).toFloat * pixelSize / upem
+    if pos == 0f then
+      thick = math.round(descent.toFloat / 5f).toFloat
+      pos = -descent.toFloat / 2f
+    val t = math.max(thick, 1f)
+    var y = math.round(ascent.toFloat - pos - t / 2f).toFloat
+    val maxY = cellHeight.toFloat - t
+    if y > maxY then y = maxY
+    val first = math.ceil(y.toDouble - 0.5).toInt
+    var last = first
+    while last.toFloat + 0.5f < y + t do last += 1
+    val top = math.max(0, math.min(cellHeight - 1, first))
+    (top, math.max(1, math.min(cellHeight - top, last - first)))
+
+  val underlineTop: Int = ul._1
+  val underlineRows: Int = ul._2
 
   /** 打ち消し線の上端(セル上端からの px)。 */
   val strikeTop: Int = math.max(0, ascent * 6 / 10 - lineThickness / 2)
@@ -133,7 +159,28 @@ final class Font private (
                 if (pixels(y * bw + x) & 0xff) > (out(o) & 0xff) then out(o) = pixels(y * bw + x)
               x += 1
           y += 1
+        // M21 Track B: 太字が要るのに実の太字 face で描かなかった場合(太字の face が無いフォント、フォールバックのグリフ)は合成する
+        if (style & 1) != 0 && !usesBoldFace(face) then embolden(out, w)
     out
+
+  /** face が太字ビットを持つ専用 face(variants の太字・太字斜体)か。 */
+  private def usesBoldFace(face: Long): Boolean = variants.exists { case (st, f) => (st & 1) != 0 && f == face }
+
+  /**
+   * 太字の合成(M21): 濃度ビットマップを右へ 1px 膨張させる。out[x] = max(in[x], in[x-1])。決定的で、セルの右端からはみ出す分は捨てる。
+   * GlyphAtlas のキーは (cp, span, style) なので、結果はそのままキャッシュに乗る。
+   */
+  private[render] def embolden(out: Array[Byte], w: Int): Unit =
+    val h = out.length / w
+    var y = 0
+    while y < h do
+      val row = y * w
+      var x = w - 1
+      while x >= 1 do
+        val l = out(row + x - 1) & 0xff
+        if l > (out(row + x) & 0xff) then out(row + x) = l.toByte
+        x -= 1
+      y += 1
 
   /** 豆腐: 1px の枠線。セルの上下左右を 1px 空け、縦は文字の高さ程度にする。 */
   private def tofu(out: Array[Byte], w: Int): Unit =
