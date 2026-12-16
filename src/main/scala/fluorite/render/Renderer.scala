@@ -511,7 +511,7 @@ final class Renderer(
   /** 下線(5 種)と打ち消し線。 */
   private def decorate(grid: Grid, flags: Int, ul: Int, px: Int, py: Int, span: Int, textColor: Int): Unit =
     val w = span * cw
-    val t = font.lineThickness
+    val t = font.underlineRows
     val color = if Color.kind(ul) == 0 then textColor else resolve(grid, ul, isFg = true)
     val ut = font.underlineTop
     if (flags & F.Underline) != 0 then decoBuf.rect(px, py + ut, px + w, py + ut + t, color)
@@ -538,7 +538,7 @@ final class Renderer(
         val dy = math.min(wave((px + i) % 4), ch - t - ut)
         decoBuf.rect(px + i, py + ut + dy, px + i + 1, py + ut + dy + t, color)
         i += 1
-    if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + t, textColor)
+    if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + font.lineThickness, textColor)
 
   /** 溜めたクアッドを描く(背景 → グリフ → 装飾の順)。 */
   private def flush(): Unit =

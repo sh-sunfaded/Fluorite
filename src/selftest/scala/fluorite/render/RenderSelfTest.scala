@@ -1,6 +1,6 @@
 package fluorite.render
 
-import fluorite.c.{EglC, GlInfo}
+import fluorite.c.{EglC, FreeTypeC, GlInfo}
 import fluorite.core.{Color, Grid, VtParser}
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -191,7 +191,7 @@ object RenderSelfTest:
       yes("hollow", !ink(font.cellWidth, midY) || font.cellWidth <= 2)
     }
     test("font: underline / strike geometry fits inside the cell") {
-      yes("underline", font.underlineTop >= 0 && font.underlineTop + font.lineThickness <= font.cellHeight)
+      yes("underline", font.underlineTop >= 0 && font.underlineTop + font.underlineRows <= font.cellHeight)
       yes("strike", font.strikeTop >= 0 && font.strikeTop + font.lineThickness <= font.cellHeight)
       yes("underline below strike", font.underlineTop > font.strikeTop)
     }
@@ -644,6 +644,24 @@ object RenderSelfTest:
         eq("beam shape: right edge is the frame", g.px(3 * g.cw - 1, g.ch / 2), DefFg)
       }
     }
+    test("font (M21): underline position and thickness follow the crossfont formula (unrounded metrics, then round once)") {
+      val u = FreeTypeC.underlineUnits(font.facePrimaryForTest)
+      val upem = math.max(u(0), 1)
+      var pos = u(1).toFloat * font.pixelSize / upem
+      var thick = math.abs(u(2)).toFloat * font.pixelSize / upem
+      if pos == 0f then
+        thick = math.round(font.descentForTest.toFloat / 5f).toFloat
+        pos = -font.descentForTest.toFloat / 2f
+      val t = math.max(thick, 1f)
+      var y = math.round(font.ascent.toFloat - pos - t / 2f).toFloat
+      if y > font.cellHeight - t then y = font.cellHeight - t
+      val first = math.ceil(y.toDouble - 0.5).toInt
+      var last = first
+      while last + 0.5f < y + t do last += 1
+      eq("top", font.underlineTop, math.max(0, first))
+      eq("rows", font.underlineRows, math.max(1, last - first))
+      yes("inside the cell", font.underlineTop + font.underlineRows <= font.cellHeight)
+    }
     test("cursor: beam draws a 2px bar at the left of the cell") {
       withGfx(12, 3) { g =>
         g.feed(s"$E[6 qHello").draw()
@@ -697,7 +715,7 @@ object RenderSelfTest:
     test("decoration: single underline is a full-width band at the underline position") {
       withGfx(12, 3) { g =>
         g.feed(s"$E[4m   $E[0m\r\n").draw()
-        for x <- 0 until 3 do rowBand(g, x, font.underlineTop, font.lineThickness, DefFg)
+        for x <- 0 until 3 do rowBand(g, x, font.underlineTop, font.underlineRows, DefFg)
         eq("above is clear", g.px(1, font.underlineTop - 1), DefBg)
         eq("not under the 4th cell", g.px(3 * g.cw + 1, font.underlineTop), DefBg)
       }
@@ -705,13 +723,13 @@ object RenderSelfTest:
     test("decoration: underline uses the SGR 58 color") {
       withGfx(12, 3) { g =>
         g.feed(s"$E[4;58;2;255;0;0m  $E[0m\r\n").draw()
-        rowBand(g, 0, font.underlineTop, font.lineThickness, 0xff0000)
+        rowBand(g, 0, font.underlineTop, font.underlineRows, 0xff0000)
       }
     }
     test("decoration: double underline draws two bands") {
       withGfx(12, 3) { g =>
         g.feed(s"$E[4:2m  $E[0m\r\n").draw()
-        val t = font.lineThickness
+        val t = font.underlineRows
         val lower = math.min(font.underlineTop + t + 1, g.ch - t)
         val upper = math.max(0, lower - t - 1)
         rowBand(g, 0, lower, t, DefFg)
