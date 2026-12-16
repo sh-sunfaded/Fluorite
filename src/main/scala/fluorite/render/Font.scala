@@ -2,11 +2,24 @@ package fluorite.render
 
 import fluorite.c.{FontconfigC, FreeTypeC}
 
+import scala.collection.mutable
+
 /**
  * 等幅フォント(FreeType)。先頭の face がセル寸法を決め、グリフが無ければ後続の face(フォールバックチェーン)を順に探す。
+ * チェーンにも無い文字は、fallbackFor(fontconfig で文字を持つフォント)の候補を順に開いて探し、見つかった face を加える。
  * どの face にも無い文字は「豆腐」(枠線)をセル幅(全角なら 2 セル分)いっぱいに描く。
  */
-final class Font private (val path: String, val pixelSize: Int, faces: Vector[Long], variants: Map[Int, Long] = Map.empty):
+final class Font private (
+    val path: String,
+    val pixelSize: Int,
+    initial: Vector[Long],
+    variants: Map[Int, Long] = Map.empty,
+    fallbackFor: Int => Seq[String] = _ => Nil,
+):
+  /** 通常の face と、後から加えたフォールバックの face。 */
+  private val faces = mutable.ArrayBuffer.from(initial)
+  /** どの候補にも無かった文字(毎フレーム探し直さないための記録)。 */
+  private val noFallback = mutable.HashSet.empty[Int]
   private val primary = faces.head
   private val metrics = FreeTypeC.sizeMetrics(primary)
 
@@ -46,6 +59,17 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
       case None => lookupChain(cp)
 
   private def lookupChain(cp: Int): (Long, Int) =
+    val (f, g) = lookupOpen(cp)
+    if g != 0 || noFallback.contains(cp) then (f, g)
+    else
+      openFallback(cp) match
+        case Some(r) => r
+        case None =>
+          noFallback += cp
+          (0L, 0)
+
+  /** 開いている face の中から cp を持つもの。 */
+  private def lookupOpen(cp: Int): (Long, Int) =
     var i = 0
     var res = (0L, 0)
     while i < faces.length && res._2 == 0 do
@@ -54,9 +78,27 @@ final class Font private (val path: String, val pixelSize: Int, faces: Vector[Lo
       i += 1
     res
 
+  /**
+   * fontconfig が cp を持つと言う候補を順に開き、実際に cp を持っていた最初の face を faces に加える。
+   * 文字集合の表示と FreeType の結果が食い違う候補は閉じて飛ばす。
+   */
+  private def openFallback(cp: Int): Option[(Long, Int)] =
+    val cands = fallbackFor(cp)
+    var i = 0
+    var res: Option[(Long, Int)] = None
+    while i < cands.length && res.isEmpty do
+      val f = FreeTypeC.newFace(cands(i), 0)
+      if f != 0L then
+        val g = if FreeTypeC.setPixelSize(f, pixelSize) then FreeTypeC.charIndex(f, cp) else 0
+        if g != 0 then
+          faces += f
+          res = Some((f, g))
+        else FreeTypeC.doneFace(f)
+      i += 1
+    res
+
   def hasGlyph(cp: Int): Boolean = lookup(cp)._2 != 0
 
-  /** フォールバックチェーンの face 数(先頭を含む)。 */
   /** 空白として何も描かない文字。 */
   def isBlank(cp: Int): Boolean = cp == 0 || cp == 0x20 || cp == 0xa0
 
@@ -121,8 +163,21 @@ object Font:
   /** フォールバック候補(fontconfig の近い順。先頭は resolve と同じ)。 */
   def fallbackChain(family: String = "monospace", max: Int = 4): Vector[String] = FontconfigC.sortedFiles(family, max)
 
-  /** パス指定で開く。fallbacks はフォールバックチェーン(先頭 face に無い文字用)。 */
-  def open(path: String, pixelSize: Int, fallbacks: Seq[String] = Nil, styles: Map[Int, String] = Map.empty): Either[String, Font] =
+  /** cp を持つシステムのフォント(近い順)。等幅を先に、無ければ等幅でないものも候補にする。 */
+  def systemFallback(cp: Int): Seq[String] =
+    (FontconfigC.filesWithChar(cp, mono = true, max = 4) ++ FontconfigC.filesWithChar(cp, mono = false, max = 4)).distinct
+
+  /**
+   * パス指定で開く。fallbacks はフォールバックチェーン(先頭 face に無い文字用)。
+   * fallbackFor は、チェーンにも無い文字のための候補(文字ごとに呼ばれる。既定は無し)。
+   */
+  def open(
+      path: String,
+      pixelSize: Int,
+      fallbacks: Seq[String] = Nil,
+      styles: Map[Int, String] = Map.empty,
+      fallbackFor: Int => Seq[String] = _ => Nil,
+  ): Either[String, Font] =
     require(pixelSize > 0)
     val primary = FreeTypeC.newFace(path, 0)
     if primary == 0L then Left(s"cannot open font: $path")
@@ -145,11 +200,11 @@ object Font:
           if f != 0L then FreeTypeC.doneFace(f)
           None
       }
-      Right(new Font(path, pixelSize, primary +: rest.toVector, vs))
+      Right(new Font(path, pixelSize, primary +: rest.toVector, vs, fallbackFor))
 
   /** 既定のフォントを開く: 環境変数 FLUORITE_TEST_FONT があればそれ、無ければ fontconfig の monospace。 */
   def openDefault(pixelSize: Int): Either[String, Font] =
     val fromEnv = sys.env.get("FLUORITE_TEST_FONT").filter(_.nonEmpty)
     fromEnv.orElse(resolve()) match
       case None => Left("no monospace font found (fontconfig returned nothing; set FLUORITE_TEST_FONT)")
-      case Some(p) => open(p, pixelSize, fallbackChain().filter(_ != p))
+      case Some(p) => open(p, pixelSize, fallbackChain().filter(_ != p), fallbackFor = systemFallback)
