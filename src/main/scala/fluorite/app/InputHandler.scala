@@ -190,7 +190,7 @@ final class InputHandler(
   private var mods = 0
   private var suppressChar = false
   private var dragging = false
-  private var dragY = 0.0
+  private var dragY = Double.NaN
   private var lastDragScrollMs = 0L
   private val DragScrollIntervalMs = 15L
   private val DragScrollEdgePx = 5.0
@@ -349,20 +349,19 @@ final class InputHandler(
     val (c, r) = cellOf(xWin, yWin)
     curCol = c
     curRow = r
+    dragY = yWin // 押した時にも最新の位置が基準になるよう、ドラッグ中でなくても常に更新する
     if reporting then
       if (c, r) != lastMotion then
         lastMotion = (c, r)
         send(MouseEvent(MouseKind.Motion, buttonHeld, c, r, mods))
-    else if dragging then
-      dragY = yWin
-      selection.update(c, (r - grid.displayOffset) + grid.scrollEpoch)
+    else if dragging then selection.update(c, (r - grid.displayOffset) + grid.scrollEpoch)
 
   /**
    * ドラッグ中にポインタがグリッドの上下の端(5px 以内)か外にある間、表示を履歴の方へ / 下へ自動でスクロールして選択を伸ばす
    * (alacritty の SELECTION_SCROLLING と同じ式: 端からの距離 ÷ 20px の切り上げ行を 15ms ごとに)。イベントループから毎回呼ぶ(スレッドもタイマーも使わない)。
    */
   def pumpDragScroll(): Unit =
-    if dragging && !reporting then
+    if dragging && !reporting && !dragY.isNaN then
       val t = now()
       if t - lastDragScrollMs >= DragScrollIntervalMs then
         val g = geometry

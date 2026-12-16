@@ -545,6 +545,25 @@ object InputSelfTest:
       r.input.pumpDragScroll()
       eq("stops after release", r.grid.displayOffset, 9)
     }
+    test("selection: pressing inside the window and holding still does not auto-scroll (the pointer position at the press is the base)") {
+      val r = new Rig(10, 3, 100)
+      r.feed((1 to 20).map(i => f"line$i%02d").mkString("\r\n"))
+      val before = r.grid.displayOffset
+      r.input.cursorPos(5, 25) // 行 1。ボタンを押す前の移動
+      r.input.mouseButton(0, 1, 0) // 押して動かさない
+      for t <- 1000L to 1300L by 15L do
+        r.clock = t
+        r.input.pumpDragScroll()
+      eq("no scroll while holding still", r.grid.displayOffset, before)
+      // 前のドラッグで窓の外にいた位置が、次の押下に残らない
+      r.input.cursorPos(5, -40)
+      r.input.mouseButton(0, 0, 0)
+      r.input.cursorPos(5, 25)
+      r.input.mouseButton(0, 1, 0)
+      r.clock = 2000
+      r.input.pumpDragScroll()
+      eq("no scroll after re-pressing inside", r.grid.displayOffset, before)
+    }
     test("selection: typing clears it") {
       val r = new Rig(20, 3)
       r.feed("hello")
