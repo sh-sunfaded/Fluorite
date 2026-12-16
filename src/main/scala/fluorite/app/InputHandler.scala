@@ -158,8 +158,34 @@ final class InputHandler(
   /** 実行するものが無い(フォントサイズ変更・新しいウィンドウなど)アクションの受け取り先。 */
   var onUnhandledAction: Action => Unit = _ => ()
 
-  /** 直近に選択を確定したテキスト。GLFW には PRIMARY selection が無いので、中ボタン / Shift+Insert はこれを貼る。 */
+  /** 直近に選択を確定したテキスト(内部の primary)。システムの PRIMARY が使えない時(primarySel.available が false)の中ボタン / Shift+Insert はこれを貼る。 */
   var primary = ""
+
+  /** システムの PRIMARY selection(M21)。実機では Gui が Wayland / X11 の実装を入れる。選択の確定(マウスのボタン解放)で set する。 */
+  var primarySel: PrimarySelection = PrimarySelection.none
+  private var primaryPastePending = false
+
+  /**
+   * 中ボタン / Shift+Insert の貼り付け(M21)。順序: 他アプリの PRIMARY(非同期で取る)→ 内部 primary → CLIPBOARD。
+   * 自分が PRIMARY の持ち主の間は、自分のテキスト(内部 primary)を使う(自分への receive は待たない)。
+   */
+  def pastePrimary(): Unit =
+    if primarySel.available && !primarySel.owns && primarySel.hasExternal then
+      if !primaryPastePending then
+        if primarySel.request() then primaryPastePending = true else pastePrimaryFallback()
+    else pastePrimaryFallback()
+
+  private def pastePrimaryFallback(): Unit = paste(if primary.nonEmpty then primary else clipboard.get())
+
+  /** 毎フレーム(Gui のループから)呼ぶ。PRIMARY の受信を進め、届いたら貼る。失敗・空なら内部 primary → CLIPBOARD。 */
+  def pumpPrimary(): Unit =
+    if primarySel.available then
+      val st = primarySel.poll()
+      if primaryPastePending && st != PrimarySelection.StatePending then
+        primaryPastePending = false
+        val text = if st == PrimarySelection.StateDone then primarySel.result() else ""
+        primarySel.ack()
+        if text.nonEmpty then paste(text) else pastePrimaryFallback()
 
   private var mods = 0
   private var suppressChar = false
@@ -257,7 +283,7 @@ final class InputHandler(
     a match
       case Action.Copy => copy()
       case Action.Paste => paste(clipboard.get())
-      case Action.PasteSelection => paste(if primary.nonEmpty then primary else clipboard.get())
+      case Action.PasteSelection => pastePrimary()
       case Action.Send(t) =>
         selection.clear()
         toPty(t.getBytes(UTF_8))
@@ -355,8 +381,11 @@ final class InputHandler(
         dragging = true
       else
         dragging = false
-        selection.text(grid).foreach(t => primary = t)
-    else if glfwButton == 2 && action == 1 then paste(if primary.nonEmpty then primary else clipboard.get())
+        selection.text(grid).foreach { t =>
+          primary = t
+          primarySel.set(t)
+        }
+    else if glfwButton == 2 && action == 1 then pastePrimary()
 
   /** ホイール(dy > 0 が上)。 */
   def scroll(dy: Double): Unit =
