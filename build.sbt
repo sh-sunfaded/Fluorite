@@ -28,7 +28,7 @@ val pgoFlags: Seq[String] = sys.env.getOrElse("FLUORITE_PGO", "") match {
 val pgoLinkFlags: Seq[String] = if pgoFlags.contains("-fprofile-generate") then pgoFlags else Nil
 // PGO のビルドは c/ の .o を別の場所に置き、既定ビルドの .o と混ざらないようにする
 val cppObjDir = if pgoFlags.isEmpty then file("target/c-objs") else file(s"target/c-objs-pgo-${pgoFlags.mkString(" ").hashCode.toHexString}")
-val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_x11.cpp") -> "fluorite_x11.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o")
 val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
