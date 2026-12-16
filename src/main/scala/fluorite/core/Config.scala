@@ -42,7 +42,7 @@ final case class WindowConfig(
     lines: Int = 0,
     paddingX: Int = 0,
     paddingY: Int = 0,
-    title: String = "Alacritty",
+    title: String = "Fluorite",
 )
 
 /** [scrolling]。history は 0..100000 に丸める。 */

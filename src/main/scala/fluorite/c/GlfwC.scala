@@ -8,6 +8,7 @@ private[c] object GlfwX:
   def glfwInit(): CInt = extern
   def glfwTerminate(): Unit = extern
   def glfwWindowHint(hint: CInt, value: CInt): Unit = extern
+  def glfwWindowHintString(hint: CInt, value: CString): Unit = extern
   def glfwCreateWindow(w: CInt, h: CInt, title: CString, monitor: Ptr[Byte], share: Ptr[Byte]): Ptr[Byte] = extern
   def glfwDestroyWindow(win: Ptr[Byte]): Unit = extern
   def glfwMakeContextCurrent(win: Ptr[Byte]): Unit = extern
@@ -47,6 +48,10 @@ object GlfwC:
   private val GLFW_CONTEXT_CREATION_API = 0x2200b
   private val GLFW_EGL_CONTEXT_API = 0x36002
   private val GLFW_NATIVE_CONTEXT_API = 0x36001
+  // GLFW 3.4 のウィンドウ識別子(Wayland の app_id、X11 の WM_CLASS の class / instance)
+  private val GLFW_X11_CLASS_NAME = 0x24001
+  private val GLFW_X11_INSTANCE_NAME = 0x24002
+  private val GLFW_WAYLAND_APP_ID = 0x26001
 
   /** (key, action, mods) */
   var onKey: (Int, Int, Int) => Unit = (_, _, _) => ()
@@ -91,6 +96,10 @@ object GlfwC:
 
   /** GL 3.3 core のウィンドウを作ってコンテキストをカレントにする。失敗時 0。 */
   def createWindow(w: Int, h: Int, title: String): Long =
+    // 識別子は title と独立に固定する。GLFW は既定では Wayland の app_id を設定せず、X11 の class は title に従うため、明示する
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, c"Fluorite")
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, c"Fluorite")
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, c"Fluorite")
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3)
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE)
