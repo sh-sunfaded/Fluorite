@@ -71,8 +71,22 @@ object ImeSelfTest:
       r.ime.update("$ ", 2, rect(20, 0))
       yes("nothing is sent while disabled", r.rec.log.isEmpty)
       r.ime.enter()
-      eq("sequence", r.rec.take(), Vector("enable", "content(0,13)", "surrounding($ ,2,2)", "cause(0)", "rect(20,0,10,20)", "commit(1)"))
+      eq("sequence", r.rec.take(), Vector("enable", "content(0,0)", "surrounding($ ,2,2)", "cause(0)", "rect(20,0,10,20)", "commit(1)"))
       yes("enabled", r.ime.enabled)
+    }
+    test("ime: the content purpose follows the setting (normal by default; terminal makes Meltype-like IMEs treat the line as code)") {
+      val r = new Rig
+      r.ime.enter()
+      yes("normal", r.rec.take().contains("content(0,0)"))
+      r.ime.leave()
+      r.rec.take(): Unit
+      r.ime.purpose = ImePurpose.Terminal.value
+      r.ime.enter()
+      yes("terminal", r.rec.take().contains("content(0,13)"))
+      eq("default config", Config().ime.purpose, ImePurpose.Normal)
+      eq("terminal from the config", Config.parse("[ime]\npurpose = \"terminal\"\n").toOption.get.config.ime.purpose, ImePurpose.Terminal)
+      eq("normal from the config", Config.parse("[ime]\npurpose = \"Normal\"\n").toOption.get.config.ime.purpose, ImePurpose.Normal)
+      yes("a bad value warns", Config.parse("[ime]\npurpose = \"x\"\n").toOption.get.warnings.exists(_.contains("ime.purpose")))
     }
     test("ime: preedit_string and commit_string only take effect at done, in protocol order") {
       val r = new Rig
@@ -173,7 +187,7 @@ object ImeSelfTest:
       yes("no reports after leave", r.rec.log.isEmpty)
       // もう一度入ると、溜めておいた最新の状態が出る
       r.ime.enter()
-      eq("re-enter sends the latest state", r.rec.take(), Vector("enable", "content(0,13)", "surrounding(zzz,3,3)", "cause(0)", "rect(1,2,10,20)", "commit(3)"))
+      eq("re-enter sends the latest state", r.rec.take(), Vector("enable", "content(0,0)", "surrounding(zzz,3,3)", "cause(0)", "rect(1,2,10,20)", "commit(3)"))
     }
     test("ime: pending events from before a leave are dropped") {
       val r = new Rig

@@ -93,6 +93,17 @@ enum Osc52Mode(val allowsCopy: Boolean, val allowsPaste: Boolean):
  */
 final case class TerminalConfig(osc52: Osc52Mode = Osc52Mode.CopyPaste)
 
+/**
+ * `[ime]`(Fluorite 独自、M20)。purpose は IME へ知らせる入力欄の種類(zwp_text_input_v3 の content_purpose)。
+ *  - "normal"(既定): ふつうの入力欄。IME が ON なら最初から日本語で入力できる(GUI アプリと同じ)
+ *  - "terminal": 端末。Meltype のようにコード入力欄として扱う IME は、プロンプトの行を英数のまま通す(日本語にするには IME 側の操作が要る)
+ */
+final case class ImeConfig(purpose: ImePurpose = ImePurpose.Normal)
+
+enum ImePurpose(val value: Int):
+  case Normal extends ImePurpose(0)
+  case Terminal extends ImePurpose(13)
+
 /** alacritty.toml 互換の設定。既定値は alacritty 0.17.0 のもの(`terminal.osc52` だけ上記の理由で異なる)。 */
 final case class Config(
     font: FontConfig = FontConfig(),
@@ -105,6 +116,7 @@ final case class Config(
     env: Map[String, String] = Map.empty,
     workingDirectory: Option[String] = None,
     terminal: TerminalConfig = TerminalConfig(),
+    ime: ImeConfig = ImeConfig(),
 )
 
 object Config:
@@ -508,6 +520,15 @@ object Config:
           case _ => w += s"terminal.osc52: unknown mode '$v' (ignored)"
       }
       readShell("shell", t)
+      t.finish()
+    }
+    top.sec("ime").foreach { t =>
+      t.str("purpose").foreach { v =>
+        v.toLowerCase match
+          case "normal" => cfg = cfg.copy(ime = cfg.ime.copy(purpose = ImePurpose.Normal))
+          case "terminal" => cfg = cfg.copy(ime = cfg.ime.copy(purpose = ImePurpose.Terminal))
+          case _ => w += s"ime.purpose: unknown purpose '$v' (ignored)"
+      }
       t.finish()
     }
     top.sec("env").foreach { e =>
