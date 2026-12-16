@@ -21,7 +21,7 @@ object Cli:
       workingDirectory: Option[String] = None,
   )
 
-  val Version = "fluorite 0.1.0"
+  val Version = "fluorite 0.1.1"
 
   val Usage: String =
     """Usage: fluorite [OPTIONS] [-e <COMMAND>...]

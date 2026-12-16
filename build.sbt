@@ -2,7 +2,7 @@ import scala.scalanative.build.{GC, MemorySize}
 import scala.sys.process.*
 
 ThisBuild / organization := "sh.sunfaded"
-ThisBuild / version := "0.1.0"
+ThisBuild / version := "0.1.1"
 ThisBuild / scalaVersion := "3.9.0"
 ThisBuild / scalacOptions ++= Seq(
   "-Werror",

@@ -169,8 +169,8 @@ object ParitySelfTest:
       yes("bad number", Cli.parse(Array("--dump", "--size", "0x10")).isLeft)
       eq("stdin", Cli.parse(Array("--dump")).toOption.get.dumpFile, None)
     }
-    test("dump: the version is 0.1.0 and --bench is accepted") {
-      eq("version", Cli.Version, "fluorite 0.1.0")
+    test("dump: the version is 0.1.1 and --bench is accepted") {
+      eq("version", Cli.Version, "fluorite 0.1.1")
       yes("bench", Cli.parse(Array("--bench")).toOption.exists(_.bench))
     }
 
