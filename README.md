@@ -4,7 +4,7 @@ GPU-accelerated terminal emulator written in Scala 3.9 LTS + Scala Native.
 
 v0.1.0 は alacritty 0.17.0 との機能パリティを目標にした最初のリリース。設計書はプロジェクトの Canvas 側が正本。
 
-## 機能(v0.1.0)
+## 機能(v0.1.1)
 
 - **端末**: vte 相当の VT パーサ、グリッド(リング、スクロールバック、代替画面、リサイズの折り返し再配置、全角・結合文字)、DEC/xterm の主要なモード、bracketed paste、マウス報告(SGR など)、フォーカス報告(1004)、OSC(タイトル・色・OSC 8 リンク・OSC 52 クリップボードなど)、DECSCUSR、同期出力(2026)、kitty keyboard protocol
 - **描画**: GLFW + EGL/OpenGL 3.3、FreeType + fontconfig(フォールバックチェーン、太字・斜体・太字斜体は別ファイルの face で描画)、ダメージトラッキング、カーソルの形と点滅
@@ -30,7 +30,7 @@ purpose = "normal"   # "normal"(既定)または "terminal"
 
 IME へ知らせる入力欄の種類(`content_purpose`)。`terminal` にすると IME が端末と判断し、meltype のようにプロンプト行で英数をそのまま通す IME では日本語が入らなくなる。通常は既定の `normal` のままにする。
 
-## 未対応・alacritty との違い(v0.1.0)
+## 未対応・alacritty との違い(v0.1.1)
 
 - **IME 入力(Wayland のみ対応)**: M20 で `zwp_text_input_v3` に対応した。fcitx5 などの preedit をカーソル位置に仮描画(下線、変換中の範囲は反転)し、確定文字列をシェルに送る。検索・ヒント・vi の入力行でも使える。X11 では未対応(確定済みの文字は従来どおり入る)。実機(niri + fcitx5 + meltype)で変換・確定を確認済み(`report-pr12-verification.md`)。`zwp_input_method_v2`(IME 側のプロトコル)は束ねない
 - **PRIMARY 選択(対応、M21)**: マウスで選択を確定するとシステムの PRIMARY へ出し、中ボタン / Shift+Insert は他アプリの PRIMARY を貼る(取れない時は内部の primary、それも無ければ CLIPBOARD)。Wayland は `zwp_primary_selection_v1`、X11 は X の PRIMARY(UTF8_STRING / STRING、INCR は未対応)。vi の yank とヒントの Copy は CLIPBOARD のみ。選択だけで CLIPBOARD は書き換えない。OSC 52 の read 応答は無効のまま。実機(niri、foot、XWayland)で確認済み(`report-m21-trackA.md`)。未確認: GTK アプリ(gnome-text-editor)への中ボタン貼り付け(GTK の `gtk-enable-primary-paste` の可能性)、Wayland から X11 アプリへの方向
