@@ -197,6 +197,7 @@ object Gui:
         if !done && pty.pendingBytes > 0 then pty.flush(): Unit
         GlfwC.pollEvents()
         session.input.pumpPrimary()
+        session.input.pumpDragScroll()
         val wantTitle = Apply.windowTitle(cfg, title, grid.title)
         if wantTitle != curTitle then
           curTitle = wantTitle

@@ -190,6 +190,11 @@ final class InputHandler(
   private var mods = 0
   private var suppressChar = false
   private var dragging = false
+  private var dragY = 0.0
+  private var lastDragScrollMs = 0L
+  private val DragScrollIntervalMs = 15L
+  private val DragScrollEdgePx = 5.0
+  private val DragScrollStepPx = 20.0
   private var buttonHeld = -1
   private var curCol = 0
   private var curRow = 0
@@ -348,7 +353,31 @@ final class InputHandler(
       if (c, r) != lastMotion then
         lastMotion = (c, r)
         send(MouseEvent(MouseKind.Motion, buttonHeld, c, r, mods))
-    else if dragging then selection.update(c, (r - grid.displayOffset) + grid.scrollEpoch)
+    else if dragging then
+      dragY = yWin
+      selection.update(c, (r - grid.displayOffset) + grid.scrollEpoch)
+
+  /**
+   * ドラッグ中にポインタがグリッドの上下の端(5px 以内)か外にある間、表示を履歴の方へ / 下へ自動でスクロールして選択を伸ばす
+   * (alacritty の SELECTION_SCROLLING と同じ式: 端からの距離 ÷ 20px の切り上げ行を 15ms ごとに)。イベントループから毎回呼ぶ(スレッドもタイマーも使わない)。
+   */
+  def pumpDragScroll(): Unit =
+    if dragging && !reporting then
+      val t = now()
+      if t - lastDragScrollMs >= DragScrollIntervalMs then
+        val g = geometry
+        val py = dragY * g.scale - g.padY
+        val gridH = grid.rows.toDouble * g.cellH
+        val edge = DragScrollEdgePx * g.scale
+        val step = DragScrollStepPx * g.scale
+        val delta = if py < edge then edge - py else if py > gridH - edge then gridH - edge - py else 0.0
+        if delta != 0.0 then
+          lastDragScrollMs = t
+          val lines = math.max(1, math.ceil(math.abs(delta) / step).toInt)
+          grid.scrollDisplay(if delta > 0 then lines else -lines)
+          val row = if delta > 0 then 0 else grid.rows - 1
+          curRow = row
+          selection.update(curCol, (row - grid.displayOffset) + grid.scrollEpoch)
 
   /** マウスボタン(GLFW のボタン番号, action 1 = 押す / 0 = 離す, mods)。 */
   def mouseButton(glfwButton: Int, action: Int, modsIn: Int): Unit =

@@ -509,6 +509,42 @@ object InputSelfTest:
       r.input.cursorPos(10000, 10000)
       eq("clamped at bottom-right", r.input.currentCell, (19, 5))
     }
+    test("selection: dragging above the window scrolls up into the history and extends the selection (every 15ms)") {
+      val r = new Rig(10, 3, 100)
+      r.feed((1 to 20).map(i => f"line$i%02d").mkString("\r\n"))
+      val before = r.grid.displayOffset
+      r.input.cursorPos(5, 25) // 行 1
+      r.input.mouseButton(0, 1, 0)
+      r.input.cursorPos(5, -30) // ウィンドウの上(端から 5 + 30 px)→ 35 / 20 の切り上げ = 2 行
+      r.clock = 1000
+      r.input.pumpDragScroll()
+      eq("scrolled 2 lines", r.grid.displayOffset, before + 2)
+      r.input.pumpDragScroll() // 15ms 未満: 何もしない
+      eq("no scroll within 15ms", r.grid.displayOffset, before + 2)
+      r.clock = 1015
+      r.input.pumpDragScroll()
+      eq("scrolled again", r.grid.displayOffset, before + 4)
+      yes("selection grew into the history", r.input.selection.text(r.grid).exists(_.contains("\n")))
+    }
+    test("selection: dragging below the window scrolls back down; inside the window nothing scrolls; a plain release stops it") {
+      val r = new Rig(10, 3, 100)
+      r.feed((1 to 20).map(i => f"line$i%02d").mkString("\r\n"))
+      r.grid.scrollDisplay(10)
+      r.input.cursorPos(5, 5)
+      r.input.mouseButton(0, 1, 0)
+      r.input.cursorPos(5, 30) // 行 1: 端でも外でもない
+      r.clock = 1000
+      r.input.pumpDragScroll()
+      eq("no scroll in the middle", r.grid.displayOffset, 10)
+      r.input.cursorPos(5, 70) // 下の外(グリッドは 60px): 端から 5 + 10 → 1 行
+      r.clock = 1100
+      r.input.pumpDragScroll()
+      eq("scrolled down", r.grid.displayOffset, 9)
+      r.input.mouseButton(0, 0, 0)
+      r.clock = 1200
+      r.input.pumpDragScroll()
+      eq("stops after release", r.grid.displayOffset, 9)
+    }
     test("selection: typing clears it") {
       val r = new Rig(20, 3)
       r.feed("hello")
