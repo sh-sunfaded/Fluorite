@@ -22,6 +22,8 @@ final class Renderer(
     val cursorThickness: Option[Double] = None,
     /** 太字の標準 8 色を明るい色で描く(alacritty の draw_bold_text_with_bright_colors)。 */
     val boldBright: Boolean = false,
+    /** 非フォーカス時にカーソルを中空の枠で描く(alacritty の cursor.unfocused_hollow。M21)。 */
+    val unfocusedHollow: Boolean = true,
     /** 選択範囲の文字色・背景色(alacritty の colors.selection)。既定は前景と背景を入れ替える。 */
     val selectionText: CellColor = CellBackground,
     val selectionBackground: CellColor = CellForeground,
@@ -102,6 +104,10 @@ final class Renderer(
 
   /** カーソルの点滅の位相(false の間はカーソルを描かない。M9)。 */
   var cursorOn = true
+
+  /** ウィンドウがフォーカスを持っているか(M21)。持っていない間は、unfocusedHollow ならカーソルを中空の枠で描く。 */
+  var focused = true
+  private var prevFocused = true
 
   /** 描画する選択範囲を設定する(null で無し)。範囲の変化は次の render で反映される。 */
   def setSelection(s: Selection): Unit = selection = s
@@ -215,6 +221,9 @@ final class Renderer(
       damage = new Damage(grid.cols, grid.rows)
       needFull = true
     damage.update(grid, cursorOn): Unit
+    if focused != prevFocused then
+      prevFocused = focused
+      damage.markRow(grid.cursorY + grid.displayOffset) // カーソルの形が変わる行を描き直す
     if damage.paletteSig != cachePalette then
       cachePalette = damage.paletteSig
       clearCache()
@@ -344,6 +353,7 @@ final class Renderer(
 
   // カーソルの太さ(px): 設定があればセルの割合、なければ 2px 固定
   private val beamWidth: Int = cursorThickness.map(t => math.max(1, math.round(cw * t).toInt)).getOrElse(math.min(2, cw))
+  private val hollowThickness: Int = math.max(1, math.round(cw * cursorThickness.getOrElse(0.15)).toInt)
   private val underlineHeight: Int = cursorThickness.map(t => math.max(1, math.round(ch * t).toInt)).getOrElse(math.min(2, ch))
 
   private def buildRow(grid: Grid, y: Int, clearBg: Int): Unit =
@@ -418,7 +428,8 @@ final class Renderer(
       val isSpacer = (flags & (F.WideSpacer | F.LeadingSpacer)) != 0
       val span = if (flags & F.Wide) != 0 then 2 else 1
       val onCursor = curVisible && grid.cursorX == x
-      val block = onCursor && curShape == 0
+      val hollow = onCursor && !focused && unfocusedHollow
+      val block = onCursor && curShape == 0 && !hollow
 
       var fg =
         if boldBright && (flags & F.Bold) != 0 && Color.kind(cfg) == 1 && Color.value(cfg) < 8 then grid.paletteColor(Color.value(cfg) + 8)
@@ -449,11 +460,17 @@ final class Renderer(
           fg = 0x181818
           bg = 0x90a959
         else if mk == 2 then
-          fg = 0xffffff
-          bg = 0xac4242
-        else if mk == 1 then
+          // フォーカス中のマッチ(alacritty 0.17.0 の colors.search.focused_match の既定: fg #181818 / bg #f4bf75、枠は無い)
           fg = 0x181818
           bg = 0xf4bf75
+        else if mk == 3 then
+          // ヒントの候補(従来どおり。alacritty の hints.start の既定: fg #181818 / bg #f4bf75)
+          fg = 0x181818
+          bg = 0xf4bf75
+        else if mk == 1 then
+          // 通常のマッチ(colors.search.matches の既定: fg #181818 / bg #ac4242)
+          fg = 0x181818
+          bg = 0xac4242
         if hasVi && viX == x && viY == gy then
           val t = fg
           fg = bg
@@ -481,7 +498,16 @@ final class Renderer(
             glyphBuf.quad(px.toFloat, py.toFloat, (px + span * cw).toFloat, (py + ch).toFloat, e.u0, e.v0, e.u1, e.v1, fg, 1f)
             k += Character.charCount(zc)
         decorate(grid, flags, cul, px, py, span, if block then fg else resolve(grid, cfg, isFg = true))
-      if onCursor && !block then
+      if hollow then
+        // 非フォーカス: セルの枠だけ(文字はそのまま)。alacritty の hollow: 4 辺、太さは beam と同じ(round(cw * thickness) 以上 1)
+        val col = grid.cursorColorOverride.getOrElse(resolve(grid, cfg, isFg = true))
+        val t = hollowThickness
+        val x1 = px + span * cw
+        decoBuf.rect(px, py, x1, py + t, col)
+        decoBuf.rect(px, py + ch - t, x1, py + ch, col)
+        decoBuf.rect(px, py + t, px + t, py + ch - t, col)
+        decoBuf.rect(x1 - t, py + t, x1, py + ch - t, col)
+      else if onCursor && !block then
         val col = grid.cursorColorOverride.getOrElse(resolve(grid, cfg, isFg = true))
         curShape match
           case 2 => decoBuf.rect(px, py, px + beamWidth, py + ch, col) // ビーム
@@ -491,7 +517,7 @@ final class Renderer(
   /** 下線(5 種)と打ち消し線。 */
   private def decorate(grid: Grid, flags: Int, ul: Int, px: Int, py: Int, span: Int, textColor: Int): Unit =
     val w = span * cw
-    val t = font.lineThickness
+    val t = font.underlineRows
     val color = if Color.kind(ul) == 0 then textColor else resolve(grid, ul, isFg = true)
     val ut = font.underlineTop
     if (flags & F.Underline) != 0 then decoBuf.rect(px, py + ut, px + w, py + ut + t, color)
@@ -518,7 +544,7 @@ final class Renderer(
         val dy = math.min(wave((px + i) % 4), ch - t - ut)
         decoBuf.rect(px + i, py + ut + dy, px + i + 1, py + ut + dy + t, color)
         i += 1
-    if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + t, textColor)
+    if (flags & F.Strike) != 0 then decoBuf.rect(px, py + font.strikeTop, px + w, py + font.strikeTop + font.lineThickness, textColor)
 
   /** 溜めたクアッドを描く(背景 → グリフ → 装飾の順)。 */
   private def flush(): Unit =
