@@ -1205,7 +1205,7 @@ object SearchSelfTest:
       yes("list", r.input.overlay.bottomLine.exists(l => l.contains("[1] https://a.org/x")))
       eq("label at the start", r.input.overlay.label(6, 0), '1'.toInt)
       eq("no label elsewhere", r.input.overlay.label(7, 0), 0)
-      eq("match highlight", (r.input.overlay.matchKind(6, 0), r.input.overlay.matchKind(20, 0), r.input.overlay.matchKind(30, 0)), (1, 1, 0))
+      eq("match highlight (hint candidates are kind 3, distinct from search matches)", (r.input.overlay.matchKind(6, 0), r.input.overlay.matchKind(20, 0), r.input.overlay.matchKind(30, 0)), (Overlay.HintMatch, Overlay.HintMatch, 0))
       eq("nothing sent", r.out, "")
     }
     test("hints: pressing a label copies the candidate to the clipboard and leaves hint mode") {
@@ -1401,13 +1401,13 @@ object SearchSelfTest:
         s.rig.input.exec(Action.SearchForward)
         s.rig.chars("o b")
         s.draw()
-        eq("focused match (the space cell)", s.corner(3, 0), 0xac4242)
+        eq("focused match (the space cell): alacritty colors.search.focused_match bg", s.corner(3, 0), 0xf4bf75)
         eq("outside", s.corner(7, 0), 0x181818)
         eq("prompt row", s.px(s.cw * 18, 2 * s.ch), 0xd8d8d8)
         s.rig.input.search.setQuery(s.rig.grid, "o")
         s.rig.input.search.step(sameDirection = true): Unit
         s.draw()
-        eq("other matches use the plain highlight", s.corner(1, 0), 0xf4bf75)
+        eq("other matches use colors.search.matches bg", s.corner(1, 0), 0xac4242)
         s.rig.key(256): Unit
         s.draw()
         eq("highlight gone", s.corner(1, 0), 0x181818)

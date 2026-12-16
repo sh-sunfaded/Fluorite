@@ -82,7 +82,7 @@ final class InputHandler(
       else if vi.active then Some(vi.status)
       else None
     def matchKind(x: Int, y: Int): Int =
-      if search.active then search.kindAt(x, y) else if hints.active then hints.matchAt(x, y) else 0
+      if search.active then search.kindAt(x, y) else if hints.active then (if hints.matchAt(x, y) != 0 then Overlay.HintMatch else 0) else 0
     def label(x: Int, y: Int): Int = if hints.active then hints.labelAt(x, y) else 0
     def viCursor: Option[(Int, Int)] = if vi.active then Some((vi.x, vi.y)) else None
     override def preedit: Array[Int] = ime.preedit
