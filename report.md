@@ -106,3 +106,32 @@ d50fec67513f1ecfb5a841af7dad6f755c53540fbe0dc639a77fb12765b61a89  src/main/scala
   7. objdump: ymm 参照は 8064 から 8834、vfmadd 系は 0 から 15。simdsn シンボル 35、fluorite_cpu_has_avx2_fma(T)と fluorite_cpu_check(t)を確認
   8. リリースバイナリサイズ: 7,320,400 B から 7,326,368 B(+5,968 B)。selftest バイナリは 11,292,952 B から 11,304,096 B
 - 未実施・持ち越し: 実機(devhost)での確認、非対応 CPU での負側実行確認、simd の実使用(M24 以降)
+
+## M24 simd_sn ホットパス適用(branch claude/m24-simd-hotpath)
+- 追加カーネル(Fluorite 側で追加、simd_sn upstream v0.1.0 には無い。SPDX LGPL-3.0-only、NOTICE に追記):
+```
+507a4190948e415bed616cf3ae36f2cb2fa28000172ff705697e6afe8add2881  src/main/resources/scala-native/simd/intk.c
+78bdbdd45bc21adad2545b532419dae7bc598b4c43d70fa52c97f9d6ae1eff72  src/main/resources/scala-native/simd/intk.h
+2d6e8155afa55285f37b723f3710ad3511b2909561e5e8c43ae68393b41aa8be  src/main/scala/simd/IntKernels.scala
+```
+  - simdsn_u8_ascii_run(p, n): 先頭から続く印字可能 ASCII(0x20-0x7e)の長さ。32 byte ずつ AVX2 で判定、末尾はスカラー
+  - simdsn_u32_mismatch(a, b, n): 最初に違う添字(全部同じなら n)
+  - simdsn_u32_fill(v, dst, n): 一括 fill
+  - 整列契約からの差分: float 系の 32 B 整列契約は維持せず、この 3 本は非整列の load/store(loadu / storeu)にした。Scala の配列は 32 B 整列でなく、整列を要求すると SIGSEGV の危険を呼び出し側へ押し付けるため。非整列でも動くので契約は緩いだけで、より安全
+  - Scala 側: src/main/scala/simd/IntKernels.scala(extern、手書きで gen には触れていない)と、範囲検査つきの入口 fluorite.c.SimdC(unsafe は c/ 層に閉じ込め)
+- 単体テスト(selftest、SimdSelfTest 10 ケース PASS): 既知入力、境界長 0/1/2/7/8/9/15/16/17/31/32/33/63/64/65/100/257、非整列の開始位置、全位置への停止 byte、スカラー参照との乱数比較、前後の番兵が無傷であること、範囲外の例外
+- Phase 1 配線(優先順):
+  1. VT パーサの ASCII run 走査(Vt.advance): **配線した**。残りが 32 byte 以上の時だけカーネル、短い残りは従来のスカラー。--bench 交互 5 回の中央値は before 213.6(211.6 216.9 212.3 213.6 216.9)から after 232.4 MiB/s(232.1 234.5 235.0 232.4 206.0)で約 +8.8%。ゲート 1 回目の mean は 223.7
+  2. セル配列の damage 比較: **配線せず(前提が成り立たない)**。Damage は M12 から push 型(書く側が物理行ごとの dirty を立てる)で、セル配列を前フレームと比べる経路は今のコードに無い。u32_mismatch の使い道になる比較は Hints / Search の小さい Arrays.equals だけで、ホットでなく、M18/M19 の確保削減の箇所とも近いため触っていない。カーネルと単体テストだけ入っている
+  3. 行クリア / スクロールの fill: **配線せず**。既に C(fl_cells_clear)で、見た目 0 は memset、それ以外は 16 B ずつの型紙書きになっている。セルは「cp, style」の 2 Int の組なので u32 の単値 fill では表せない(sid が 0 でない時だけ差が出るが、LF scroll の消去は 0 側が主で、利得が見込めない)。u32_fill は入っているが未使用
+- Phase 2(dispatch): 実装しない。AVX2+FMA がバイナリ全体の必須要件(M23、起動時 cpuid 検査)なので runtime dispatch は不要、simd_sn v0.2 の dispatch は Fluorite では採用しない(指示どおり記録のみ)
+- ゲート結果:
+  1. nativeLink / selftest/nativeLink: 警告 0、エラー 0
+  2. check.mjs: ALL OK
+  3. selftest: 全 PASS(M24 の 10 ケース含む)
+  4. parity 16 行 PASS、dumps 8 件は /tmp/m19-base 比で同一(M23 の main 先頭と同じ基準)
+  5. bench: 上記のとおり中央値で +8.8%(回帰なし)
+  6. --smoke: weston(x11 backend)+ Wayland で通過、終了コード 0
+  7. objdump: simdsn_u8_ascii_run に vpaddb / vpminub / vpcmpeqb / vpmovmskb(ymm)、SimdC.asciiRun から tail jump で呼ばれていることを確認。mismatch / fill もバイナリに入っている
+  8. リリースバイナリ: 7,326,368 B から 7,327,648 B(+1,280 B)。selftest バイナリ: 11,304,096 B から 11,380,592 B
+- 未実施: 実機(devhost)での bench / v3 マトリクス再計測(docs/device-check-m24.md、本人が実施)。配線 2・3 は上記の理由で見送り(PR に明記)
