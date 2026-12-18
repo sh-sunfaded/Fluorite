@@ -79,7 +79,10 @@ function stripCommentsAndStrings(src) {
   return out;
 }
 
+// 取り込み物 (simd_sn, そのままコピー。NOTICE 参照) は規約チェックの対象外
+const vendoredDir = join(root, "src/main/scala/simd") + "/";
 for (const f of walk(join(root, "src"))) {
+  if (f.startsWith(vendoredDir)) continue;
   const src = readFileSync(f, "utf8");
   const rel = relative(join(root, f.startsWith(join(root, "src/selftest")) ? "src/selftest/scala" : "src/main/scala"), f);
   if (!src.endsWith("\n")) fail(rel + ": no trailing newline");
