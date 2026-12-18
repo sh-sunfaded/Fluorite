@@ -1,0 +1,18 @@
+INFO: M2 alacritty escape list: 73/73 entries covered
+PASS: M2 vt parser: 304 cases (vte=34, alacritty-ESC=18, alacritty-CSI=187, alacritty-OSC=38, alacritty-DCS=2, extra=25), 4933 feeds (whole / byte-wise / every 2-way split)
+PASS: M3 grid: 242 cases
+INFO: M4 GL 4.6 (Core Profile) Mesa 26.3.0 / AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.4), font /nix/store/9in52340xwg0r3h0dzm6w925ixl2rq54-dejavu-fonts-2.37/share/fonts/truetype/DejaVuSansMono.ttf 10x19px
+PASS: M4 render: 99 cases
+PASS: M5 config: 117 cases
+PASS: M6 input: 143 cases
+PASS: M7 search: 148 cases
+PASS: M8 sync/kitty: 124 cases
+PASS: M9 parity: 69 cases
+INFO: M17 reader: 12388896 bytes, 1500000 lines, reads=32476 wakeups=1408 full-waits=1391
+PASS: M17 reader: 10 cases
+PASS: M20 ime: 19 cases
+PASS: M21 primary: 13 cases
+INFO: M22 GL 4.6 (Core Profile) Mesa 26.3.0 / AMD Radeon 860M Graphics (radeonsi, krackan1, ACO, DRM 3.64, 7.3.4), font /nix/store/9in52340xwg0r3h0dzm6w925ixl2rq54-dejavu-fonts-2.37/share/fonts/truetype/DejaVuSansMono.ttf 10x19px
+PASS: M22 opacity: 7 cases
+PASS: M24 simd kernels: 10 cases
+PASS: saw FLUORITE_M1_OK (captured 171 bytes)
