@@ -1,6 +1,6 @@
 package fluorite.app
 
-import fluorite.c.EglC
+import fluorite.c.{CpuC, EglC}
 import fluorite.core.*
 import fluorite.render.{Font, Renderer}
 
@@ -169,9 +169,13 @@ object ParitySelfTest:
       yes("bad number", Cli.parse(Array("--dump", "--size", "0x10")).isLeft)
       eq("stdin", Cli.parse(Array("--dump")).toOption.get.dumpFile, None)
     }
-    test("dump: the version is 0.1.2 and --bench is accepted") {
-      eq("version", Cli.Version, "fluorite 0.1.2")
+    test("dump: the version is 0.1.2 (requires AVX2+FMA) and --bench is accepted") {
+      eq("version", Cli.Version, "fluorite 0.1.2 (requires AVX2+FMA)")
       yes("bench", Cli.parse(Array("--bench")).toOption.exists(_.bench))
+    }
+    // 陰性(AVX2 / FMA の無い CPU が起動時に exit 2 すること)は、そういう機が無いので、机上で確かめた(c/fluorite_cpu.cpp の constructor)
+    test("cpu: this machine has AVX2+FMA, which the build requires (M23)") {
+      yes("avx2+fma", CpuC.hasAvx2Fma)
     }
 
   // ---- フォーカス報告

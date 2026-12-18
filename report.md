@@ -69,3 +69,40 @@ repo root の M19-作業指示書.md を claude code で実施した(4 コミッ
 ## 残作業(tag v0.1.0 まで)
 1. tag v0.1.0 を打つ(実機検収は 2026-12-15 に実施し、上記のとおり基準を満たした。採決どおり本人判断で)
 - 継続(v0.1 の外): perf exit=1 の原因確定(out/perf-real.md / out/m11/perf.md の内容確認)、Screen の器入れ替え使い回しと lazy refresh の焦点追従座標の端 case は v0.2 候補、none GC 1 時間再測定も v0.2 判断材料
+
+## M23 simd_sn 採用スパイク(branch claude/m23-simd-sn)
+- 目的: simd_sn を取り込み、AVX2+FMA をバイナリ全体の要件にして起動時 cpuid 検査を入れ、全ゲートを緑にする。fluorite.* から simd は使わない(ホットパスへの適用は M24 以降)
+- 取り込み元: sh-sunfaded/simd_sn commit b4a07051aed09e784da6c1c69d1422523b93a76a(v0.1.0、LGPL-3.0-only)。Scala 8 本と C/H 8 本をそのままコピー(SPDX ヘッダ保持、改変なし)。帰属は NOTICE に記載
+- 取り込みファイルと sha256:
+```
+a2caf46ec5cd725d44ed5666536b6d997d85d123ecc2c9fc095c71431ae41ba4  src/main/resources/scala-native/simd/avx2.c
+d30125160bc511c167ae0e02131adcda6a2aaff38d12f722b72c24e087141c1e  src/main/resources/scala-native/simd/avx2.h
+33a1d5325aff5137876f3e37c0ae545814492f84b40e048b16b99dc9f7f236f2  src/main/resources/scala-native/simd/avx512.c
+59e485725d20491d061588b9a294bee7b9b52da85023b906b2b9f2fe567cc54f  src/main/resources/scala-native/simd/avx512.h
+28b7417de18d9e59fa4a70b602a6bf90b003d8a6563ea44a33b4e8e081dc62a7  src/main/resources/scala-native/simd/common.c
+ff7c3e6a2e38293d03387f1597396eb5d22377de9e78f9efbb75c1331a4f366d  src/main/resources/scala-native/simd/common.h
+1541f1c0fe91e616d88b40730b5d1648833e4744fe49ca416fb607aa928e11e6  src/main/resources/scala-native/simd/sse.c
+fbd5f3642d2afcd501cffc6da784b070568e30c795ff11fb80de3f57ac30516d  src/main/resources/scala-native/simd/sse.h
+399fa44a60ce44c6357acbf83a0612360edb39a1ea81363e477517b086dba636  src/main/scala/simd/Batch.scala
+d159e50d7d9593a00a6e67d535bdbff23dad3b9ef51eb584496f16c5c2116902  src/main/scala/simd/Vec.scala
+9125693b0f943203f3117c21be3792a8f3778ebfb5090638cecff2299a344b2b  src/main/scala/simd/VecOps.scala
+9cfaaae1c6407cd0a95f76e9ca2b86f77c3fd8debb9a5355bcad87ea0fc6da98  src/main/scala/simd/gen/simd.gen.avx512.scala
+f8be59c23d7d2387a56236784e890e2009951a3e0f19be4925194fe5d1ff2f8b  src/main/scala/simd/gen/simd.gen.common.scala
+d50fec67513f1ecfb5a841af7dad6f755c53540fbe0dc639a77fb12765b61a89  src/main/scala/simd/gen/simd.gen.scala
+7f6e2773a442574fe8eba1e671981ba34fe70482532b20dc711d59d2793400ff  src/main/scala/simd/gen/simd.gen.sse.scala
+4233b32a7063e2f044388618b9fbf99e05acf31bdf9a5aada6784ab2d19062eb  src/main/scala/simd/package.scala
+```
+- build.sbt: compileOptions に -mavx2 -mfma -ffp-contract=off -DNDEBUG、linkingOptions に -mavx2 -mfma を追加。Mode は releaseFast のまま(simd_sn 本家の releaseFull + LTO thin とは異なる。差分として記録)。GC は Boehm(初期 128 MiB / 最大 1 GiB)のまま不変
+- 注記: -ffp-contract=off は C のみに効き、Scala 側の NIR 由来 .ll には効かない。-DNDEBUG は nativelib C の assert を消す(既知の影響)。compileOptions は .ll にも適用されるため、-mavx2 -mfma は事実上バイナリ全体の要件になる
+- cpuid 検査: c/fluorite_cpu.cpp に int fluorite_cpu_has_avx2_fma(void) と constructor(101) の起動検査。非対応 CPU では stderr に「fluorite: this build requires a CPU with AVX2+FMA」を出して exit 2。app/Main.scala には検査を置かない。--version は「fluorite 0.1.2 (requires AVX2+FMA)」。この検査 .cpp は -mavx2 なしでコンパイルされる(AVX2 命令を踏む前に判定するため)
+- 負側の確認は机上のみ: 非対応 CPU が無いため実行確認はしていない。constructor は main より前に走り、__builtin_cpu_supports の偽で write + _exit(2) へ落ちることをコードで確認した
+- ゲート結果:
+  1. nativeLink と selftest/nativeLink: 警告 0、エラー 0(-Werror。vendored Scala は Scala 3.9.0 / SN 0.5.13 で無改変のままコンパイル通過)
+  2. tools/check.mjs: ALL OK。vendored の src/main/scala/simd/ は byte 同一を保つため、末尾改行と package==dir の規約チェックから除外した(check.mjs に除外を 1 箇所追加)
+  3. selftest: 全 PASS(新規テスト cpu: this machine has AVX2+FMA 含む)。M6「big paste into cat」は既知の flaky で、M23 ビルドで 4 回中 2 回の初回失敗を見たが、その後の比較(M23 後 3 回 / main 先頭 3 回)はどちらも FAIL 0。M23 起因の悪化とは言えないが、flaky 率の厳密比較は未実施
+  4. parity 16 行 PASS、ダンプ 8 本は main 先頭(d6940da)と byte 同一
+  5. --bench: main 先頭 median 218.0 MiB/s(5 回: 217.7 219.9 217.7 218.0 220.3)。M23 後は同条件の再測定で median 214.8 MiB/s(216.3 212.8 217.6 214.8 214.3)、同時に測り直した main 先頭は median 211.8 MiB/s(215.4 211.8 217.1 211.4 205.6)。いずれも ±5% 以内
+  6. --smoke: weston(x11 backend)+ Wayland で通過(frame callback 3 要求 / 2 完了 / timeout 0、リサイズ 1 回、終了コード 0)
+  7. objdump: ymm 参照は 8064 から 8834、vfmadd 系は 0 から 15。simdsn シンボル 35、fluorite_cpu_has_avx2_fma(T)と fluorite_cpu_check(t)を確認
+  8. リリースバイナリサイズ: 7,320,400 B から 7,326,368 B(+5,968 B)。selftest バイナリは 11,292,952 B から 11,304,096 B
+- 未実施・持ち越し: 実機(devhost)での確認、非対応 CPU での負側実行確認、simd の実使用(M24 以降)

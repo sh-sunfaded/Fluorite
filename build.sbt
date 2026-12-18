@@ -28,7 +28,7 @@ val pgoFlags: Seq[String] = sys.env.getOrElse("FLUORITE_PGO", "") match {
 val pgoLinkFlags: Seq[String] = if pgoFlags.contains("-fprofile-generate") then pgoFlags else Nil
 // PGO のビルドは c/ の .o を別の場所に置き、既定ビルドの .o と混ざらないようにする
 val cppObjDir = if pgoFlags.isEmpty then file("target/c-objs") else file(s"target/c-objs-pgo-${pgoFlags.mkString(" ").hashCode.toHexString}")
-val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_x11.cpp") -> "fluorite_x11.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o")
+val cppSources = Seq(file("c/simdutf/simdutf.cpp") -> "simdutf.o", file("c/fluorite_utf8.cpp") -> "fluorite_utf8.o", file("c/fluorite_egl.cpp") -> "fluorite_egl.o", file("c/fluorite_cells.cpp") -> "fluorite_cells.o", file("c/fluorite_wayland.cpp") -> "fluorite_wayland.o", file("c/fluorite_x11.cpp") -> "fluorite_x11.o", file("c/fluorite_reader.cpp") -> "fluorite_reader.o", file("c/fluorite_cpu.cpp") -> "fluorite_cpu.o")
 val cppObjects = taskKey[Unit]("compile c/*.cpp (C++17) into target/c-objs/*.o")
 
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
@@ -45,8 +45,12 @@ def fluoriteNative(baseName: String): scala.scalanative.build.NativeConfig => sc
        .withGarbageCollectorConfig(_.withInitialHeapSize(MemorySize.mb(128)).withMaxHeapSize(MemorySize.gb(1)))
        .withMode(scala.scalanative.build.Mode.releaseFast)
        .withBaseName(baseName)
-       .withCompileOptions(c.compileOptions ++ pgoFlags)
-       .withLinkingOptions(c.linkingOptions ++ pgoLinkFlags ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", "-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
+       // M23: simd_sn(src/main/scala/simd + src/main/resources/scala-native/simd をベンダリング)のため、AVX2+FMA をバイナリ全体の必須要件にする。
+       // compileOptions は resources の C と Scala の .ll の両方に掛かる。-ffp-contract=off は C のコンパイル(clang のフロントエンド)だけに効き、
+       // Scala Native が出す .ll の float 演算には効かない(.ll は最初から fma への縮約を許さない形で出る)。-DNDEBUG は nativelib の C の assert も消す。
+       // 非対応 CPU は起動時に c/fluorite_cpu.cpp の constructor が cpuid で検出して exit 2 する。
+       .withCompileOptions(c.compileOptions ++ Seq("-mavx2", "-mfma", "-ffp-contract=off", "-DNDEBUG") ++ pgoFlags)
+       .withLinkingOptions(c.linkingOptions ++ Seq("-mavx2", "-mfma") ++ pgoLinkFlags ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", "-lglfw", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp"))
 }
 
 lazy val root = (project in file("."))
