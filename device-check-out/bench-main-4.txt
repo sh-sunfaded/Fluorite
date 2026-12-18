@@ -1,0 +1,18 @@
+bench: pure LF scroll (x CR LF)     32 MiB in 0.248 s = 128.8 MiB/s
+bench: ascii lines (scrolling)      32 MiB in 0.036 s = 885.4 MiB/s
+bench: sgr colors (scrolling)       32 MiB in 0.101 s = 315.7 MiB/s
+bench: wide chars (scrolling)       32 MiB in 0.050 s = 645.5 MiB/s
+bench: cursor movement              32 MiB in 0.130 s = 246.1 MiB/s
+bench: dense unicode / emoji        32 MiB in 0.082 s = 392.4 MiB/s
+bench: mean 435.6 MiB/s
+micro: print ascii (no scroll)          grid   2107.4 MiB/s   parser only    731.5 MiB/s
+micro: print wide (no scroll)           grid    102.5 MiB/s   parser only   1266.4 MiB/s
+micro: LF (scroll)                      grid    126.7 MiB/s   parser only    492.5 MiB/s
+micro: CR LF + short text               grid    128.9 MiB/s   parser only    363.7 MiB/s
+micro: SGR single (31m)                 grid    427.7 MiB/s   parser only    589.0 MiB/s
+micro: SGR reset (0m)                   grid    371.3 MiB/s   parser only    513.9 MiB/s
+micro: SGR multi (1;38;2;..;48;5;..)    grid    570.2 MiB/s   parser only    853.1 MiB/s
+micro: CUP (10;20H)                     grid    490.2 MiB/s   parser only    676.4 MiB/s
+micro: CUF / CUU (C, A)                 grid    339.5 MiB/s   parser only    395.4 MiB/s
+micro: EL (K)                           grid    158.8 MiB/s   parser only    394.0 MiB/s
+micro: OSC title                        grid     17.5 MiB/s   parser only     82.4 MiB/s
