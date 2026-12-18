@@ -236,8 +236,10 @@ final class VtParser(handler: TermHandler):
       val b = bytes(i) & 0xff
       if st == SGround && utf8Count == 0 && b >= 0x20 && b < 0x7f then
         // 印字可能な ASCII の連続はまとめて渡す(1 文字ずつの print と同じ結果になる)
+        // 残りが VecAsciiMin バイト以上なら C の AVX2 カーネル(simdsn_u8_ascii_run)で run の終わりを探す。短い残りは 1 バイトずつの方が速い
         var j = i + 1
-        while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
+        if end - j >= VtParser.VecAsciiMin then j += fluorite.c.SimdC.asciiRun(bytes, j, end)
+        else while j < end && { val c = bytes(j); c >= 0x20 && c < 0x7f } do j += 1
         if grid ne null then grid.printAscii(bytes, i, j) else handler.printAscii(bytes, i, j)
         i = j
       else if b >= 0x80 && st == SGround && utf8Count == 0 then
@@ -639,6 +641,8 @@ final class VtParser(handler: TermHandler):
     oscNum = 0
 
 object VtParser:
+  /** ASCII run の終わりを C のカーネルで探す最小の残りバイト数(これより短い残りは Scala の 1 バイトずつ)。 */
+  private final val VecAsciiMin = 32
   // 状態の番号(ParserState の ordinal と同じ順)
   private final val SGround = 0
   private final val SEscape = 1
