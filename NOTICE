@@ -8,7 +8,12 @@ simd_sn (vendored, M23)
   Version:  v0.1.0, commit b4a07051aed09e784da6c1c69d1422523b93a76a
   License:  LGPL-3.0-only (SPDX-License-Identifier in each file; same license as Fluorite)
   Changes:  none at the time of vendoring (the sha256 of each file is recorded in report.md, section M23)
-  Note:     the SIMD code is not called from fluorite.* yet (spike). It requires AVX2+FMA, which is now a requirement of the whole binary.
+  Note:     the vendored float code is not called from fluorite.*. It requires AVX2+FMA, which is now a requirement of the whole binary.
+
+Fluorite-side additions to the simd package (M24)
+  Files:    src/main/resources/scala-native/simd/intk.c, intk.h; src/main/scala/simd/IntKernels.scala
+  Added by Fluorite (not part of simd_sn upstream v0.1.0), LGPL-3.0-only. Integer / byte Batch kernels:
+  simdsn_u8_ascii_run, simdsn_u32_mismatch, simdsn_u32_fill. Unaligned loads and stores (no 32-byte contract).
 
 simdutf (vendored, c/simdutf)
   See c/simdutf for the upstream license files.
