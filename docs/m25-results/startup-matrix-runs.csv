@@ -1,0 +1,241 @@
+matrix,slot,cond,app,order,wall_s,rc,glfw_variant,glfw_sha256_prefix12,fonts_mapped_count,read_bytes
+M1,0,W,Fluorite,FL-first,0.2612,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,0,W,kuraokami,FL-first,0.0658,0,n/a (kuraokami),,5,0
+M1,1,W,kuraokami,KO-first,0.0681,0,n/a (kuraokami),,5,0
+M1,1,W,Fluorite,KO-first,0.276,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,2,W,Fluorite,FL-first,0.271,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,2,W,kuraokami,FL-first,0.067,0,n/a (kuraokami),,5,0
+M1,3,W,kuraokami,KO-first,0.0655,0,n/a (kuraokami),,5,0
+M1,3,W,Fluorite,KO-first,0.2771,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,4,W,Fluorite,FL-first,0.2647,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,4,W,kuraokami,FL-first,0.0645,0,n/a (kuraokami),,5,0
+M1,5,W,kuraokami,KO-first,0.0635,0,n/a (kuraokami),,5,0
+M1,5,W,Fluorite,KO-first,0.278,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,6,W,Fluorite,FL-first,0.2605,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,6,W,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,5,0
+M1,7,W,kuraokami,KO-first,0.0684,0,n/a (kuraokami),,5,0
+M1,7,W,Fluorite,KO-first,0.2779,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,8,W,Fluorite,FL-first,0.2598,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,8,W,kuraokami,FL-first,0.0655,0,n/a (kuraokami),,5,0
+M1,9,W,kuraokami,KO-first,0.0607,0,n/a (kuraokami),,5,0
+M1,9,W,Fluorite,KO-first,0.2711,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,10,W,Fluorite,FL-first,0.2594,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,10,W,kuraokami,FL-first,0.0622,0,n/a (kuraokami),,5,0
+M1,11,W,kuraokami,KO-first,0.0625,0,n/a (kuraokami),,5,0
+M1,11,W,Fluorite,KO-first,0.2752,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,12,W,Fluorite,FL-first,0.2769,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,12,W,kuraokami,FL-first,0.0714,0,n/a (kuraokami),,5,0
+M1,13,W,kuraokami,KO-first,0.0651,0,n/a (kuraokami),,5,0
+M1,13,W,Fluorite,KO-first,0.2697,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,14,W,Fluorite,FL-first,0.2632,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,14,W,kuraokami,FL-first,0.0605,0,n/a (kuraokami),,5,0
+M1,15,W,kuraokami,KO-first,0.0659,0,n/a (kuraokami),,5,0
+M1,15,W,Fluorite,KO-first,0.2761,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,16,W,Fluorite,FL-first,0.2757,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,16,W,kuraokami,FL-first,0.0666,0,n/a (kuraokami),,5,0
+M1,17,W,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,5,0
+M1,17,W,Fluorite,KO-first,0.273,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,18,W,Fluorite,FL-first,0.2734,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M1,18,W,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,5,0
+M1,19,W,kuraokami,KO-first,0.0664,0,n/a (kuraokami),,5,0
+M1,19,W,Fluorite,KO-first,0.2809,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,0,A,Fluorite,FL-first,0.2699,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,0,A,kuraokami,FL-first,0.0602,0,n/a (kuraokami),,5,0
+M2,1,B,kuraokami,KO-first,0.1061,0,n/a (kuraokami),,5,7127040
+M2,1,B,Fluorite,KO-first,0.3215,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,2,A,Fluorite,FL-first,0.2696,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,2,A,kuraokami,FL-first,0.0662,0,n/a (kuraokami),,5,0
+M2,3,B,kuraokami,KO-first,0.107,0,n/a (kuraokami),,5,7127040
+M2,3,B,Fluorite,KO-first,0.3191,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,4,A,Fluorite,FL-first,0.2661,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,4,A,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,5,0
+M2,5,B,kuraokami,KO-first,0.1062,0,n/a (kuraokami),,5,7127040
+M2,5,B,Fluorite,KO-first,0.3127,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,6,A,Fluorite,FL-first,0.2767,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,6,A,kuraokami,FL-first,0.0611,0,n/a (kuraokami),,5,0
+M2,7,B,kuraokami,KO-first,0.1082,0,n/a (kuraokami),,5,7127040
+M2,7,B,Fluorite,KO-first,0.3106,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,8,A,Fluorite,FL-first,0.2795,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,8,A,kuraokami,FL-first,0.0664,0,n/a (kuraokami),,5,0
+M2,9,B,kuraokami,KO-first,0.106,0,n/a (kuraokami),,5,7127040
+M2,9,B,Fluorite,KO-first,0.3084,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,10,A,Fluorite,FL-first,0.2742,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,10,A,kuraokami,FL-first,0.0651,0,n/a (kuraokami),,5,0
+M2,11,B,kuraokami,KO-first,0.1095,0,n/a (kuraokami),,5,7127040
+M2,11,B,Fluorite,KO-first,0.3116,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,12,A,Fluorite,FL-first,0.2687,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,12,A,kuraokami,FL-first,0.0627,0,n/a (kuraokami),,5,0
+M2,13,B,kuraokami,KO-first,0.1097,0,n/a (kuraokami),,5,7127040
+M2,13,B,Fluorite,KO-first,0.3133,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,14,A,Fluorite,FL-first,0.2644,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,14,A,kuraokami,FL-first,0.0604,0,n/a (kuraokami),,5,0
+M2,15,B,kuraokami,KO-first,0.1057,0,n/a (kuraokami),,5,7127040
+M2,15,B,Fluorite,KO-first,0.3198,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,16,A,Fluorite,FL-first,0.2772,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,16,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,5,0
+M2,17,B,kuraokami,KO-first,0.1138,0,n/a (kuraokami),,5,7127040
+M2,17,B,Fluorite,KO-first,0.3203,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M2,18,A,Fluorite,FL-first,0.2758,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M2,18,A,kuraokami,FL-first,0.0666,0,n/a (kuraokami),,5,0
+M2,19,B,kuraokami,KO-first,0.1081,0,n/a (kuraokami),,5,7127040
+M2,19,B,Fluorite,KO-first,0.3211,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,7360512
+M3,0,A,Fluorite,FL-first,0.2676,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,0,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,5,0
+M3,1,B,kuraokami,KO-first,0.0685,0,n/a (kuraokami),,5,0
+M3,1,B,Fluorite,KO-first,0.2706,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,2,A,Fluorite,FL-first,0.2685,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,2,A,kuraokami,FL-first,0.0702,0,n/a (kuraokami),,5,0
+M3,3,B,kuraokami,KO-first,0.0701,0,n/a (kuraokami),,5,0
+M3,3,B,Fluorite,KO-first,0.2602,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,4,A,Fluorite,FL-first,0.2674,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,4,A,kuraokami,FL-first,0.0603,0,n/a (kuraokami),,5,0
+M3,5,B,kuraokami,KO-first,0.0651,0,n/a (kuraokami),,5,0
+M3,5,B,Fluorite,KO-first,0.2774,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,6,A,Fluorite,FL-first,0.273,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,6,A,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,5,0
+M3,7,B,kuraokami,KO-first,0.0681,0,n/a (kuraokami),,5,0
+M3,7,B,Fluorite,KO-first,0.2675,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,8,A,Fluorite,FL-first,0.2784,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,8,A,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,5,0
+M3,9,B,kuraokami,KO-first,0.0683,0,n/a (kuraokami),,5,0
+M3,9,B,Fluorite,KO-first,0.2785,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,10,A,Fluorite,FL-first,0.2732,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,10,A,kuraokami,FL-first,0.0676,0,n/a (kuraokami),,5,0
+M3,11,B,kuraokami,KO-first,0.0663,0,n/a (kuraokami),,5,0
+M3,11,B,Fluorite,KO-first,0.2804,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,12,A,Fluorite,FL-first,0.2798,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,12,A,kuraokami,FL-first,0.0703,0,n/a (kuraokami),,5,0
+M3,13,B,kuraokami,KO-first,0.071,0,n/a (kuraokami),,5,0
+M3,13,B,Fluorite,KO-first,0.2766,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,14,A,Fluorite,FL-first,0.2686,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,14,A,kuraokami,FL-first,0.0686,0,n/a (kuraokami),,5,0
+M3,15,B,kuraokami,KO-first,0.0644,0,n/a (kuraokami),,5,0
+M3,15,B,Fluorite,KO-first,0.2705,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,16,A,Fluorite,FL-first,0.2794,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,16,A,kuraokami,FL-first,0.0626,0,n/a (kuraokami),,5,0
+M3,17,B,kuraokami,KO-first,0.0665,0,n/a (kuraokami),,5,0
+M3,17,B,Fluorite,KO-first,0.2651,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,18,A,Fluorite,FL-first,0.2802,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M3,18,A,kuraokami,FL-first,0.0664,0,n/a (kuraokami),,5,0
+M3,19,B,kuraokami,KO-first,0.0678,0,n/a (kuraokami),,5,0
+M3,19,B,Fluorite,KO-first,0.2716,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,0,A,Fluorite,FL-first,0.2812,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,0,A,kuraokami,FL-first,0.0679,0,n/a (kuraokami),,5,0
+M4,1,B,kuraokami,KO-first,0.0598,0,n/a (kuraokami),,7,0
+M4,1,B,Fluorite,KO-first,0.2715,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,2,A,Fluorite,FL-first,0.2754,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,2,A,kuraokami,FL-first,0.0685,0,n/a (kuraokami),,5,0
+M4,3,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,8,0
+M4,3,B,Fluorite,KO-first,0.282,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,4,A,Fluorite,FL-first,0.2698,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,4,A,kuraokami,FL-first,0.0694,0,n/a (kuraokami),,5,0
+M4,5,B,kuraokami,KO-first,0.0692,0,n/a (kuraokami),,7,0
+M4,5,B,Fluorite,KO-first,0.272,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,6,A,Fluorite,FL-first,0.2754,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,6,A,kuraokami,FL-first,0.0604,0,n/a (kuraokami),,5,0
+M4,7,B,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,8,0
+M4,7,B,Fluorite,KO-first,0.2735,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,8,A,Fluorite,FL-first,0.2632,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,8,A,kuraokami,FL-first,0.0605,0,n/a (kuraokami),,5,0
+M4,9,B,kuraokami,KO-first,0.0671,0,n/a (kuraokami),,8,0
+M4,9,B,Fluorite,KO-first,0.2661,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,10,A,Fluorite,FL-first,0.2777,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,10,A,kuraokami,FL-first,0.0606,0,n/a (kuraokami),,5,0
+M4,11,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,7,0
+M4,11,B,Fluorite,KO-first,0.2693,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,12,A,Fluorite,FL-first,0.2775,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,12,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,5,0
+M4,13,B,kuraokami,KO-first,0.066,0,n/a (kuraokami),,8,0
+M4,13,B,Fluorite,KO-first,0.2607,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,14,A,Fluorite,FL-first,0.2613,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,14,A,kuraokami,FL-first,0.0625,0,n/a (kuraokami),,5,0
+M4,15,B,kuraokami,KO-first,0.0584,0,n/a (kuraokami),,8,0
+M4,15,B,Fluorite,KO-first,0.2689,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,16,A,Fluorite,FL-first,0.2711,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,16,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,5,0
+M4,17,B,kuraokami,KO-first,0.069,0,n/a (kuraokami),,8,0
+M4,17,B,Fluorite,KO-first,0.2776,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,18,A,Fluorite,FL-first,0.2764,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+M4,18,A,kuraokami,FL-first,0.0648,0,n/a (kuraokami),,5,0
+M4,19,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,7,0
+M4,19,B,Fluorite,KO-first,0.2604,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+C1,0,A,Fluorite,FL-first,0.2674,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,0,A,kuraokami,FL-first,0.0656,0,n/a (kuraokami),,5,0
+C1,1,B,kuraokami,KO-first,0.0646,0,n/a (kuraokami),,5,0
+C1,1,B,Fluorite,KO-first,0.2541,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,2,A,Fluorite,FL-first,0.2637,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,2,A,kuraokami,FL-first,0.0662,0,n/a (kuraokami),,5,0
+C1,3,B,kuraokami,KO-first,0.0613,0,n/a (kuraokami),,5,0
+C1,3,B,Fluorite,KO-first,0.2524,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,4,A,Fluorite,FL-first,0.2636,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,4,A,kuraokami,FL-first,0.0691,0,n/a (kuraokami),,5,0
+C1,5,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,5,0
+C1,5,B,Fluorite,KO-first,0.2509,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,6,A,Fluorite,FL-first,0.273,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,6,A,kuraokami,FL-first,0.065,0,n/a (kuraokami),,5,0
+C1,7,B,kuraokami,KO-first,0.0606,0,n/a (kuraokami),,5,0
+C1,7,B,Fluorite,KO-first,0.2549,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,8,A,Fluorite,FL-first,0.2629,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,8,A,kuraokami,FL-first,0.0633,0,n/a (kuraokami),,5,0
+C1,9,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,5,0
+C1,9,B,Fluorite,KO-first,0.2698,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,10,A,Fluorite,FL-first,0.2635,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,10,A,kuraokami,FL-first,0.0678,0,n/a (kuraokami),,5,0
+C1,11,B,kuraokami,KO-first,0.0661,0,n/a (kuraokami),,5,0
+C1,11,B,Fluorite,KO-first,0.2634,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,12,A,Fluorite,FL-first,0.2753,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,12,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,5,0
+C1,13,B,kuraokami,KO-first,0.0661,0,n/a (kuraokami),,5,0
+C1,13,B,Fluorite,KO-first,0.2583,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,14,A,Fluorite,FL-first,0.2589,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,14,A,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,5,0
+C1,15,B,kuraokami,KO-first,0.0662,0,n/a (kuraokami),,5,0
+C1,15,B,Fluorite,KO-first,0.2501,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,16,A,Fluorite,FL-first,0.277,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,16,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,5,0
+C1,17,B,kuraokami,KO-first,0.0693,0,n/a (kuraokami),,5,0
+C1,17,B,Fluorite,KO-first,0.2651,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+C1,18,A,Fluorite,FL-first,0.2628,0,built-3.4.0-unpatched,6f8d84656ac3,6,0
+C1,18,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,5,0
+C1,19,B,kuraokami,KO-first,0.0666,0,n/a (kuraokami),,5,0
+C1,19,B,Fluorite,KO-first,0.2498,0,built-3.4.0-patched-lazy-cursor,661160f966e4,6,0
+F1,0,A,Fluorite,FL-first,0.2708,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,0,A,kuraokami,FL-first,0.0644,0,n/a (kuraokami),,5,0
+F1,1,B,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,3,0
+F1,1,B,Fluorite,KO-first,0.25,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,2,A,Fluorite,FL-first,0.262,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,2,A,kuraokami,FL-first,0.063,0,n/a (kuraokami),,5,0
+F1,3,B,kuraokami,KO-first,0.066,0,n/a (kuraokami),,3,0
+F1,3,B,Fluorite,KO-first,0.2645,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,4,A,Fluorite,FL-first,0.279,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,4,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,5,0
+F1,5,B,kuraokami,KO-first,0.061,0,n/a (kuraokami),,3,0
+F1,5,B,Fluorite,KO-first,0.2528,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,6,A,Fluorite,FL-first,0.2626,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,6,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,5,0
+F1,7,B,kuraokami,KO-first,0.0624,0,n/a (kuraokami),,3,0
+F1,7,B,Fluorite,KO-first,0.2751,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,8,A,Fluorite,FL-first,0.2608,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,8,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,5,0
+F1,9,B,kuraokami,KO-first,0.0617,0,n/a (kuraokami),,3,0
+F1,9,B,Fluorite,KO-first,0.2695,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,10,A,Fluorite,FL-first,0.2624,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,10,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,5,0
+F1,11,B,kuraokami,KO-first,0.061,0,n/a (kuraokami),,3,0
+F1,11,B,Fluorite,KO-first,0.2731,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,12,A,Fluorite,FL-first,0.2642,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,12,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,5,0
+F1,13,B,kuraokami,KO-first,0.0611,0,n/a (kuraokami),,3,0
+F1,13,B,Fluorite,KO-first,0.2701,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,14,A,Fluorite,FL-first,0.2764,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,14,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,5,0
+F1,15,B,kuraokami,KO-first,0.0618,0,n/a (kuraokami),,3,0
+F1,15,B,Fluorite,KO-first,0.258,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,16,A,Fluorite,FL-first,0.2794,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,16,A,kuraokami,FL-first,0.0684,0,n/a (kuraokami),,5,0
+F1,17,B,kuraokami,KO-first,0.0635,0,n/a (kuraokami),,3,0
+F1,17,B,Fluorite,KO-first,0.277,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
+F1,18,A,Fluorite,FL-first,0.2679,0,system-fedora-glfw-3.4-8,9db209a3b9bf,6,0
+F1,18,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,5,0
+F1,19,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,3,0
+F1,19,B,Fluorite,KO-first,0.2739,0,system-fedora-glfw-3.4-8,9db209a3b9bf,5,0
