@@ -1,0 +1,321 @@
+matrix,slot,cond,app,order,wall_s,rc,glfw_variant,glfw_sha256,binary_sha256,binary_sha_source,fonts_mapped_count,rchar,read_bytes,source_file
+C1,0,A,Fluorite,FL-first,0.2674,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981287,0,C1/runs.csv
+C1,0,A,kuraokami,FL-first,0.0656,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,1,B,Fluorite,KO-first,0.2541,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928726,0,C1/runs.csv
+C1,1,B,kuraokami,KO-first,0.0646,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,2,A,Fluorite,FL-first,0.2637,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981338,0,C1/runs.csv
+C1,2,A,kuraokami,FL-first,0.0662,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,3,B,Fluorite,KO-first,0.2524,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928489,0,C1/runs.csv
+C1,3,B,kuraokami,KO-first,0.0613,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,4,A,Fluorite,FL-first,0.2636,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981311,0,C1/runs.csv
+C1,4,A,kuraokami,FL-first,0.0691,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,5,B,Fluorite,KO-first,0.2509,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928457,0,C1/runs.csv
+C1,5,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,6,A,Fluorite,FL-first,0.273,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981287,0,C1/runs.csv
+C1,6,A,kuraokami,FL-first,0.065,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,7,B,Fluorite,KO-first,0.2549,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928351,0,C1/runs.csv
+C1,7,B,kuraokami,KO-first,0.0606,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,8,A,Fluorite,FL-first,0.2629,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981393,0,C1/runs.csv
+C1,8,A,kuraokami,FL-first,0.0633,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,9,B,Fluorite,KO-first,0.2698,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928547,0,C1/runs.csv
+C1,9,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,10,A,Fluorite,FL-first,0.2635,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981319,0,C1/runs.csv
+C1,10,A,kuraokami,FL-first,0.0678,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,11,B,Fluorite,KO-first,0.2634,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928563,0,C1/runs.csv
+C1,11,B,kuraokami,KO-first,0.0661,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,12,A,Fluorite,FL-first,0.2753,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981278,0,C1/runs.csv
+C1,12,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,13,B,Fluorite,KO-first,0.2583,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928645,0,C1/runs.csv
+C1,13,B,kuraokami,KO-first,0.0661,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,14,A,Fluorite,FL-first,0.2589,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981458,0,C1/runs.csv
+C1,14,A,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,15,B,Fluorite,KO-first,0.2501,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928611,0,C1/runs.csv
+C1,15,B,kuraokami,KO-first,0.0662,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,16,A,Fluorite,FL-first,0.277,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981319,0,C1/runs.csv
+C1,16,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,17,B,Fluorite,KO-first,0.2651,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928367,0,C1/runs.csv
+C1,17,B,kuraokami,KO-first,0.0693,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,18,A,Fluorite,FL-first,0.2628,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,,not recorded per run (see report §2),6,13981499,0,C1/runs.csv
+C1,18,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,19,B,Fluorite,KO-first,0.2498,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,,not recorded per run (see report §2),6,5928538,0,C1/runs.csv
+C1,19,B,kuraokami,KO-first,0.0666,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,C1/runs.csv
+C1,20,A,Fluorite,FL-first,0.2677,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981369,0,C1/runs-ext.csv
+C1,20,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,21,B,Fluorite,KO-first,0.258,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928531,0,C1/runs-ext.csv
+C1,21,B,kuraokami,KO-first,0.068,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,22,A,Fluorite,FL-first,0.263,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981515,0,C1/runs-ext.csv
+C1,22,A,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,23,B,Fluorite,KO-first,0.249,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928465,0,C1/runs-ext.csv
+C1,23,B,kuraokami,KO-first,0.0625,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,24,A,Fluorite,FL-first,0.2761,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981442,0,C1/runs-ext.csv
+C1,24,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,25,B,Fluorite,KO-first,0.2531,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928457,0,C1/runs-ext.csv
+C1,25,B,kuraokami,KO-first,0.0688,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,26,A,Fluorite,FL-first,0.2609,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981246,0,C1/runs-ext.csv
+C1,26,A,kuraokami,FL-first,0.0673,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,27,B,Fluorite,KO-first,0.2699,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928530,0,C1/runs-ext.csv
+C1,27,B,kuraokami,KO-first,0.0646,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,28,A,Fluorite,FL-first,0.2648,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981466,0,C1/runs-ext.csv
+C1,28,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,29,B,Fluorite,KO-first,0.2648,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928514,0,C1/runs-ext.csv
+C1,29,B,kuraokami,KO-first,0.0657,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,30,A,Fluorite,FL-first,0.264,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981392,0,C1/runs-ext.csv
+C1,30,A,kuraokami,FL-first,0.0658,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,31,B,Fluorite,KO-first,0.2491,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928693,0,C1/runs-ext.csv
+C1,31,B,kuraokami,KO-first,0.0649,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,32,A,Fluorite,FL-first,0.2683,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981392,0,C1/runs-ext.csv
+C1,32,A,kuraokami,FL-first,0.0653,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,33,B,Fluorite,KO-first,0.2692,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928523,0,C1/runs-ext.csv
+C1,33,B,kuraokami,KO-first,0.0632,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,34,A,Fluorite,FL-first,0.2627,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981289,0,C1/runs-ext.csv
+C1,34,A,kuraokami,FL-first,0.0663,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,35,B,Fluorite,KO-first,0.259,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928481,0,C1/runs-ext.csv
+C1,35,B,kuraokami,KO-first,0.0668,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,36,A,Fluorite,FL-first,0.2801,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981360,0,C1/runs-ext.csv
+C1,36,A,kuraokami,FL-first,0.0602,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,37,B,Fluorite,KO-first,0.2655,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928367,0,C1/runs-ext.csv
+C1,37,B,kuraokami,KO-first,0.063,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,38,A,Fluorite,FL-first,0.2805,0,built-3.4.0-unpatched,6f8d84656ac3fc5bce83d5ffb4892a712e837f850cbae6a7c9f2970fd35cf73b,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981271,0,C1/runs-ext.csv
+C1,38,A,kuraokami,FL-first,0.0639,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+C1,39,B,Fluorite,KO-first,0.2591,0,built-3.4.0-patched-lazy-cursor,661160f966e4ace363adb96bdbd5e4d8cd26d1783046ae432b8561830bc07c58,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,5928628,0,C1/runs-ext.csv
+C1,39,B,kuraokami,KO-first,0.0636,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,C1/runs-ext.csv
+F1,0,A,Fluorite,FL-first,0.2708,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980959,0,F1/runs.csv
+F1,0,A,kuraokami,FL-first,0.0644,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,1,B,Fluorite,KO-first,0.25,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976620,0,F1/runs.csv
+F1,1,B,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,2,A,Fluorite,FL-first,0.262,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980820,0,F1/runs.csv
+F1,2,A,kuraokami,FL-first,0.063,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,3,B,Fluorite,KO-first,0.2645,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976758,0,F1/runs.csv
+F1,3,B,kuraokami,KO-first,0.066,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,4,A,Fluorite,FL-first,0.279,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981065,0,F1/runs.csv
+F1,4,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,5,B,Fluorite,KO-first,0.2528,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976775,0,F1/runs.csv
+F1,5,B,kuraokami,KO-first,0.061,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,6,A,Fluorite,FL-first,0.2626,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981171,0,F1/runs.csv
+F1,6,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,7,B,Fluorite,KO-first,0.2751,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976711,0,F1/runs.csv
+F1,7,B,kuraokami,KO-first,0.0624,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,8,A,Fluorite,FL-first,0.2608,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981155,0,F1/runs.csv
+F1,8,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,9,B,Fluorite,KO-first,0.2695,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976743,0,F1/runs.csv
+F1,9,B,kuraokami,KO-first,0.0617,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,10,A,Fluorite,FL-first,0.2624,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981000,0,F1/runs.csv
+F1,10,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,11,B,Fluorite,KO-first,0.2731,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976629,0,F1/runs.csv
+F1,11,B,kuraokami,KO-first,0.061,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,12,A,Fluorite,FL-first,0.2642,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980910,0,F1/runs.csv
+F1,12,A,kuraokami,FL-first,0.0631,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,13,B,Fluorite,KO-first,0.2701,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976627,0,F1/runs.csv
+F1,13,B,kuraokami,KO-first,0.0611,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,14,A,Fluorite,FL-first,0.2764,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981114,0,F1/runs.csv
+F1,14,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,15,B,Fluorite,KO-first,0.258,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976693,0,F1/runs.csv
+F1,15,B,kuraokami,KO-first,0.0618,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,16,A,Fluorite,FL-first,0.2794,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980975,0,F1/runs.csv
+F1,16,A,kuraokami,FL-first,0.0684,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,17,B,Fluorite,KO-first,0.277,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976718,0,F1/runs.csv
+F1,17,B,kuraokami,KO-first,0.0635,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,18,A,Fluorite,FL-first,0.2679,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980910,0,F1/runs.csv
+F1,18,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,F1/runs.csv
+F1,19,B,Fluorite,KO-first,0.2739,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),5,13976603,0,F1/runs.csv
+F1,19,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,,not recorded per run (see report §2),3,902259,0,F1/runs.csv
+F1,20,A,Fluorite,FL-first,0.2709,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980854,0,F1/runs-ext.csv
+F1,20,A,kuraokami,FL-first,0.0658,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,21,B,Fluorite,KO-first,0.2587,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976564,0,F1/runs-ext.csv
+F1,21,B,kuraokami,KO-first,0.0593,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,22,A,Fluorite,FL-first,0.2617,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980968,0,F1/runs-ext.csv
+F1,22,A,kuraokami,FL-first,0.0684,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,23,B,Fluorite,KO-first,0.2759,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976612,0,F1/runs-ext.csv
+F1,23,B,kuraokami,KO-first,0.0646,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,24,A,Fluorite,FL-first,0.2637,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980901,0,F1/runs-ext.csv
+F1,24,A,kuraokami,FL-first,0.0637,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,25,B,Fluorite,KO-first,0.2778,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976718,0,F1/runs-ext.csv
+F1,25,B,kuraokami,KO-first,0.0595,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,26,A,Fluorite,FL-first,0.2756,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980918,0,F1/runs-ext.csv
+F1,26,A,kuraokami,FL-first,0.0636,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,27,B,Fluorite,KO-first,0.2658,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976596,0,F1/runs-ext.csv
+F1,27,B,kuraokami,KO-first,0.0618,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,28,A,Fluorite,FL-first,0.2624,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981179,0,F1/runs-ext.csv
+F1,28,A,kuraokami,FL-first,0.0655,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,29,B,Fluorite,KO-first,0.2748,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976628,0,F1/runs-ext.csv
+F1,29,B,kuraokami,KO-first,0.0619,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,30,A,Fluorite,FL-first,0.2745,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981073,0,F1/runs-ext.csv
+F1,30,A,kuraokami,FL-first,0.063,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,31,B,Fluorite,KO-first,0.2763,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976628,0,F1/runs-ext.csv
+F1,31,B,kuraokami,KO-first,0.0644,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,32,A,Fluorite,FL-first,0.2647,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980991,0,F1/runs-ext.csv
+F1,32,A,kuraokami,FL-first,0.0661,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,33,B,Fluorite,KO-first,0.2637,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976702,0,F1/runs-ext.csv
+F1,33,B,kuraokami,KO-first,0.0643,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,34,A,Fluorite,FL-first,0.2665,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981065,0,F1/runs-ext.csv
+F1,34,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,35,B,Fluorite,KO-first,0.2721,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976645,0,F1/runs-ext.csv
+F1,35,B,kuraokami,KO-first,0.0633,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,36,A,Fluorite,FL-first,0.2769,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13981081,0,F1/runs-ext.csv
+F1,36,A,kuraokami,FL-first,0.0659,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,37,B,Fluorite,KO-first,0.2594,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976571,0,F1/runs-ext.csv
+F1,37,B,kuraokami,KO-first,0.0644,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+F1,38,A,Fluorite,FL-first,0.2738,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),6,13980885,0,F1/runs-ext.csv
+F1,38,A,kuraokami,FL-first,0.069,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),5,906614,0,F1/runs-ext.csv
+F1,39,B,Fluorite,KO-first,0.2814,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,7e38e2b4d9a2031342397590799f62f7bc9f98cb2d9a7c66631d744716a7bb63,per-run (recorded by matrix.py),5,13976726,0,F1/runs-ext.csv
+F1,39,B,kuraokami,KO-first,0.0642,0,n/a (kuraokami),,ea82d83d34882c80d4aa3ce5de29dbed16d904489a7fee45219b40fe557cc405,per-run (recorded by matrix.py),3,902259,0,F1/runs-ext.csv
+M1,0,W,Fluorite,FL-first,0.2612,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981073,0,M1/runs.csv
+M1,0,W,kuraokami,FL-first,0.0658,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,1,W,Fluorite,KO-first,0.276,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980918,0,M1/runs.csv
+M1,1,W,kuraokami,KO-first,0.0681,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,2,W,Fluorite,FL-first,0.271,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980829,0,M1/runs.csv
+M1,2,W,kuraokami,FL-first,0.067,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,3,W,Fluorite,KO-first,0.2771,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981089,0,M1/runs.csv
+M1,3,W,kuraokami,KO-first,0.0655,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,4,W,Fluorite,FL-first,0.2647,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980830,0,M1/runs.csv
+M1,4,W,kuraokami,FL-first,0.0645,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,5,W,Fluorite,KO-first,0.278,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981048,0,M1/runs.csv
+M1,5,W,kuraokami,KO-first,0.0635,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,6,W,Fluorite,FL-first,0.2605,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980942,0,M1/runs.csv
+M1,6,W,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,7,W,Fluorite,KO-first,0.2779,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980869,0,M1/runs.csv
+M1,7,W,kuraokami,KO-first,0.0684,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,8,W,Fluorite,FL-first,0.2598,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980878,0,M1/runs.csv
+M1,8,W,kuraokami,FL-first,0.0655,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,9,W,Fluorite,KO-first,0.2711,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980853,0,M1/runs.csv
+M1,9,W,kuraokami,KO-first,0.0607,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,10,W,Fluorite,FL-first,0.2594,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981089,0,M1/runs.csv
+M1,10,W,kuraokami,FL-first,0.0622,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,11,W,Fluorite,KO-first,0.2752,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980999,0,M1/runs.csv
+M1,11,W,kuraokami,KO-first,0.0625,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,12,W,Fluorite,FL-first,0.2769,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980959,0,M1/runs.csv
+M1,12,W,kuraokami,FL-first,0.0714,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,13,W,Fluorite,KO-first,0.2697,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980975,0,M1/runs.csv
+M1,13,W,kuraokami,KO-first,0.0651,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,14,W,Fluorite,FL-first,0.2632,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981017,0,M1/runs.csv
+M1,14,W,kuraokami,FL-first,0.0605,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,15,W,Fluorite,KO-first,0.2761,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981073,0,M1/runs.csv
+M1,15,W,kuraokami,KO-first,0.0659,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,16,W,Fluorite,FL-first,0.2757,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980949,0,M1/runs.csv
+M1,16,W,kuraokami,FL-first,0.0666,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,17,W,Fluorite,KO-first,0.273,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981058,0,M1/runs.csv
+M1,17,W,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,18,W,Fluorite,FL-first,0.2734,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981065,0,M1/runs.csv
+M1,18,W,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M1,19,W,Fluorite,KO-first,0.2809,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981025,0,M1/runs.csv
+M1,19,W,kuraokami,KO-first,0.0664,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M1/runs.csv
+M2,0,A,Fluorite,FL-first,0.2699,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980885,0,M2/runs.csv
+M2,0,A,kuraokami,FL-first,0.0602,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,1,B,Fluorite,KO-first,0.3215,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980837,7360512,M2/runs.csv
+M2,1,B,kuraokami,KO-first,0.1061,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,2,A,Fluorite,FL-first,0.2696,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981072,0,M2/runs.csv
+M2,2,A,kuraokami,FL-first,0.0662,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,3,B,Fluorite,KO-first,0.3191,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980959,7360512,M2/runs.csv
+M2,3,B,kuraokami,KO-first,0.107,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,4,A,Fluorite,FL-first,0.2661,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981032,0,M2/runs.csv
+M2,4,A,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,5,B,Fluorite,KO-first,0.3127,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980893,7360512,M2/runs.csv
+M2,5,B,kuraokami,KO-first,0.1062,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,6,A,Fluorite,FL-first,0.2767,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980983,0,M2/runs.csv
+M2,6,A,kuraokami,FL-first,0.0611,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,7,B,Fluorite,KO-first,0.3106,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981000,7360512,M2/runs.csv
+M2,7,B,kuraokami,KO-first,0.1082,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,8,A,Fluorite,FL-first,0.2795,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980959,0,M2/runs.csv
+M2,8,A,kuraokami,FL-first,0.0664,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,9,B,Fluorite,KO-first,0.3084,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981073,7360512,M2/runs.csv
+M2,9,B,kuraokami,KO-first,0.106,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,10,A,Fluorite,FL-first,0.2742,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981081,0,M2/runs.csv
+M2,10,A,kuraokami,FL-first,0.0651,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,11,B,Fluorite,KO-first,0.3116,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981049,7360512,M2/runs.csv
+M2,11,B,kuraokami,KO-first,0.1095,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,12,A,Fluorite,FL-first,0.2687,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981098,0,M2/runs.csv
+M2,12,A,kuraokami,FL-first,0.0627,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,13,B,Fluorite,KO-first,0.3133,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981073,7360512,M2/runs.csv
+M2,13,B,kuraokami,KO-first,0.1097,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,14,A,Fluorite,FL-first,0.2644,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981106,0,M2/runs.csv
+M2,14,A,kuraokami,FL-first,0.0604,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,15,B,Fluorite,KO-first,0.3198,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980975,7360512,M2/runs.csv
+M2,15,B,kuraokami,KO-first,0.1057,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,16,A,Fluorite,FL-first,0.2772,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980943,0,M2/runs.csv
+M2,16,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,17,B,Fluorite,KO-first,0.3203,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981098,7360512,M2/runs.csv
+M2,17,B,kuraokami,KO-first,0.1138,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M2,18,A,Fluorite,FL-first,0.2758,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980967,0,M2/runs.csv
+M2,18,A,kuraokami,FL-first,0.0666,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M2/runs.csv
+M2,19,B,Fluorite,KO-first,0.3211,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981082,7360512,M2/runs.csv
+M2,19,B,kuraokami,KO-first,0.1081,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,7127040,M2/runs.csv
+M3,0,A,Fluorite,FL-first,0.2676,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980959,0,M3/runs.csv
+M3,0,A,kuraokami,FL-first,0.066,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,1,B,Fluorite,KO-first,0.2706,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977432,0,M3/runs.csv
+M3,1,B,kuraokami,KO-first,0.0685,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,2,A,Fluorite,FL-first,0.2685,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981139,0,M3/runs.csv
+M3,2,A,kuraokami,FL-first,0.0702,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,3,B,Fluorite,KO-first,0.2602,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977350,0,M3/runs.csv
+M3,3,B,kuraokami,KO-first,0.0701,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,4,A,Fluorite,FL-first,0.2674,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980967,0,M3/runs.csv
+M3,4,A,kuraokami,FL-first,0.0603,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,5,B,Fluorite,KO-first,0.2774,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977358,0,M3/runs.csv
+M3,5,B,kuraokami,KO-first,0.0651,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,6,A,Fluorite,FL-first,0.273,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980950,0,M3/runs.csv
+M3,6,A,kuraokami,FL-first,0.0628,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,7,B,Fluorite,KO-first,0.2675,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977431,0,M3/runs.csv
+M3,7,B,kuraokami,KO-first,0.0681,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,8,A,Fluorite,FL-first,0.2784,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980934,0,M3/runs.csv
+M3,8,A,kuraokami,FL-first,0.0632,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,9,B,Fluorite,KO-first,0.2785,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977333,0,M3/runs.csv
+M3,9,B,kuraokami,KO-first,0.0683,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,10,A,Fluorite,FL-first,0.2732,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980836,0,M3/runs.csv
+M3,10,A,kuraokami,FL-first,0.0676,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,11,B,Fluorite,KO-first,0.2804,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977044,0,M3/runs.csv
+M3,11,B,kuraokami,KO-first,0.0663,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,12,A,Fluorite,FL-first,0.2798,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981130,0,M3/runs.csv
+M3,12,A,kuraokami,FL-first,0.0703,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,13,B,Fluorite,KO-first,0.2766,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977513,0,M3/runs.csv
+M3,13,B,kuraokami,KO-first,0.071,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,14,A,Fluorite,FL-first,0.2686,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980942,0,M3/runs.csv
+M3,14,A,kuraokami,FL-first,0.0686,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,15,B,Fluorite,KO-first,0.2705,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977554,0,M3/runs.csv
+M3,15,B,kuraokami,KO-first,0.0644,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,16,A,Fluorite,FL-first,0.2794,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980991,0,M3/runs.csv
+M3,16,A,kuraokami,FL-first,0.0626,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,17,B,Fluorite,KO-first,0.2651,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977374,0,M3/runs.csv
+M3,17,B,kuraokami,KO-first,0.0665,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M3,18,A,Fluorite,FL-first,0.2802,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980877,0,M3/runs.csv
+M3,18,A,kuraokami,FL-first,0.0664,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M3/runs.csv
+M3,19,B,Fluorite,KO-first,0.2716,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13977464,0,M3/runs.csv
+M3,19,B,kuraokami,KO-first,0.0678,0,n/a (kuraokami),,,not recorded per run (see report §2),5,902573,0,M3/runs.csv
+M4,0,A,Fluorite,FL-first,0.2812,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980885,0,M4/runs.csv
+M4,0,A,kuraokami,FL-first,0.0679,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,1,B,Fluorite,KO-first,0.2715,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981032,0,M4/runs.csv
+M4,1,B,kuraokami,KO-first,0.0598,0,n/a (kuraokami),,,not recorded per run (see report §2),7,906518,0,M4/runs.csv
+M4,2,A,Fluorite,FL-first,0.2754,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981114,0,M4/runs.csv
+M4,2,A,kuraokami,FL-first,0.0685,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,3,B,Fluorite,KO-first,0.282,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981081,0,M4/runs.csv
+M4,3,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,4,A,Fluorite,FL-first,0.2698,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980935,0,M4/runs.csv
+M4,4,A,kuraokami,FL-first,0.0694,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,5,B,Fluorite,KO-first,0.272,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981179,0,M4/runs.csv
+M4,5,B,kuraokami,KO-first,0.0692,0,n/a (kuraokami),,,not recorded per run (see report §2),7,906518,0,M4/runs.csv
+M4,6,A,Fluorite,FL-first,0.2754,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981081,0,M4/runs.csv
+M4,6,A,kuraokami,FL-first,0.0604,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,7,B,Fluorite,KO-first,0.2735,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981023,0,M4/runs.csv
+M4,7,B,kuraokami,KO-first,0.0626,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,8,A,Fluorite,FL-first,0.2632,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981089,0,M4/runs.csv
+M4,8,A,kuraokami,FL-first,0.0605,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,9,B,Fluorite,KO-first,0.2661,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980861,0,M4/runs.csv
+M4,9,B,kuraokami,KO-first,0.0671,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,10,A,Fluorite,FL-first,0.2777,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981089,0,M4/runs.csv
+M4,10,A,kuraokami,FL-first,0.0606,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,11,B,Fluorite,KO-first,0.2693,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980991,0,M4/runs.csv
+M4,11,B,kuraokami,KO-first,0.0669,0,n/a (kuraokami),,,not recorded per run (see report §2),7,906518,0,M4/runs.csv
+M4,12,A,Fluorite,FL-first,0.2775,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980918,0,M4/runs.csv
+M4,12,A,kuraokami,FL-first,0.0654,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,13,B,Fluorite,KO-first,0.2607,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981105,0,M4/runs.csv
+M4,13,B,kuraokami,KO-first,0.066,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,14,A,Fluorite,FL-first,0.2613,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980943,0,M4/runs.csv
+M4,14,A,kuraokami,FL-first,0.0625,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,15,B,Fluorite,KO-first,0.2689,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981033,0,M4/runs.csv
+M4,15,B,kuraokami,KO-first,0.0584,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,16,A,Fluorite,FL-first,0.2711,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980853,0,M4/runs.csv
+M4,16,A,kuraokami,FL-first,0.0635,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,17,B,Fluorite,KO-first,0.2776,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980951,0,M4/runs.csv
+M4,17,B,kuraokami,KO-first,0.069,0,n/a (kuraokami),,,not recorded per run (see report §2),8,906518,0,M4/runs.csv
+M4,18,A,Fluorite,FL-first,0.2764,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13980820,0,M4/runs.csv
+M4,18,A,kuraokami,FL-first,0.0648,0,n/a (kuraokami),,,not recorded per run (see report §2),5,906614,0,M4/runs.csv
+M4,19,B,Fluorite,KO-first,0.2604,0,system-fedora-glfw-3.4-8,9db209a3b9bf43efaf6a4115f81b6c442dbf7c339092964f25b4e13ee7e3f734,,not recorded per run (see report §2),6,13981138,0,M4/runs.csv
+M4,19,B,kuraokami,KO-first,0.0676,0,n/a (kuraokami),,,not recorded per run (see report §2),7,906518,0,M4/runs.csv
