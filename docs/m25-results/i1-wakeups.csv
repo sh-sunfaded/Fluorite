@@ -1,0 +1,8 @@
+run,window_t_s,window_origin,main_voluntary_cs_per_s,main_cpu_ms_per_s,resolution
+div1-run1,8-68,cat end +5..+65 s,61.45,3.73,1 s sampling; vol_cs is a cumulative per-thread counter
+div1-run2,8-68,cat end +5..+65 s,61.45,3.9,1 s sampling; vol_cs is a cumulative per-thread counter
+heap32-run1,8-68,cat end +5..+65 s,61.47,3.22,1 s sampling; vol_cs is a cumulative per-thread counter
+heap32-run2,8-68,cat end +5..+65 s,61.48,3.22,1 s sampling; vol_cs is a cumulative per-thread counter
+idle-run1,5-65,launch +5..+65 s (cat なし),61.44,3.73,1 s sampling; vol_cs is a cumulative per-thread counter
+run1,8-68,cat end +5..+65 s,61.41,3.9,1 s sampling; vol_cs is a cumulative per-thread counter
+run2,8-68,cat end +5..+65 s,61.42,4.07,1 s sampling; vol_cs is a cumulative per-thread counter
