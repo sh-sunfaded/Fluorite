@@ -1,0 +1,8 @@
+run,mode,extra_env,rss_kb_before_cat,rss_kb_end,anon_kb_end,gc_in_cat_window,gc_after_cat_end,gc_times_after_cat_end_s
+div1-run1,cat,"{""GC_FREE_SPACE_DIVISOR"": ""1""}",120380,256460,168012,0,10,257.1
+div1-run2,cat,"{""GC_FREE_SPACE_DIVISOR"": ""1""}",120144,256188,168008,0,10,261.8
+heap32-run1,cat,"{""GC_INITIAL_HEAP_SIZE"": ""32M""}",120048,152256,64160,20,30,81.4 163.1 244.9
+heap32-run2,cat,"{""GC_INITIAL_HEAP_SIZE"": ""32M""}",120116,152304,64152,10,40,3.3 79.0 161.5 244.1
+idle-run1,idle,{},,,,,,
+run1,cat,{},120024,256088,168004,0,10,271.3
+run2,cat,{},119584,255708,167616,0,10,263.4

@@ -1,0 +1,14 @@
+item,condition,run,opens,unique_files,thread
+C2 cursor-theme opens (/cursors/),unpatched,0,487,180,fluorite-out (all)
+C2 cursor-theme opens (/cursors/),unpatched,1,487,180,fluorite-out (all)
+C2 cursor-theme opens (/cursors/),unpatched,2,487,180,fluorite-out (all)
+C2 cursor-theme opens (/cursors/),patched,0,231,116,fluorite-out (all)
+C2 cursor-theme opens (/cursors/),patched,1,231,116,fluorite-out (all)
+C2 cursor-theme opens (/cursors/),patched,2,231,116,fluorite-out (all)
+F2 fontconfig/font opens,default,0,13,6,bwrap; fluorite-out (fluorite-out 8)
+F2 fontconfig/font opens,default,1,13,6,bwrap; fluorite-out (fluorite-out 8)
+F2 fontconfig/font opens,default,2,13,6,bwrap; fluorite-out (fluorite-out 8)
+F2 fontconfig/font opens,minimal,0,8,5,fluorite-out (fluorite-out 8)
+F2 fontconfig/font opens,minimal,1,8,5,fluorite-out (fluorite-out 8)
+F2 fontconfig/font opens,minimal,2,8,5,fluorite-out (fluorite-out 8)
+I2 poll-family calls in 60 s idle (fluorite-out),startup idle (-e sleep 60),0,7782,,fluorite-out; gdbus 446; others <40
