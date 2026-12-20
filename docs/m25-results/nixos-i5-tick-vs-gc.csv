@@ -1,0 +1,9 @@
+run,window_start_t_s,window_end_t_s,steps_containing_gc,main_cpu_ms_per_step_with_gc_mean,steps_without_gc,main_cpu_ms_per_step_without_gc_mean
+nx-cat-default,8.223,303.001,0,,295,2.58
+nx-cat-heap32,8.270,303.000,5,8.00,290,4.14
+nx-cat-default-2,8.256,303.000,1,10.00,294,4.56
+nx-cat-heap32-2,8.258,303.001,4,0.00,291,4.09
+nx-cat-default-3,8.250,303.000,1,10.00,294,4.63
+nx-cat-heap32-3,8.271,303.000,4,5.00,291,4.09
+nx-cat-divisor1,8.257,303.000,1,10.00,294,4.66
+nx-cat-divisor1-2,8.254,303.002,1,0.00,294,4.76

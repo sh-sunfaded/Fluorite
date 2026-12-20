@@ -1,0 +1,13 @@
+matrix,condition,run,rc,cache_files_after,cache_bytes_after,mesa_stats_lines
+M3,warm,0,0,10,2101903,"MESA: info: disk shader cache:  hits = 9, misses = 0"
+M3,warm,1,0,10,2101903,"MESA: info: disk shader cache:  hits = 9, misses = 0"
+M3,warm,2,0,10,2101903,"MESA: info: disk shader cache:  hits = 9, misses = 0"
+M3,cold,0,0,10,2101903,"MESA: info: disk shader cache:  hits = 0, misses = 9"
+M3,cold,1,0,10,2101903,"MESA: info: disk shader cache:  hits = 0, misses = 9"
+M3,cold,2,0,10,2101903,"MESA: info: disk shader cache:  hits = 0, misses = 9"
+M4,default,0,0,0,0,
+M4,default,1,0,0,0,
+M4,default,2,0,0,0,
+M4,fresh-xdg-cache,0,0,0,0,
+M4,fresh-xdg-cache,1,0,0,0,
+M4,fresh-xdg-cache,2,0,0,0,

@@ -1,0 +1,3 @@
+thread_comm,syscall,timeout_argument,outcome,calls_in_window_5_65s
+fluorite-out,ppoll,timeout=0s+0ns,timeout (ret 0),3573
+fluorite-out,poll,timeout_ms=16,timeout (ret 0),3572

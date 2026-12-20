@@ -1,0 +1,8 @@
+item,condition,run,opens_or_calls,unique_files_or_note,thread,definition
+C2 cursor-theme opens (/cursors/),unpatched,0,487,180,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+C2 cursor-theme opens (/cursors/),unpatched,1,487,180,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+C2 cursor-theme opens (/cursors/),unpatched,2,487,180,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+C2 cursor-theme opens (/cursors/),patched,0,231,116,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+C2 cursor-theme opens (/cursors/),patched,1,231,116,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+C2 cursor-theme opens (/cursors/),patched,2,231,116,fluorite-out (all),path contains /cursors/ only (GTK icon files excluded)
+I2 poll-family calls in 60 s idle (fluorite-out),startup idle (-e sleep 60),,7782,,fluorite-out; gdbus 446; others <40,poll/ppoll/epoll_wait calls by LD_PRELOAD (libc entry only)

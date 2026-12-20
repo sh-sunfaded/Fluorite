@@ -1,0 +1,7 @@
+kind,condition,run,rc,thread_comm,api,calls,unique_files
+FreeType,default,0,0,fluorite-out,FT_New_Face,9,7
+FreeType,default,1,0,fluorite-out,FT_New_Face,9,7
+FreeType,default,2,0,fluorite-out,FT_New_Face,9,7
+FreeType,minimal,0,0,fluorite-out,FT_New_Face,9,7
+FreeType,minimal,1,0,fluorite-out,FT_New_Face,9,7
+FreeType,minimal,2,0,fluorite-out,FT_New_Face,9,7

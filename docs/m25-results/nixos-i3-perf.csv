@@ -1,0 +1,3 @@
+window,rc,perf_stat_csv_output
+"startup idle [launch+5, launch+65]",0,"0,,context-switches:u,459156836,100.00,, | 445.15,msec,cpu-clock:u,459156836,100.00,,"
+"post-cat idle [cat_end+5, cat_end+65]",0,"0,,context-switches:u,474564608,100.00,, | 460.61,msec,cpu-clock:u,474564608,100.00,,"

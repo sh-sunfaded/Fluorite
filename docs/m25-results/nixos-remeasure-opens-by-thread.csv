@@ -1,0 +1,73 @@
+kind,condition,run,rc,thread_comm,open_calls_all,cursor_path_opens,cursor_unique_files,fc_or_font_path_opens,font_file_opens,font_file_unique
+C2,unpatched,0,0,[pango] fontcon,410,0,0,263,0,0
+C2,unpatched,0,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,unpatched,0,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,unpatched,0,0,fluorite-out,3857,534,267,11,11,7
+C2,unpatched,0,0,pool-0,5,0,0,0,0,0
+C2,unpatched,0,0,sh,281,0,0,0,0,0
+C2,unpatched,1,0,[pango] fontcon,410,0,0,263,0,0
+C2,unpatched,1,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,unpatched,1,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,unpatched,1,0,fluorite-out,3857,534,267,11,11,7
+C2,unpatched,1,0,pool-0,5,0,0,0,0,0
+C2,unpatched,1,0,sh,281,0,0,0,0,0
+C2,unpatched,2,0,[pango] fontcon,410,0,0,263,0,0
+C2,unpatched,2,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,unpatched,2,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,unpatched,2,0,fluorite-out,3857,534,267,11,11,7
+C2,unpatched,2,0,pool-0,5,0,0,0,0,0
+C2,unpatched,2,0,sh,281,0,0,0,0,0
+C2,patched,0,0,[pango] fontcon,410,0,0,263,0,0
+C2,patched,0,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,patched,0,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,patched,0,0,fluorite-out,3269,28,14,11,11,7
+C2,patched,0,0,pool-0,5,0,0,0,0,0
+C2,patched,0,0,sh,281,0,0,0,0,0
+C2,patched,1,0,[pango] fontcon,410,0,0,263,0,0
+C2,patched,1,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,patched,1,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,patched,1,0,fluorite-out,3269,28,14,11,11,7
+C2,patched,1,0,pool-0,5,0,0,0,0,0
+C2,patched,1,0,sh,281,0,0,0,0,0
+C2,patched,2,0,[pango] fontcon,410,0,0,263,0,0
+C2,patched,2,0,fluorite-o:gl0,2,0,0,0,0,0
+C2,patched,2,0,fluorite-o:sh0,7,0,0,0,0,0
+C2,patched,2,0,fluorite-out,3268,28,14,11,11,7
+C2,patched,2,0,pool-0,5,0,0,0,0,0
+C2,patched,2,0,sh,281,0,0,0,0,0
+F2,default,0,0,[pango] fontcon,410,0,0,263,0,0
+F2,default,0,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,default,0,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,default,0,0,fluorite-out,3269,28,14,11,11,7
+F2,default,0,0,pool-0,5,0,0,0,0,0
+F2,default,0,0,sh,281,0,0,0,0,0
+F2,default,1,0,[pango] fontcon,410,0,0,263,0,0
+F2,default,1,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,default,1,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,default,1,0,fluorite-out,3268,28,14,11,11,7
+F2,default,1,0,pool-0,5,0,0,0,0,0
+F2,default,1,0,sh,281,0,0,0,0,0
+F2,default,2,0,[pango] fontcon,410,0,0,263,0,0
+F2,default,2,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,default,2,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,default,2,0,fluorite-out,3268,28,14,11,11,7
+F2,default,2,0,pool-0,5,0,0,0,0,0
+F2,default,2,0,sh,281,0,0,0,0,0
+F2,minimal,0,0,[pango] fontcon,50,0,0,50,0,0
+F2,minimal,0,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,minimal,0,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,minimal,0,0,fluorite-out,3268,28,14,11,11,7
+F2,minimal,0,0,pool-0,5,0,0,0,0,0
+F2,minimal,0,0,sh,281,0,0,0,0,0
+F2,minimal,1,0,[pango] fontcon,50,0,0,50,0,0
+F2,minimal,1,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,minimal,1,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,minimal,1,0,fluorite-out,3268,28,14,11,11,7
+F2,minimal,1,0,pool-0,5,0,0,0,0,0
+F2,minimal,1,0,sh,281,0,0,0,0,0
+F2,minimal,2,0,[pango] fontcon,50,0,0,50,0,0
+F2,minimal,2,0,fluorite-o:gl0,2,0,0,0,0,0
+F2,minimal,2,0,fluorite-o:sh0,7,0,0,0,0,0
+F2,minimal,2,0,fluorite-out,3268,28,14,11,11,7
+F2,minimal,2,0,pool-0,5,0,0,0,0,0
+F2,minimal,2,0,sh,281,0,0,0,0,0
