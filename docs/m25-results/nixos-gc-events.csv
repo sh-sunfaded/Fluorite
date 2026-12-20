@@ -1,0 +1,14 @@
+run,gc_index,t_s_first_seen_in_log,heap_after_kib,freed_bytes,unmapped_kib
+nx-idle-run1,1,0.051,64,0,0
+nx-cat-default,1,0.051,64,0,0
+nx-cat-heap32,1,0.051,32768,0,0
+nx-cat-heap32,2,3.171,32768,0,0
+nx-cat-heap32,3,3.171,32768,15494992,0
+nx-cat-heap32,4,3.171,32768,6010352,0
+nx-cat-heap32,5,3.221,32768,7305952,0
+nx-cat-heap32,6,3.271,32768,18039792,0
+nx-cat-heap32,7,52.962,32768,18001440,0
+nx-cat-heap32,8,106.779,32768,17964512,0
+nx-cat-heap32,9,160.653,32768,17968928,0
+nx-cat-heap32,10,214.531,32768,17972992,0
+nx-cat-heap32,11,268.416,32768,17972896,0

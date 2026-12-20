@@ -1,0 +1,12 @@
+query,default_config_file,minimal_config_file,same
+monospace,DejaVuSansMono.ttf,DejaVuSansMono.ttf,yes
+monospace:style=Bold,DejaVuSansMono-Bold.ttf,DejaVuSansMono-Bold.ttf,yes
+monospace:style=Italic,DejaVuSansMono.ttf,DejaVuSansMono.ttf,yes
+monospace:style=Bold Italic,DejaVuSansMono.ttf,DejaVuSansMono.ttf,yes
+monospace:lang=ja,DejaVuSansMono.ttf,DejaVuSansMono.ttf,yes
+monospace:charset=3042,NotoSansMonoCJK-VF.otf.ttc,NotoSansMonoCJK-VF.otf.ttc,yes
+monospace:charset=1F600,DejaVuSans.ttf,DejaVuSans.ttf,yes
+monospace sorted fallback #1,DejaVuSansMono.ttf,DejaVuSansMono.ttf,yes
+monospace sorted fallback #2,DejaVuSansMono-Bold.ttf,DejaVuSansMono-Bold.ttf,yes
+monospace sorted fallback #3,DejaVuSansMono-Oblique.ttf,DejaVuSansMono-Oblique.ttf,yes
+monospace sorted fallback #4,NotoSansMonoCJK-VF.otf.ttc,NotoSansMonoCJK-VF.otf.ttc,yes

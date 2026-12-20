@@ -1,0 +1,3 @@
+mode,n,median_s,min_s,max_s
+plain,10,0.1893,0.1666,0.2015
+strace -f (trace=none),10,0.2643,0.2326,0.2682

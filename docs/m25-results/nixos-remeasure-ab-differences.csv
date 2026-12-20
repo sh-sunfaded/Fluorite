@@ -1,0 +1,9 @@
+run_set,matrix,n_a,n_b,median_a_s_unrounded,median_b_s_unrounded,diff_b_minus_a_ms,ratio_b_over_a,ranges_overlap,blocks,median_block_paired_diff_ms,blocks_with_b_slower,sign_test_two_sided_p
+a-random-blocks,C1,20,20,0.33465,0.17355,-161.1,0.519,no,10,-164.2,0,0.0020
+a-random-blocks,F1,20,20,0.16675,0.1653,-1.4,0.991,yes,10,-8.0,2,0.1094
+a-random-blocks,M3,20,20,0.18005,0.18135,1.3,1.007,yes,10,2.4,6,0.7539
+a-random-blocks,M4,20,20,0.1787,0.1805,1.8,1.010,yes,10,2.0,7,0.3438
+b-balanced-blocks,C1,20,20,0.34845,0.17245,-176.0,0.495,no,10,-175.0,0,0.0020
+b-balanced-blocks,F1,20,20,0.18135,0.1661,-15.2,0.916,yes,10,-7.4,3,0.3438
+b-balanced-blocks,M3,20,20,0.17915,0.1802,1.0,1.006,yes,10,-0.3,5,1.0000
+b-balanced-blocks,M4,20,20,0.17865,0.18115,2.5,1.014,yes,10,2.8,7,0.3438
