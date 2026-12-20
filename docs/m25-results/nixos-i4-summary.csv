@@ -1,0 +1,5 @@
+condition,window_focused_at_30s,first_sample_t_s,last_sample_t_s,span_s,main_cpu_ms_per_s,main_voluntary_ctx_switches_per_s,other_threads_cpu_ms_per_s_sum,other_threads_cpu_ms_per_s_max,other_threads_voluntary_ctx_switches_per_s_sum
+i4-default-off,True,5.002,65.001,59.999,5.17,61.82,0.00,0.00,0.00
+i4-config-off,True,5.000,65.000,60.000,4.00,61.92,0.00,0.00,0.00
+i4-config-always,True,5.001,65.002,60.001,5.00,61.82,0.00,0.00,0.00
+i4-child-seq-blink-block,True,5.001,65.002,60.001,5.33,61.80,0.00,0.00,0.00

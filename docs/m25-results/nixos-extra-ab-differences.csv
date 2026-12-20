@@ -1,0 +1,5 @@
+matrix,n_a,n_b,median_a_s_unrounded,median_b_s_unrounded,diff_b_minus_a_ms,ratio_b_over_a,ranges_overlap,blocks,median_block_paired_diff_ms,blocks_with_b_slower,sign_test_two_sided_p
+M2,20,20,0.1905,0.38275,192.2,2.009,no,10,193.3,10,0.0020
+M4b-cachedir,20,20,0.18185,0.18155,-0.3,0.998,yes,10,-0.2,5,1.0000
+X1-no-XCURSOR_PATH,20,20,0.1979,0.1971,-0.8,0.996,yes,10,-1.0,3,0.3438
+X2-XCURSOR_SIZE-48,20,20,0.49775,0.1648,-333.0,0.331,no,10,-328.0,0,0.0020
