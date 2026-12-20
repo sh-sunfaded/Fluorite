@@ -1,0 +1,7 @@
+run,cat_start_t_s,cat_end_t_s,pre_sample_t_s,post_sample_t_s,rss_pre_kib,rss_post_kib,rss_delta_kib,rss_delta_mib,anon_delta_kib,anon_delta_mib,steps_after_post_sample,positive_steps_after_post_sample,sum_positive_steps_kib,last_positive_step_t_s,last_positive_step_kib,rss_at_last_positive_kib,zero_steps_after_last_positive,last_sample_t_s,last_sample_rss_kib,last_gc_before_last_positive_index,last_gc_before_last_positive_t_s,last_positive_minus_that_gc_s,slope_before_gc2_kib_per_s,slope_after_gc2_kib_per_s
+run1,3.193,3.323,3.024,4.033,120024,175460,55436,54.14,55360,54.06,299,268,80628,272.027,128,256088,31,303.038,256088,2,271.322,0.705,301.55,0.00
+run2,3.202,3.334,3.026,4.034,119584,177508,57924,56.57,57812,56.46,299,260,78200,264.008,120,255708,39,303.008,255708,2,263.353,0.655,301.44,0.00
+div1-run1,3.195,3.334,3.025,4.034,120380,180128,59748,58.35,59636,58.24,299,254,76332,258.046,68,256460,45,303.024,256460,2,257.09,0.956,301.46,0.00
+div1-run2,3.196,3.339,3.027,4.036,120144,178436,58292,56.93,58216,56.85,299,258,77752,262.004,280,256188,41,303.04,256188,2,261.803,0.201,301.46,0.00
+heap32-run1,3.194,3.341,3.028,4.035,120048,151268,31220,30.49,31088,30.36,299,45,988,82.009,4,152256,221,303.041,152256,4,81.355,0.654,,2.93
+heap32-run2,3.197,3.33,3.026,4.035,120116,151316,31200,30.47,31084,30.36,299,44,988,79.026,20,152304,224,303.033,152304,4,78.975,0.051,,2.82

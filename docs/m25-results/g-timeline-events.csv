@@ -1,0 +1,75 @@
+run,t_s,event,detail
+run1,0.0,launch,Popen time origin
+run1,0.051,gc_1,GC log line time (50 ms polling)
+run1,3.024,rss_sample_pre_cat,rss_kib=120024 anon_kib=32060
+run1,3.193,cat_start,from cat-start timestamp converted to launch origin
+run1,3.323,cat_end,from cat-end timestamp converted to launch origin
+run1,4.033,rss_sample_post_cat,rss_kib=175460 anon_kib=87420
+run1,8.323,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+run1,68.323,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+run1,271.322,gc_2,GC log line time (50 ms polling)
+run1,272.027,last_rss_increase_sample,step_kib=128 rss_kib=256088
+run1,303.038,last_rss_sample,rss_kib=256088
+run2,0.0,launch,Popen time origin
+run2,0.051,gc_1,GC log line time (50 ms polling)
+run2,3.026,rss_sample_pre_cat,rss_kib=119584 anon_kib=31648
+run2,3.202,cat_start,from cat-start timestamp converted to launch origin
+run2,3.334,cat_end,from cat-end timestamp converted to launch origin
+run2,4.034,rss_sample_post_cat,rss_kib=177508 anon_kib=89460
+run2,8.334,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+run2,68.334,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+run2,263.353,gc_2,GC log line time (50 ms polling)
+run2,264.008,last_rss_increase_sample,step_kib=120 rss_kib=255708
+run2,303.008,last_rss_sample,rss_kib=255708
+div1-run1,0.0,launch,Popen time origin
+div1-run1,0.051,gc_1,GC log line time (50 ms polling)
+div1-run1,3.025,rss_sample_pre_cat,rss_kib=120380 anon_kib=32088
+div1-run1,3.195,cat_start,from cat-start timestamp converted to launch origin
+div1-run1,3.334,cat_end,from cat-end timestamp converted to launch origin
+div1-run1,4.034,rss_sample_post_cat,rss_kib=180128 anon_kib=91724
+div1-run1,8.334,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+div1-run1,68.334,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+div1-run1,257.09,gc_2,GC log line time (50 ms polling)
+div1-run1,258.046,last_rss_increase_sample,step_kib=68 rss_kib=256460
+div1-run1,303.024,last_rss_sample,rss_kib=256460
+div1-run2,0.0,launch,Popen time origin
+div1-run2,0.051,gc_1,GC log line time (50 ms polling)
+div1-run2,3.027,rss_sample_pre_cat,rss_kib=120144 anon_kib=32084
+div1-run2,3.196,cat_start,from cat-start timestamp converted to launch origin
+div1-run2,3.339,cat_end,from cat-end timestamp converted to launch origin
+div1-run2,4.036,rss_sample_post_cat,rss_kib=178436 anon_kib=90300
+div1-run2,8.339,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+div1-run2,68.339,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+div1-run2,261.803,gc_2,GC log line time (50 ms polling)
+div1-run2,262.004,last_rss_increase_sample,step_kib=280 rss_kib=256188
+div1-run2,303.04,last_rss_sample,rss_kib=256188
+heap32-run1,0.0,launch,Popen time origin
+heap32-run1,0.051,gc_1,GC log line time (50 ms polling)
+heap32-run1,3.028,rss_sample_pre_cat,rss_kib=120048 anon_kib=32084
+heap32-run1,3.194,cat_start,from cat-start timestamp converted to launch origin
+heap32-run1,3.232,gc_2,GC log line time (50 ms polling)
+heap32-run1,3.332,gc_3,GC log line time (50 ms polling)
+heap32-run1,3.341,cat_end,from cat-end timestamp converted to launch origin
+heap32-run1,4.035,rss_sample_post_cat,rss_kib=151268 anon_kib=63172
+heap32-run1,8.341,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+heap32-run1,68.341,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+heap32-run1,81.355,gc_4,GC log line time (50 ms polling)
+heap32-run1,82.009,last_rss_increase_sample,step_kib=4 rss_kib=152256
+heap32-run1,163.107,gc_5,GC log line time (50 ms polling)
+heap32-run1,244.871,gc_6,GC log line time (50 ms polling)
+heap32-run1,303.041,last_rss_sample,rss_kib=152256
+heap32-run2,0.0,launch,Popen time origin
+heap32-run2,0.051,gc_1,GC log line time (50 ms polling)
+heap32-run2,3.026,rss_sample_pre_cat,rss_kib=120116 anon_kib=32080
+heap32-run2,3.197,cat_start,from cat-start timestamp converted to launch origin
+heap32-run2,3.231,gc_2,GC log line time (50 ms polling)
+heap32-run2,3.33,cat_end,from cat-end timestamp converted to launch origin
+heap32-run2,3.331,gc_3,GC log line time (50 ms polling)
+heap32-run2,4.035,rss_sample_post_cat,rss_kib=151316 anon_kib=63164
+heap32-run2,8.33,i1_window_nominal_start,cat_end + 5 s; sample inclusion not recorded; per-thread tick data not public
+heap32-run2,68.33,i1_window_nominal_end,cat_end + 65 s; sample inclusion not recorded; per-thread tick data not public
+heap32-run2,78.975,gc_4,GC log line time (50 ms polling)
+heap32-run2,79.026,last_rss_increase_sample,step_kib=20 rss_kib=152304
+heap32-run2,161.542,gc_5,GC log line time (50 ms polling)
+heap32-run2,244.061,gc_6,GC log line time (50 ms polling)
+heap32-run2,303.033,last_rss_sample,rss_kib=152304
