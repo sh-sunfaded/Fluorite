@@ -1,21 +1,11 @@
-slot,app,files,resident_pages_before_drop,resident_pages_after_drop,files_still_resident_after_drop
-1,kuraokami,267,37958,35192,216
-1,Fluorite,267,36489,35192,216
-3,kuraokami,267,37958,35192,216
-3,Fluorite,267,36489,35192,216
-5,kuraokami,267,37958,35192,216
-5,Fluorite,267,36489,35192,216
-7,kuraokami,267,37958,35192,216
-7,Fluorite,267,36489,35192,216
-9,kuraokami,267,37958,35192,216
-9,Fluorite,267,36489,35192,216
-11,kuraokami,267,37958,35192,216
-11,Fluorite,267,36489,35192,216
-13,kuraokami,267,37958,35192,216
-13,Fluorite,267,36489,35192,216
-15,kuraokami,267,37958,35192,216
-15,Fluorite,267,36489,35192,216
-17,kuraokami,267,37958,35192,216
-17,Fluorite,267,36489,35192,216
-19,kuraokami,267,37958,35192,216
-19,Fluorite,267,36489,35192,216
+slot,files,resident_pages_before_drop,resident_pages_after_drop,files_still_resident_after_drop,independence_note
+1,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+3,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+5,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+7,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+9,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+11,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+13,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+15,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+17,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
+19,267,36489,35192,216,identical to all other rows; independence not established; treated as one result (n=1)
