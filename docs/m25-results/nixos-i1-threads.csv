@@ -1,0 +1,89 @@
+run,window,window_start_t_s,window_end_t_s,first_sample_t_s,last_sample_t_s,span_s,thread_comm,threads_with_this_comm,cpu_ms_per_s,utime_ms_per_s,stime_ms_per_s,voluntary_ctx_switches_per_s,threads_gone_before_last_sample
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite-out (main thread),1,6.67,5.17,1.50,62.08,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-1,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-2,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-3,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-4,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-5,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-6,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-7,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-8,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-9,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-10,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-11,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-12,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-13,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,GC-marker-14,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,[pango] fontcon,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,pool-spawner,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,gmain,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,pool-0,0,0.00,0.00,0.00,0.00,1
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,gdbus,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite-o:cs0,1,0.00,0.00,0.00,0.07,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorit:disk$0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite-o:sh0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluori:sh_opt0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluori:traceq0,3,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite:gdrv0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite-o:gl0,1,0.00,0.00,0.00,0.00,0
+nx-idle-run1,"startup idle [5, 65]",5.000,65.000,5.001,65.001,60.000,fluorite-out (not main),1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-out (main thread),1,2.83,2.00,0.83,62.53,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-1,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-2,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-3,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-4,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-5,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-6,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-7,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-8,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-9,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-10,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-11,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-12,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-13,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,GC-marker-14,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,[pango] fontcon,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,pool-spawner,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,gmain,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,pool-0,0,0.00,0.00,0.00,0.00,1
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,gdbus,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-o:cs0,1,0.00,0.00,0.00,0.03,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorit:disk$0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-o:sh0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluori:sh_opt0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluori:traceq0,3,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite:gdrv0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-o:gl0,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-o:sh1,1,0.00,0.00,0.00,0.00,0
+nx-cat-default,"post-cat idle [cat_end+5, cat_end+65]",8.223,68.223,9.002,69.001,60.000,fluorite-out (not main),1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite-out (main thread),1,4.33,3.33,1.00,61.98,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-0,1,0.00,0.00,0.00,0.13,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-1,1,0.00,0.00,0.00,0.12,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-2,1,0.00,0.00,0.00,0.15,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-3,1,0.00,0.00,0.00,0.17,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-4,1,0.00,0.00,0.00,0.10,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-5,1,0.00,0.00,0.00,0.15,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-6,1,0.00,0.00,0.00,0.13,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-7,1,0.00,0.00,0.00,0.17,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-8,1,0.00,0.00,0.00,0.22,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-9,1,0.00,0.00,0.00,0.15,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-10,1,0.00,0.00,0.00,0.23,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-11,1,0.00,0.00,0.00,0.12,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-12,1,0.00,0.00,0.00,0.13,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-13,1,0.00,0.00,0.00,0.15,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,GC-marker-14,1,0.00,0.00,0.00,0.13,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,[pango] fontcon,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,pool-spawner,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,gmain,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,pool-0,0,0.00,0.00,0.00,0.00,1
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,gdbus,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite-o:cs0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorit:disk$0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite-o:sh0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluori:sh_opt0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluori:traceq0,3,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite:gdrv0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite-o:gl0,1,0.00,0.00,0.00,0.00,0
+nx-cat-heap32,"post-cat idle [cat_end+5, cat_end+65]",8.270,68.270,9.002,69.001,59.999,fluorite-out (not main),1,0.00,0.00,0.00,0.00,0

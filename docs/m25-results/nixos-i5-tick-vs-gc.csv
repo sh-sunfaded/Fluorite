@@ -1,0 +1,3 @@
+run,window_start_t_s,window_end_t_s,steps_containing_gc,main_cpu_ms_per_step_with_gc_mean,steps_without_gc,main_cpu_ms_per_step_without_gc_mean
+nx-cat-default,8.223,303.001,0,,295,2.58
+nx-cat-heap32,8.270,303.000,5,8.00,290,4.14

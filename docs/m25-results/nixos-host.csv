@@ -1,0 +1,14 @@
+item,value,acquired
+CPU,AMD Ryzen AI 7 350 w/ Radeon 860M(16 論理 CPU),測定後に取得
+周波数制御,scaling_driver=amd-pstate-epp、scaling_governor=powersave(16 コアすべて)、energy_performance_preference=balance_performance,測定後に取得(測定中の値は未記録)
+カーネル / OS,7.3.4、NixOS 26.11(Zokor)、BUILD_ID 26.11.20261111.d4f25a3,測定後に取得
+セッション / コンポジタ,Wayland、niri 26.04(Nixpkgs),測定後に取得
+モニタ,"eDP-1 1920x1200@60.001 Hz、scale 1、VRR は未使用(supported, disabled)。ほかの出力は未接続",測定後に取得
+GPU / ドライバ,amdgpu(カーネルドライバ)、Mesa 26.3.2(libEGL_mesa),測定後に取得
+負荷,load average 2.31 2.20 1.91(測定開始の直前)。測定中は約 2。測定と無関係のデスクトップ・開発用アプリが動いており、停止していない,測定開始の直前に取得
+環境変数,XCURSOR_THEME=Cecilia、XCURSOR_SIZE=24、XCURSOR_PATH は設定済み(複数のアイコンディレクトリ。値は私用パスを含むため非公開)。いずれもセッションの値で、測定の全回に継承された(C1 の A と B で同じ)。FLUORITE_TEST_FONT は除去。FONTCONFIG_FILE、GC_*、MESA_* は既定では未設定で、測定ごとに明示。LD_LIBRARY_PATH は flake の devShell の値の GLFW ディレクトリだけを差し替えた(セッションの値は使っていない)。__EGL_VENDOR_LIBRARY_DIRS は devShell の Mesa,測定後に取得(セッションの値は測定コードが継承)
+Fluorite のビルド,現在のブランチ先端のソースを git archive で展開し、nix develop の中で sbt nativeLink。nixpkgs は flake.lock の rev a349d4b3ce42(sbt と clang は devShell),ビルド時
+GLFW 未パッチ(C1 の A),nixpkgs の glfw 3.4(flake.lock と同じ nixpkgs)。SHA-256 e2b0169456ad56e02bd36bba05be7a259e8e83422ac9efa7ff805ccf9d28ea85。パッチ適用状態: 未適用(nixpkgs の標準ビルド。パッチなし),ビルド時、各回の maps で確認
+GLFW パッチ(C1 の B),同じ nixpkgs の glfw 3.4 に nix/glfw-lazy-cursor.patch を overrideAttrs の patches で追加してビルド。SHA-256 c649e308ed4ca94053ff4ba0fc6d799cecfcd10d7fa56d054e970747bcb5fc4c。パッチ適用状態: 適用済み(nix のビルド入力にパッチを渡した。flake.nix の devShell が使う glfw と同じ出力パス),ビルド時、各回の maps で確認
+ldd の解決パス,libglfw.so.3、libEGL.so.1(libglvnd)、libGL.so.1(libglvnd)、libfreetype.so.6(2.14.3)、libfontconfig.so.1(2.18.3)、libgc.so.1(boehm-gc 8.2.12)。すべて /nix/store 配下(ハッシュは省略),測定後に取得
+maps の実パス(別の起動で確認),libgc.so.1.5.6、libfontconfig.so.1.16.1、libfreetype.so.6.20.6、libglfw.so.3.4、libEGL.so.1.1.0(glvnd)、libEGL_mesa.so.0.0.0(Mesa 26.3.2)。加えて libdecor-0.so と libdecor-gtk.so、libgtk-3.so、libpango-1.0.so、libpangocairo-1.0.so、libpangoft2-1.0.so が載る,測定後に取得
