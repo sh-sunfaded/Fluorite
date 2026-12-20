@@ -1,0 +1,13 @@
+condition,glfw,run,rc,thread_comm,open_calls_all,cursor_path_opens,cursor_unique_files
+X1-no-XCURSOR_PATH,unpatched,0,0,fluorite-out,3299,48,16
+X1-no-XCURSOR_PATH,unpatched,1,0,fluorite-out,3300,48,16
+X1-no-XCURSOR_PATH,unpatched,2,0,fluorite-out,3299,48,16
+X1-no-XCURSOR_PATH,patched,0,0,fluorite-out,3240,16,8
+X1-no-XCURSOR_PATH,patched,1,0,fluorite-out,3240,16,8
+X1-no-XCURSOR_PATH,patched,2,0,fluorite-out,3240,16,8
+X2-XCURSOR_SIZE-48,unpatched,0,0,fluorite-out,3857,534,267
+X2-XCURSOR_SIZE-48,unpatched,1,0,fluorite-out,3858,534,267
+X2-XCURSOR_SIZE-48,unpatched,2,0,fluorite-out,3857,534,267
+X2-XCURSOR_SIZE-48,patched,0,0,fluorite-out,3268,28,14
+X2-XCURSOR_SIZE-48,patched,1,0,fluorite-out,3268,28,14
+X2-XCURSOR_SIZE-48,patched,2,0,fluorite-out,3269,28,14
