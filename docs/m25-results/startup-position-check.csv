@@ -1,0 +1,5 @@
+position_in_slot,n,median_s,median_s_unrounded,min_s,max_s
+first,10,0.2640,0.26395,0.2594,0.2769
+second,10,0.2760,0.27605,0.2697,0.2809
+second_minus_first_ms,,12.1,12.1000,,
+exact_permutation_test,184756,p=0.003248,count_abs_diff_ge_obs=600,,"two-sided; statistic = difference of medians; all C(20,10) assignments of the 20 M1 walls"

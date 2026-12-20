@@ -1,0 +1,9 @@
+run,cat_start_t_s,cat_end_t_s,pre_sample_t_s,post_sample_t_s,rss_pre_kib,rss_post_kib,rss_delta_kib,rss_delta_mib,anon_delta_kib,anon_delta_mib,steps_after_post_sample,positive_steps_after_post_sample,sum_positive_steps_kib,last_positive_step_t_s,last_positive_step_kib,zero_steps_after_last_positive,all_later_steps_zero,negative_steps_whole_run,last_sample_t_s,last_sample_rss_kib,last_sample_anon_kib,last_sample_hwm_kib,gc_events_in_log,last_gc_before_last_positive_index,last_gc_before_last_positive_t_s,last_positive_minus_that_gc_s
+nx-cat-default,3.115,3.223,3.001,4.000,127364,197344,69980,68.34,69980,68.34,299,297,25396,303.001,20,0,True,2,303.001,221648,112352,221648,1,,,
+nx-cat-heap32,3.141,3.270,3.002,4.001,126928,158140,31212,30.48,30940,30.21,299,1,124,16.001,124,287,True,0,303.000,158264,63408,158264,11,,,
+nx-cat-default-2,3.126,3.256,3.001,4.001,127064,212444,85380,83.38,85380,83.38,299,140,49684,144.002,496,159,True,0,303.000,262128,167520,262128,2,2,143.655,0.347
+nx-cat-heap32-2,3.125,3.258,3.002,4.000,127380,158320,30940,30.21,30668,29.95,299,25,760,32.000,4,271,True,0,303.001,159080,64216,159080,8,5,31.211,0.790
+nx-cat-default-3,3.123,3.250,3.000,4.001,126908,206424,79516,77.65,79516,77.65,299,157,55564,161.002,396,142,True,0,303.000,261988,167588,261988,2,2,160.331,0.671
+nx-cat-heap32-3,3.135,3.271,3.001,4.002,127488,159080,31592,30.85,31320,30.59,299,1,124,16.002,124,287,True,0,303.000,159204,64224,159204,9,,,
+nx-cat-divisor1,3.125,3.257,3.001,4.002,127156,205448,78292,76.46,78292,76.46,299,160,56780,164.002,532,139,True,0,303.000,262228,167536,262228,2,2,163.755,0.247
+nx-cat-divisor1-2,3.127,3.254,3.000,4.002,127184,201272,74088,72.35,74088,72.35,299,172,60980,176.001,516,127,True,0,303.002,262252,167540,262252,2,2,175.724,0.277

@@ -1,0 +1,6 @@
+matrix,b_condition,n_a,n_b,median_a_s_unrounded,median_b_s_unrounded,diff_b_minus_a_ms,ratio_b_over_a,ranges_overlap,position_a,position_b,binary_sha_rows_a,binary_sha_rows_b,condition_confounded_with_position
+M2,B = file-cold (partial),10,10,0.27205,0.3162,44.2,1.162,no,first,second,0/10,0/10,yes
+M3,B = shader cache cold,10,10,0.2731,0.2711,-2.0,0.993,yes,first,second,0/10,0/10,yes
+M4,B = fontconfig cache cold,10,10,0.2754,0.2704,-5.0,0.982,yes,first,second,0/10,0/10,yes
+C1,B = GLFW patched,20,20,0.2644,0.25815,-6.2,0.976,yes,first,second,10/20,10/20,yes
+F1,B = minimal FONTCONFIG_FILE,20,20,0.2672,0.2711,3.9,1.015,yes,first,second,10/20,10/20,yes

@@ -1,0 +1,8 @@
+run,window_t_s,seconds_with_gc,main_cpu_ms_per_s_with_gc_mean,seconds_without_gc,main_cpu_ms_per_s_without_gc_mean,note,scope
+div1-run1,8-298,2,10.13,288,3.71,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+div1-run2,8-298,2,4.94,288,3.79,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+heap32-run1,8-298,6,5.04,284,3.28,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+heap32-run2,8-298,6,1.74,284,3.31,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+idle-run1,5-85,0,,81,3.7,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+run1,8-298,2,4.94,288,3.8,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
+run2,8-298,2,4.95,288,3.89,GC 行の時刻 (50 ms 精度) の ±1 s 内を 'with_gc' とした。tick は 1 s 精度,main thread only; not re-derivable from public rows (tick samples not public); no correspondence test
