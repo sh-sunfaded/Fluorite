@@ -37,8 +37,12 @@ and the list of unsupported features.
 ## Installation
 
 Fluorite is a single native binary. Build it and put it wherever you like.
-At run time it links against libc, libGL/EGL, libglfw, libfreetype,
-libfontconfig and libgc (Boehm).
+GLFW is vendored and linked statically. At run time it links against libc,
+libGL/EGL, libfreetype, libfontconfig and libgc (Boehm), and loads the
+Wayland / X11 libraries at startup.
+
+A binary built with Nix refers to libraries in the Nix store. It may fail to
+start after `nix-collect-garbage` or when copied to another machine.
 
 ```bash
 nix develop path:. -c sbt nativeLink

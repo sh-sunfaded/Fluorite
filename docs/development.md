@@ -22,16 +22,6 @@ nix develop path:. -c sbt nativeLink
 
 常駐 sbt サーバは起動時の環境を保持する。`flake.nix` を変更した後や取り込んだ後は、先に `nix develop path:. -c sbt shutdown` をする。古いサーバが残っていると `FLUORITE_RPATH` が読まれず、ビルドは成功しても Wayland で起動できないバイナリになる。`bash tools/check-runpath.sh <バイナリ>` が exit 0 なら、`RUNPATH` は足りている。
 
-`path:` を使わない場合の代替手順(nix shell + 環境変数。常駐 sbt サーバは起動時の環境を保持するため、まず `sbt shutdown` すること):
-
-```bash
-nix shell nixpkgs#sbt nixpkgs#jdk nixpkgs#clang nixpkgs#boehmgc nixpkgs#boehmgc.dev nixpkgs#nodejs -c bash -c '
-  export CPATH="$(nix eval --raw nixpkgs#boehmgc.dev.outPath)/include${CPATH:+:$CPATH}"
-  export LIBRARY_PATH="$(nix eval --raw nixpkgs#boehmgc.outPath)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-  sbt nativeLink
-'
-```
-
 成果物: `target/out/native*/scala-3.9.0/fluorite/fluorite-out`(build.sbt で withBaseName 済み)
 
 M12 から `c/`(simdutf をベンダリングした一括 UTF-8 デコーダ)を C++17 でビルドする。`nativeLink` の前に sbt が `clang++` で `target/c-objs/*.o` を作ってリンクするので、devShell の clang(clang++ を含む)が要る。`c/` を書き換えたら `sbt shutdown` してからビルドし直すこと。
