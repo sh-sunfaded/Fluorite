@@ -20,6 +20,8 @@
 nix develop path:. -c sbt nativeLink
 ```
 
+常駐 sbt サーバは起動時の環境を保持する。`flake.nix` を変更した後や取り込んだ後は、先に `nix develop path:. -c sbt shutdown` をする。古いサーバが残っていると `FLUORITE_RPATH` が読まれず、ビルドは成功しても Wayland で起動できないバイナリになる。`bash tools/check-runpath.sh <バイナリ>` が exit 0 なら、`RUNPATH` は足りている。
+
 `path:` を使わない場合の代替手順(nix shell + 環境変数。常駐 sbt サーバは起動時の環境を保持するため、まず `sbt shutdown` すること):
 
 ```bash
