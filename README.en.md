@@ -1,5 +1,7 @@
 # Fluorite
 
+English | [日本語](README.md)
+
 GPU-accelerated terminal emulator written in Scala 3.9 LTS + Scala Native.
 
 Fluorite is a terminal emulator for Linux (X11 and Wayland), built with the
@@ -46,7 +48,8 @@ start after `nix-collect-garbage` or when copied to another machine.
 
 ```bash
 nix develop path:. -c sbt nativeLink
-install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/fluorite
+install -m755 target/out/native*/scala-3.9.0/flu
+orite/fluorite-out ~/.local/bin/fluorite
 ```
 
 ### Requirements
@@ -101,7 +104,8 @@ multiplexer.
 Terminal benchmarks depend on your workload. In the end-to-end measurement
 of `tools/parity.mjs --perf`, Fluorite lands within 1.0-1.2x of alacritty's
 time, while the parser + grid microbenchmark (`--bench`) is slower than
-alacritty. Testing with your own use cases is the only reliable answer.
+alacritty. Testing with you
+r own use cases is the only reliable answer.
 
 ## License
 

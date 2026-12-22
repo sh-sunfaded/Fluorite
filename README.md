@@ -1,5 +1,7 @@
 # Fluorite
 
+[English](README.en.md) | 日本語
+
 GPU-accelerated terminal emulator written in Scala 3.9 LTS + Scala Native.
 
 Fluorite は [alacritty](https://github.com/alacritty/alacritty) 0.17.0 との機能パリティを目標に作られた、Linux (X11 + Wayland) 向けの端末エミュレータです。既存の `alacritty.toml` をそのまま読みます。
@@ -53,7 +55,8 @@ Fluorite は alacritty.toml 互換の設定ファイルを読みます (自前�
 
 ## ドキュメント
 
-- [docs/features.md](docs/features.md) - 機能の詳細
+- [doc
+s/features.md](docs/features.md) - 機能の詳細
 - [docs/configuration.md](docs/configuration.md) - 設定の詳細
 - [docs/differences.md](docs/differences.md) - alacritty との違い・未対応
 - [docs/development.md](docs/development.md) - ビルド・検証・内部構成・マイルストーン
