@@ -1,5 +1,7 @@
 # Fluorite
 
+English | [日本語](README.md)
+
 GPU-accelerated terminal emulator written in Scala 3.9 LTS + Scala Native.
 
 Fluorite is a terminal emulator for Linux (X11 and Wayland), built with the
@@ -51,7 +53,8 @@ install -m755 target/out/native*/scala-3.9.0/fluorite/fluorite-out ~/.local/bin/
 - Linux (X11 or Wayland)
 
 Build details (NixOS specifics, PGO, alternative procedures) are in
-[docs/development.md](docs/development.md) (Japanese).
+[docs/development.md](docs/dev
+elopment.md) (Japanese).
 
 ## Configuration
 
