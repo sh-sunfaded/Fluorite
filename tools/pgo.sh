@@ -17,7 +17,7 @@ pv=$("$PROFDATA" --version | sed -n 's/.*LLVM version \([0-9]*\).*/\1/p' | head 
 [ "$cv" = "$pv" ] || { echo "clang $cv と llvm-profdata $pv のメジャー版が違う" >&2; exit 2; }
 
 rm -rf "$WORK" "$OUT/raw"; mkdir -p "$WORK" "$OUT/raw"
-for f in build.sbt project c src selftest-build; do if [ -e "$f" ]; then cp -r "$f" "$WORK/"; fi; done
+for f in build.sbt project c src selftest-build third_party; do if [ -e "$f" ]; then cp -r "$f" "$WORK/"; fi; done
 rm -rf "$WORK/project/target" "$WORK/project/project"
 BIN=target/out/native0.5/scala-3.9.0/fluorite/fluorite-out
 # c/ の .cpp も同じプロファイルで最適化するため、PGO のビルドでは clang++ で揃える(-fprofile-generate / -fprofile-use は clang の IR 段の形式で揃える)
