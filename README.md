@@ -22,7 +22,9 @@ Fluorite は [alacritty](https://github.com/alacritty/alacritty) 0.17.0 との�
 
 ## 導入
 
-単一のネイティブバイナリ `fluorite-out` をビルドして置くだけで動きます。実行時にリンクする共有ライブラリは libc / libGL・EGL / libglfw / libfreetype / libfontconfig / libgc (Boehm) です。
+単一のネイティブバイナリ `fluorite-out` をビルドして置くと使えます。GLFW は同梱して静的リンクします。実行時にリンクする共有ライブラリは libc / libGL・EGL / libfreetype / libfontconfig / libgc (Boehm) で、Wayland / X11 のライブラリは起動時に読み込みます。
+
+Nix でビルドしたバイナリは Nix store のライブラリを参照します。`nix-collect-garbage` の後や別の機械へ複製した場合は、起動できないことがあります。
 
 ```bash
 nix develop path:. -c sbt nativeLink
