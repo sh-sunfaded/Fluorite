@@ -12,4 +12,4 @@ GLFW 未パッチ(C1 の A),nixpkgs の glfw 3.4(flake.lock と同じ nixpkgs)�
 GLFW パッチ(C1 の B),同じ nixpkgs の glfw 3.4 に nix/glfw-lazy-cursor.patch を overrideAttrs の patches で追加してビルド。SHA-256 c649e308ed4ca94053ff4ba0fc6d799cecfcd10d7fa56d054e970747bcb5fc4c。パッチ適用状態: 適用済み(nix のビルド入力にパッチを渡した。flake.nix の devShell が使う glfw と同じ出力パス),ビルド時、各回の maps で確認
 ldd の解決パス,libglfw.so.3、libEGL.so.1(libglvnd)、libGL.so.1(libglvnd)、libfreetype.so.6(2.14.3)、libfontconfig.so.1(2.18.3)、libgc.so.1(boehm-gc 8.2.12)。すべて /nix/store 配下(ハッシュは省略),測定後に取得
 maps の実パス(別の起動で確認),libgc.so.1.5.6、libfontconfig.so.1.16.1、libfreetype.so.6.20.6、libglfw.so.3.4、libEGL.so.1.1.0(glvnd)、libEGL_mesa.so.0.0.0(Mesa 26.3.2)。加えて libdecor-0.so と libdecor-gtk.so、libgtk-3.so、libpango-1.0.so、libpangocairo-1.0.so、libpangoft2-1.0.so が載る,測定後に取得
-設定ファイル,Fluorite は ~/.config/alacritty/alacritty.toml を読む(全測定で同じ)。キーは colors.* と window.opacity だけで、font と cursor の指定は無い。I4 の設定条件では --config-file に import で同じファイルを足し、[cursor.style] だけを追加した。値は公開しない,測定後に取得
+設定ファイル,測定時は同一の設定ファイルを全測定で使用した。キーは colors.* と window.opacity だけで、font と cursor の指定は無い。I4 の設定条件では --config-file に import で同じファイルを足し、[cursor.style] だけを追加した。私用パスと値は公開しない,測定後に取得
