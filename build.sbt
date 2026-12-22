@@ -55,6 +55,10 @@ val glfwStamp = treeSha256(glfwDir)
 // c/ の中身が変わったら SN にも「リンク設定が変わった」と分かるよう、内容のハッシュをリンクオプションに載せる(sbt を起動し直した時に反映)
 val cppStamp = (file("c") ** "*").get().filter(_.isFile).sortBy(_.getPath).map(f => f.getPath + f.length + f.lastModified).mkString.hashCode
 
+// 静的 GLFW の dlopen 用。未設定(Nix 以外)なら何も足さない。読むのは sbt の起動時だけ
+val rpathFlags: Seq[String] =
+  sys.env.getOrElse("FLUORITE_RPATH", "").split(':').toSeq.filter(_.nonEmpty).map(dir => s"-Wl,-rpath,$dir")
+
 // リリースと selftest ビルドで共通の Scala Native 設定
 def fluoriteNative(baseName: String): scala.scalanative.build.NativeConfig => scala.scalanative.build.NativeConfig = { c =>
       // GC: Boehm 固定。Immix/Commix はマルチスレッド既知問題あり(#4826 等)。
@@ -71,7 +75,7 @@ def fluoriteNative(baseName: String): scala.scalanative.build.NativeConfig => sc
        // Scala Native が出す .ll の float 演算には効かない(.ll は最初から fma への縮約を許さない形で出る)。-DNDEBUG は nativelib の C の assert も消す。
        // 非対応 CPU は起動時に c/fluorite_cpu.cpp の constructor が cpuid で検出して exit 2 する。
        .withCompileOptions(c.compileOptions ++ Seq("-mavx2", "-mfma", "-ffp-contract=off", "-DNDEBUG") ++ pgoFlags)
-       .withLinkingOptions(c.linkingOptions ++ Seq("-mavx2", "-mfma") ++ pgoLinkFlags ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", glfwLibrary.getAbsolutePath, "-ldl", "-lm", "-lrt", "-lpthread", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp", s"-DFLUORITE_GLFW_STAMP=$glfwStamp"))
+       .withLinkingOptions(c.linkingOptions ++ Seq("-mavx2", "-mfma") ++ pgoLinkFlags ++ cppSources.map { case (_, o) => (cppObjDir / o).getAbsolutePath } ++ Seq("-lstdc++", glfwLibrary.getAbsolutePath, "-ldl", "-lm", "-lrt", "-lpthread", "-lEGL", "-lGL", "-lfreetype", "-lfontconfig", s"-DFLUORITE_CPP_STAMP=$cppStamp", s"-DFLUORITE_GLFW_STAMP=$glfwStamp") ++ rpathFlags)
 }
 
 lazy val root = (project in file("."))

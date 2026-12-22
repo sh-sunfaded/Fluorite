@@ -52,6 +52,8 @@
         CMAKE_INCLUDE_PATH = pkgs.lib.makeSearchPathOutput "dev" "include" glfwInputs;
         CMAKE_LIBRARY_PATH = pkgs.lib.makeLibraryPath glfwInputs;
         PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" glfwInputs;
+        # 静的 GLFW が soname で dlopen するライブラリの場所。build.sbt が RUNPATH に入れる
+        FLUORITE_RPATH = pkgs.lib.makeLibraryPath glfwInputs;
         # 実行時: dlopen される libEGL の vendor(mesa)、GL ドライバ、Wayland / X11、テスト用フォント
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath ([ pkgs.libGL pkgs.freetype pkgs.fontconfig.lib pkgs.mesa ] ++ glfwInputs);
         __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
